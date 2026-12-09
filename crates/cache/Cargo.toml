@@ -1,0 +1,37 @@
+[package]
+name="nakara-cache"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Cache stores (memory, file, database, Redis, or any Cache) for the Nakara framework."
+keywords = ["cache", "redis", "framework"]
+categories = ["caching"]
+[features]
+# Built-in `redis` store over a `redis::Client` from the container.
+# Depends on `redis` only, not on the `nakara-redis` module.
+redis = ["dep:redis"]
+[dependencies]
+nakara-core = { workspace = true }
+anyhow.workspace=true
+redis = { workspace = true, optional = true }
+tokio.workspace=true
+serde.workspace=true
+serde_json.workspace=true
+sha2 = "0.10"
+uuid.workspace=true
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see docs/packages.md.
+[package.metadata.nakara.install]
+drivers = { array = { features = ["cache"] }, database = { features = ["cache", "database"] }, file = { features = ["cache"] }, redis = { features = ["cache", "redis"], dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+# Redis connections must exist before cache stores look them up. The CLI
+# also renders `{depends_on}` from this list, so `cache:*` commands start
+# `redis` when it is installed.
+after = ["nakara-redis"]
+config = { name = "cache", stub = "config.rs" }
+provider = { name = "cache", import = "use nakara::cache::CacheModule;", entry = "Box::new(CacheModule::new(){depends_on})," }
+env = ["CACHE_STORE=array"]

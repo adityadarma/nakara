@@ -1,0 +1,82 @@
+[package]
+name="nakara-database"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "SQLx and SeaQuery database configuration, query building, and migrations for the Nakara framework."
+keywords = ["database", "orm", "sqlx", "migrations", "framework"]
+categories = ["database"]
+[features]
+default = ["scaffold"]
+# SQLx drivers. Enable at least one; MariaDB uses `mysql`.
+sqlite = ["sqlx/sqlite"]
+postgres = ["sqlx/postgres"]
+mysql = ["sqlx/mysql"]
+scaffold = ["dep:anyhow", "dep:toml", "nakara-core/scaffold"]
+validation = ["dep:nakara-validation", "dep:async-trait"]
+session = ["dep:nakara-session"]
+# SQL `CacheDatabase` for the cache `database` store.
+cache = ["dep:nakara-cache", "dep:base64", "dep:anyhow"]
+# SQL `QueueDatabase` for the queue `database` driver.
+queue = ["dep:nakara-queue", "dep:anyhow"]
+# `observe_queries_http`: per-request repeated-query (N+1) warnings.
+http = ["dep:nakara-http"]
+authentication = ["dep:nakara-authentication", "nakara-authentication/session", "dep:nakara-hash", "dep:nakara-session"]
+[dependencies]
+nakara-core = { workspace = true }
+nakara-database-macros = { path = "../database-macros" }
+sea-query.workspace=true
+sqlx.workspace=true
+serde_json.workspace=true
+serde.workspace=true
+uuid.workspace=true
+ulid.workspace=true
+# Waiting between migration lock attempts.
+tokio = { workspace = true }
+url = "2"
+anyhow = { workspace = true, optional = true }
+chrono.workspace=true
+tracing.workspace=true
+toml = { version = "0.8", optional = true }
+nakara-validation = { workspace = true, optional = true, features = ["database-rules"] }
+async-trait = { version = "0.1", optional = true }
+nakara-session = { workspace = true, optional = true }
+nakara-cache = { workspace = true, optional = true }
+nakara-queue = { workspace = true, optional = true, default-features = false }
+base64 = { version = "0.22", optional = true }
+nakara-authentication = { workspace = true, optional = true }
+nakara-hash = { workspace = true, optional = true }
+nakara-http = { workspace = true, optional = true }
+[dev-dependencies]
+nakara-http = { workspace = true, features = ["axum"] }
+# Tests cover every driver; applications never see these features.
+nakara-database = { path = ".", features = ["sqlite", "postgres", "mysql"] }
+# The `authentication` feature leaves the hash driver to the application.
+nakara-hash = { workspace = true, features = ["argon2id"] }
+tokio.workspace=true
+uuid.workspace=true
+trybuild = "1"
+tracing-subscriber.workspace = true
+bytes.workspace = true
+[[test]]
+name = "n_plus_one_http"
+required-features = ["http"]
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see docs/packages.md.
+[package.metadata.nakara.install]
+config = { name = "database", stub = "config.rs" }
+provider = { name = "database", import = "use nakara::database::DatabaseModule;", entry = "Box::new(DatabaseModule::new().source(crate::database::ApplicationDatabase))," }
+drivers = { sqlite = { features = ["database", "database-sqlite"] }, postgres = { features = ["database", "database-postgres"] }, mysql = { features = ["database", "database-mysql"] }, mariadb = { features = ["database", "database-mysql"] } }
+default_driver = "sqlite"
+module = "database"
+files = [
+    { stub = "mod.rs", path = "src/database/mod.rs" },
+    { stub = "migrations/mod.rs", path = "src/database/migrations/mod.rs" },
+    { stub = "seeders/mod.rs", path = "src/database/seeders/mod.rs" },
+]
+env = ["DB_CONNECTION=sqlite", "DB_SQLITE_DATABASE=app.db"]

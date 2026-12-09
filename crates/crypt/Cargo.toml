@@ -1,0 +1,25 @@
+[package]
+name = "nakara-crypt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Authenticated field and string encryption with AES-256-GCM for the Nakara framework."
+keywords = ["encryption", "cryptography", "aes-gcm", "framework"]
+categories = ["cryptography"]
+
+[dependencies]
+nakara-core.workspace = true
+aes-gcm.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+
+[dev-dependencies]
+tokio.workspace = true
+
+[package.metadata.nakara.install]
+config = { name = "crypt", stub = "config.rs" }
+provider = { name = "crypt", import = "use nakara::crypt::CryptModule;", entry = "Box::new(CryptModule::new(){depends_on})," }

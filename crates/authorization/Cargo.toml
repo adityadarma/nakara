@@ -1,0 +1,14 @@
+[package]
+name="nakara-authorization"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Role and permission checks for the Nakara framework."
+keywords = ["authorization", "permissions", "roles", "framework"]
+categories = ["authentication", "web-programming"]
+[dev-dependencies]
+uuid.workspace=true
+ulid.workspace=true

@@ -1,0 +1,46 @@
+[package]
+name="nakara-http"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "HTTP contract, kernel, routing, and modules for the Nakara framework; Axum is the default server adapter and Actix Web is optional."
+keywords = ["framework", "http", "axum", "web"]
+categories = ["web-programming::http-server"]
+[features]
+default = ["axum"]
+# Built-in Axum/Tokio server adapter (`AxumAdapter`). Everything else in this
+# crate is server-neutral; feature crates depend on it with
+# `default-features = false`.
+axum = ["dep:axum", "dep:tokio", "dep:http-body-util"]
+# Optional Actix Web server adapter (`ActixAdapter`). It is the default only
+# when `axum` is off; otherwise select it with `HttpKernel::adapter`.
+actix = ["dep:actix-web", "dep:tokio"]
+[dependencies]
+nakara-core = { workspace = true }
+http.workspace = true
+bytes.workspace = true
+matchit.workspace = true
+tracing.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+serde_urlencoded.workspace = true
+axum = { workspace = true, optional = true }
+actix-web = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+http-body-util = { version = "0.1", optional = true }
+[dev-dependencies]
+tokio.workspace = true
+actix-web = { workspace = true, features = ["macros"] }
+tower = { version = "0.5", features = ["util"] }
+tracing-subscriber = { workspace = true }
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see docs/packages.md.
+[package.metadata.nakara.install.profile]
+name = "http"
+kernel = "kernel.rs"
+modules = "modules.rs"

@@ -1,0 +1,20 @@
+use nakara::database::migration::{Migration, SchemaBlueprint, SchemaOperation};
+
+pub struct {{ struct }};
+
+impl Migration for {{ struct }} {
+    fn name(&self) -> &'static str {
+        "{{ migration }}"
+    }
+
+    fn up(&self, schema: &SchemaBlueprint) -> Vec<SchemaOperation> {
+        schema.create("{{ table }}", |table| {
+            table.id();
+            table.string("name", 255).not_null();
+        })
+    }
+
+    fn down(&self, schema: &SchemaBlueprint) -> Vec<SchemaOperation> {
+        schema.drop_table("{{ table }}")
+    }
+}

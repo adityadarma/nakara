@@ -1,0 +1,5 @@
+error: Model can only be derived for structs
+ --> tests/ui/model_shape/enum_model.rs:7:6
+  |
+7 | enum A {
+  |      ^

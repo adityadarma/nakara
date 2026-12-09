@@ -1,0 +1,5 @@
+error: Model requires named struct fields
+ --> tests/ui/model_shape/tuple_struct.rs:7:8
+  |
+7 | struct A(i64);
+  |        ^

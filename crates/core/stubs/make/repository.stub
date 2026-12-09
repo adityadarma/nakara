@@ -1,0 +1,3 @@
+/// Parameterized database queries for {{ name }}. Queries use the default connection.
+#[derive(Clone, Default)]
+pub struct {{ struct }};

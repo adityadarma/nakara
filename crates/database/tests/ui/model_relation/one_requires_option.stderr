@@ -1,0 +1,5 @@
+error: this relation property must use `Loaded<Option<T>>`
+  --> tests/ui/model_relation/one_requires_option.rs:17:11
+   |
+17 |     post: Loaded<Vec<Post>>,
+   |           ^^^^^^^^^^^^^^^^^

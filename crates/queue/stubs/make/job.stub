@@ -1,0 +1,21 @@
+use nakara::core::Container;
+use nakara::queue::{JobFuture, JobHandler};
+
+pub struct {{ struct }};
+
+impl JobHandler for {{ struct }} {
+    fn name(&self) -> &'static str {
+        "{{ name }}"
+    }
+
+    fn handle<'a>(
+        &'a self,
+        payload: serde_json::Value,
+        _container: &'a Container,
+    ) -> JobFuture<'a> {
+        Box::pin(async move {
+            let _ = payload;
+            Ok(())
+        })
+    }
+}

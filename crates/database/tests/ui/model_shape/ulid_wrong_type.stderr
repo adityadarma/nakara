@@ -1,0 +1,5 @@
+error: primary_key_type = "ulid" requires an ulid::Ulid primary key field
+ --> tests/ui/model_shape/ulid_wrong_type.rs:8:9
+  |
+8 |     id: i64,
+  |         ^^^

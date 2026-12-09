@@ -1,0 +1,42 @@
+[package]
+name="nakara-session"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "HTTP sessions (database, file, encrypted cookie, memory, or any SessionStore) and CSRF protection for the Nakara framework."
+keywords = ["session", "csrf", "cookie", "framework"]
+categories = ["web-programming"]
+[features]
+# Built-in `redis` driver over a `redis::Client` from the container.
+# Depends on `redis` only, not on the `nakara-redis` module.
+redis = ["dep:redis"]
+[dependencies]
+nakara-core = { workspace = true }
+nakara-http = { workspace = true }
+redis = { workspace = true, optional = true }
+tokio.workspace=true
+serde.workspace=true
+serde_json.workspace=true
+tracing.workspace=true
+uuid.workspace=true
+sha2 = "0.10"
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+[dev-dependencies]
+# Unit tests run the routes through the default Axum-backed kernel.
+nakara-http = { workspace = true, features = ["axum"] }
+http.workspace = true
+tokio.workspace = true
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see docs/packages.md.
+[package.metadata.nakara.install]
+drivers = { array = { features = ["session"] }, file = { features = ["session"] }, cookie = { features = ["session"] }, database = { features = ["session", "database"] }, redis = { features = ["session", "redis"], dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+after = ["nakara-database", "nakara-redis"]
+config = { name = "session", stub = "config.rs" }
+provider = { name = "session", import = "use nakara::session::SessionModule;", entry = "Box::new(SessionModule::new(){depends_on})," }
+env = ["SESSION_DRIVER=array", "SESSION_COOKIE_SECURE=false"]

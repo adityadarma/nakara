@@ -1,0 +1,33 @@
+[package]
+name="nakara-validation"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Request validation (validator) for the Nakara framework."
+keywords = ["validation", "validator", "framework"]
+categories = ["web-programming"]
+[dependencies]
+validator.workspace=true
+serde = { workspace = true, optional = true }
+nakara-core = { workspace = true, optional = true }
+nakara-http = { workspace = true, optional = true }
+nakara-validation-macros = { workspace = true }
+async-trait = { version = "0.1", optional = true }
+serde_json = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+ulid = { workspace = true, optional = true }
+
+[features]
+default = []
+http = ["dep:serde", "dep:nakara-core", "dep:nakara-http", "dep:serde_json"]
+multipart = ["http"]
+database-rules = ["dep:async-trait", "dep:uuid", "dep:ulid"]
+# Compatibility feature: enables declarative database rules without selecting an ORM.
+database = ["database-rules"]
+
+[dev-dependencies]
+http.workspace = true
+tokio.workspace=true

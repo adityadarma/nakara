@@ -1,0 +1,47 @@
+[package]
+name="nakara-queue"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Job queues (memory, Redis, or any Queue backend) with retries for the Nakara framework."
+keywords = ["queue", "jobs", "redis", "worker", "framework"]
+categories = ["asynchronous", "web-programming"]
+[features]
+default = ["scaffold"]
+scaffold = ["dep:toml"]
+# Built-in `redis` driver over a `redis::Client` from the container.
+# Depends on `redis` only, not on the `nakara-redis` module.
+redis = ["dep:redis"]
+[dependencies]
+nakara-core = { workspace = true }
+redis = { workspace = true, optional = true }
+tokio.workspace=true
+serde.workspace=true
+serde_json.workspace=true
+uuid.workspace=true
+anyhow.workspace=true
+tracing.workspace=true
+toml = { version = "0.8", optional = true }
+
+[dev-dependencies]
+tracing-subscriber = { workspace = true }
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see docs/packages.md.
+[package.metadata.nakara.install]
+drivers = { sync = { features = ["queue"] }, database = { features = ["queue", "database"] }, redis = { features = ["queue", "redis"], dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+after = ["nakara-database", "nakara-redis"]
+config = { name = "queue", stub = "config.rs" }
+provider = { name = "queue", import = "use nakara::queue::QueueModule;", entry = "Box::new(QueueModule::new(){depends_on}.source(crate::jobs::ApplicationJobs))," }
+module = "jobs"
+files = [{ stub = "jobs/mod.rs", path = "src/jobs/mod.rs" }]
+env = ["QUEUE_CONNECTION=sync"]
+
+[package.metadata.nakara.install.profile]
+name = "worker"
+kernel = "kernel.rs"
+modules = "modules.rs"

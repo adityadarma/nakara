@@ -1,0 +1,5 @@
+error: a `required` field must not use Option<T>
+  --> tests/ui/model_shape/required_option.rs:10:11
+   |
+10 |     name: Option<String>,
+   |           ^^^^^^^^^^^^^^

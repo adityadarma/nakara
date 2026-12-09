@@ -1,0 +1,10 @@
+/.cargo
+/.galaxy
+/target
+/benchmark
+/docs
+/examples
+.env
+.DS_Store
+*.db
+*.db-*

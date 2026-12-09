@@ -1,0 +1,575 @@
+use std::collections::BTreeMap;
+
+use super::*;
+
+fn framework() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../nakara")
+        .canonicalize()
+        .unwrap()
+}
+
+fn scratch(tag: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("nakara-cli-{tag}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    root
+}
+
+fn new_project(root: &Path, name: &str, profile: Profile, features: &[&str]) -> PathBuf {
+    create(
+        root,
+        NewProject {
+            name: name.into(),
+            profile,
+            features: strings(features),
+            drivers: Vec::new(),
+            nakara_path: Some(framework()),
+            nakara_version: "0.1.0".into(),
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn driver_choices_enable_only_their_declared_facade_features() {
+    let root = scratch("drivers");
+    let (_, drivers) = new_catalog(&root, Some(&framework()), "0.1.0").unwrap();
+    assert!(
+        drivers
+            .iter()
+            .any(|driver| driver.package == "session" && driver.name == "redis")
+    );
+    assert_eq!(
+        driver_features_from_catalog(&drivers, &["session=redis".into()]).unwrap(),
+        ["redis", "session"]
+    );
+    assert_eq!(
+        driver_features_from_catalog(&drivers, &["mail=smtp".into()]).unwrap(),
+        ["mail", "mail-smtp"]
+    );
+    assert!(driver_features_from_catalog(&drivers, &["session=missing".into()]).is_err());
+}
+
+#[test]
+fn selected_driver_adds_its_application_dependency() {
+    let root = scratch("driver-dependency");
+    let (_, catalog) = new_catalog(&root, Some(&framework()), "0.1.0").unwrap();
+    let selections = vec!["hash=argon2id".to_string()];
+    let project = create(
+        &root,
+        NewProject {
+            name: "demo".into(),
+            profile: Profile::Http,
+            features: driver_features_from_catalog(&catalog, &selections).unwrap(),
+            drivers: selections,
+            nakara_path: Some(framework()),
+            nakara_version: "0.1.0".into(),
+        },
+    )
+    .unwrap();
+    let manifest = read(project.join("Cargo.toml"));
+    assert!(manifest.contains("\"hash-argon2id\""), "{manifest}");
+    assert!(!manifest.contains("argon2 ="), "{manifest}");
+    assert!(!manifest.contains("hash-bcrypt"), "{manifest}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn packages_without_a_chosen_driver_get_their_default_driver() {
+    let root = scratch("default-driver");
+    let project = new_project(&root, "demo", Profile::Http, &["database", "hash"]);
+    let manifest = read(project.join("Cargo.toml"));
+    assert!(manifest.contains("\"database-sqlite\""), "{manifest}");
+    assert!(manifest.contains("\"hash-argon2id\""), "{manifest}");
+    assert!(!manifest.contains("database-postgres"), "{manifest}");
+
+    let chosen = new_project(
+        &root,
+        "chosen",
+        Profile::Http,
+        &["database", "database-postgres"],
+    );
+    let manifest = read(chosen.join("Cargo.toml"));
+    assert!(manifest.contains("\"database-postgres\""), "{manifest}");
+    assert!(!manifest.contains("database-sqlite"), "{manifest}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn http_profile_is_required_for_route_modules() {
+    let root = scratch("http-profile");
+    let http = new_project(&root, "http", Profile::Http, &[]);
+    let worker = new_project(&root, "worker", Profile::Worker, &[]);
+    assert!(is_http_profile(&http).unwrap());
+    assert!(!is_http_profile(&worker).unwrap());
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Every file under `root` with its contents.
+fn tree(root: &Path) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let relative = path.strip_prefix(root).unwrap().display().to_string();
+                files.insert(relative, fs::read_to_string(&path).unwrap());
+            }
+        }
+    }
+    files
+}
+
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|item| (*item).to_owned()).collect()
+}
+
+fn read(path: impl AsRef<Path>) -> String {
+    fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn new_writes_package_stubs_and_build_limit() {
+    let root = scratch("new");
+    let project = new_project(&root, "demo-api", Profile::Http, &["database", "session"]);
+    let manifest = read(project.join("Cargo.toml"));
+    assert!(manifest.contains(
+        "features = [\"database\", \"database-sqlite\", \"http\", \"logging\", \"session\"]"
+    ));
+    assert!(manifest.contains("profile = \"http\""));
+    assert!(read(project.join(".cargo/config.toml")).contains("jobs = 2"));
+    let providers = read(project.join("src/providers.rs"));
+    let database = providers.find("DatabaseModule::new()").unwrap();
+    let session = providers.find("SessionModule::new()").unwrap();
+    assert!(database < session);
+    // Files come from the stubs of the crates that own them.
+    let crates = framework().join("..");
+    assert_eq!(
+        read(project.join("src/kernel.rs")),
+        read(crates.join("http/stubs/kernel.rs"))
+    );
+    assert_eq!(
+        read(project.join("src/database/migrations/mod.rs")),
+        read(crates.join("database/stubs/migrations/mod.rs"))
+    );
+    assert_eq!(
+        read(project.join("src/config/session.rs")),
+        read(crates.join("session/stubs/config.rs"))
+    );
+    assert!(doctor(&project).unwrap().contains("status: ok"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn add_matches_new_and_remove_restores_the_project() {
+    let root = scratch("roundtrip");
+    let expected = scratch("roundtrip-expected");
+    let plain = new_project(&root, "demo", Profile::Http, &[]);
+    let original = tree(&plain);
+    let all = [
+        "cache",
+        "database",
+        "queue",
+        "redis",
+        "session",
+        "storage",
+        "mail",
+        "crypt",
+        "authentication",
+    ];
+    let full = new_project(&expected, "demo", Profile::Http, &all);
+
+    // Added out of order: files still follow install order.
+    let report = add_features(
+        &plain,
+        &strings(&[
+            "session",
+            "cache",
+            "authentication",
+            "redis",
+            "queue",
+            "storage",
+            "mail",
+            "crypt",
+            "database",
+        ]),
+        false,
+    )
+    .unwrap();
+    assert!(
+        report
+            .changes
+            .contains(&"update src/providers.rs".to_owned())
+    );
+    assert_eq!(tree(&plain), tree(&full));
+    assert!(doctor(&plain).unwrap().contains("status: ok"));
+
+    remove_features(&plain, &strings(&all), false).unwrap();
+    assert_eq!(tree(&plain), original);
+    assert!(!plain.join("src/database").exists());
+    assert!(
+        doctor(&plain)
+            .unwrap()
+            .contains("nakara features: http, logging\n")
+    );
+    fs::remove_dir_all(root).unwrap();
+    fs::remove_dir_all(expected).unwrap();
+}
+
+#[test]
+fn doctor_finds_missing_wiring_and_add_restores_it() {
+    let root = scratch("repair");
+    let project = new_project(&root, "repair", Profile::Http, &["cache"]);
+    let providers = project.join("src/providers.rs");
+    let generated = read(&providers);
+    fs::write(
+        &providers,
+        remove_lines(
+            &generated,
+            &[
+                "use nakara::cache::CacheModule;",
+                "Box::new(CacheModule::new()),",
+            ],
+        ),
+    )
+    .unwrap();
+    let report = doctor(&project).unwrap();
+    assert!(report.contains("problem: missing for nakara-cache: CacheModule in src/providers.rs"));
+    add_features(&project, &strings(&["cache"]), false).unwrap();
+    assert_eq!(read(&providers), generated);
+    assert!(doctor(&project).unwrap().contains("status: ok"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn config_registry_is_one_list_and_rejects_the_old_format() {
+    let root = scratch("configs");
+    let project = new_project(&root, "configs", Profile::Http, &["cache", "redis"]);
+    let config = project.join("src/config/mod.rs");
+    // One `module::loader` line per config, in install order.
+    assert!(read(&config).ends_with(
+        "nakara::core::configs![\n    app::app,\n    redis::redis,\n    cache::cache,\n    // nakara:configs:end\n];\n"
+    ));
+    let before = read(&config);
+    add_features(&project, &strings(&["cache"]), false).unwrap();
+    assert_eq!(read(&config), before);
+
+    fs::write(
+        &config,
+        "mod cache;\n// nakara:modules:end\npub fn register(builder: B) -> B {\n    // nakara:configs:end\n    builder\n}\n",
+    )
+    .unwrap();
+    let error = add_features(&project, &strings(&["database"]), false).unwrap_err();
+    assert!(error.to_string().contains("old format"), "{error}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn providers_depend_on_installed_connection_modules() {
+    let root = scratch("depends");
+    let full = new_project(
+        &root,
+        "full",
+        Profile::Http,
+        &["database", "redis", "cache", "queue", "session"],
+    );
+    let providers = read(full.join("src/providers.rs"));
+    for line in [
+        r#"Box::new(CacheModule::new().depends_on(&["redis"])),"#,
+        r#"Box::new(QueueModule::new().depends_on(&["database", "redis"]).source(crate::jobs::ApplicationJobs)),"#,
+        r#"Box::new(SessionModule::new().depends_on(&["database", "redis"])),"#,
+    ] {
+        assert!(providers.contains(line), "{line}\n{providers}");
+    }
+
+    // Only installed modules are named, because depends_on on a module
+    // that is not registered fails at startup.
+    let project = new_project(&root, "plain", Profile::Http, &["cache", "session"]);
+    let path = project.join("src/providers.rs");
+    let plain = read(&path);
+    assert!(plain.contains("Box::new(CacheModule::new()),"));
+    assert!(plain.contains("Box::new(SessionModule::new()),"));
+    assert!(!plain.contains(".depends_on(&["));
+
+    // Adding redis updates the entries generated earlier; removing it
+    // restores them.
+    add_features(&project, &strings(&["redis"]), false).unwrap();
+    let with_redis = read(&path);
+    assert!(with_redis.contains(r#"Box::new(CacheModule::new().depends_on(&["redis"])),"#));
+    assert!(with_redis.contains(r#"Box::new(SessionModule::new().depends_on(&["redis"])),"#));
+    assert!(doctor(&project).unwrap().contains("status: ok"));
+    add_features(&project, &strings(&["database"]), false).unwrap();
+    assert!(
+        read(&path)
+            .contains(r#"Box::new(SessionModule::new().depends_on(&["database", "redis"])),"#)
+    );
+    remove_features(&project, &strings(&["database", "redis"]), false).unwrap();
+    assert_eq!(read(&path), plain);
+
+    // A stale list after editing Cargo.toml by hand is reported, and any
+    // `add` brings it up to date.
+    fs::write(
+        &path,
+        plain.replace(
+            "Box::new(CacheModule::new()),",
+            r#"Box::new(CacheModule::new().depends_on(&["redis"])),"#,
+        ),
+    )
+    .unwrap();
+    assert!(
+        doctor(&project)
+            .unwrap()
+            .contains(r#"but the enabled packages call for `Box::new(CacheModule::new()),`"#)
+    );
+    add_features(&project, &strings(&["cache"]), false).unwrap();
+    assert_eq!(read(&path), plain);
+
+    // A hand-edited entry is kept, with a note, when its dependencies
+    // change; one still naming a removed module stops `remove`.
+    let edited = plain.replace(
+        "Box::new(CacheModule::new()),",
+        r#"Box::new(CacheModule::new().extend("memcached", memcached)),"#,
+    );
+    fs::write(&path, &edited).unwrap();
+    let report = add_features(&project, &strings(&["redis"]), false).unwrap();
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("CacheModule entry was edited")),
+        "{:?}",
+        report.notes
+    );
+    assert!(read(&path).contains(r#"CacheModule::new().extend("memcached", memcached)"#));
+    let pinned = read(&path).replace(
+        r#"Box::new(SessionModule::new().depends_on(&["redis"])),"#,
+        r#"Box::new(SessionModule::new().depends_on(&["redis"]).extend("x", x)),"#,
+    );
+    fs::write(&path, &pinned).unwrap();
+    let error = remove_features(&project, &strings(&["redis"]), false).unwrap_err();
+    assert!(error.to_string().contains("module `redis`"), "{error}");
+    assert_eq!(read(&path), pinned);
+
+    // An entry split over several lines is not duplicated by a repair.
+    let split = plain.replace(
+        "        Box::new(CacheModule::new()),\n",
+        "        Box::new(\n            CacheModule::new(),\n        ),\n",
+    );
+    fs::write(&path, &split).unwrap();
+    let report = add_features(&project, &strings(&["cache"]), false).unwrap();
+    assert_eq!(read(&path).matches("CacheModule::new()").count(), 1);
+    assert!(
+        read(&path).contains("        Box::new(\n            CacheModule::new(),\n        ),\n")
+    );
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("does not recognize"))
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn scheduler_profile_comes_from_schedule_package_without_http() {
+    let root = scratch("scheduler-profile");
+    let project = new_project(&root, "scheduler", Profile::Scheduler, &[]);
+    let manifest = read(project.join("Cargo.toml"));
+    assert!(manifest.contains("features = [\"logging\", \"schedule\"]"));
+    assert!(manifest.contains("profile = \"scheduler\""));
+    assert_eq!(
+        read(project.join("src/kernel.rs")),
+        read(framework().join("../schedule/stubs/kernel.rs"))
+    );
+    assert!(project.join("src/schedules/mod.rs").is_file());
+    assert!(read(project.join("src/providers.rs")).contains("ScheduleModule::new()"));
+    assert!(!manifest.contains("\"http\""));
+    assert!(doctor(&project).unwrap().contains("status: ok"));
+
+    // Removing the profile provider switches an untouched project to the
+    // console profile, like worker/http profiles.
+    remove_features(&project, &strings(&["schedule"]), false).unwrap();
+    assert!(read(project.join("Cargo.toml")).contains("profile = \"console\""));
+    assert!(!project.join("src/schedules/mod.rs").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn dry_run_writes_nothing() {
+    let root = scratch("dry");
+    let project = new_project(&root, "dry", Profile::Http, &[]);
+    let before = tree(&project);
+    let report = add_features(&project, &strings(&["cache"]), true).unwrap();
+    assert!(
+        report
+            .changes
+            .contains(&"create src/config/cache.rs".to_owned())
+    );
+    assert_eq!(tree(&project), before);
+    let report = remove_features(&project, &strings(&["http"]), true).unwrap();
+    assert!(report.changes.contains(&"update src/kernel.rs".to_owned()));
+    assert_eq!(tree(&project), before);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn remove_keeps_edited_files_and_refuses_hand_written_references() {
+    let root = scratch("edited");
+    let project = new_project(&root, "edited", Profile::Worker, &["database", "cache"]);
+    // `session` names `nakara-database?/session`, a weak feature; `database`
+    // alone must not bring session wiring along.
+    assert!(!project.join("src/config/session.rs").exists());
+    assert!(!read(project.join("src/providers.rs")).contains("SessionModule"));
+    let migrations = project.join("src/database/migrations/mod.rs");
+    let edited = read(&migrations).replace(
+        "    // nakara:items:end",
+        "    // keep\n    // nakara:items:end",
+    );
+    fs::write(&migrations, &edited).unwrap();
+
+    let report = remove_features(&project, &strings(&["database", "queue"]), false).unwrap();
+    assert_eq!(read(&migrations), edited);
+    assert!(!project.join("src/database/mod.rs").exists());
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("kept src/database/migrations/mod.rs"))
+    );
+    // The worker profile came from nakara-queue; the unchanged kernel moves
+    // to the console profile of nakara-core.
+    assert_eq!(
+        read(project.join("src/kernel.rs")),
+        read(framework().join("../core/stubs/kernel.rs"))
+    );
+    assert!(read(project.join("Cargo.toml")).contains("profile = \"console\""));
+    assert!(!read(project.join("src/lib.rs")).contains("pub mod database;"));
+
+    let providers = project.join("src/providers.rs");
+    let customized =
+        read(&providers).replace("CacheModule::new()", "CacheModule::new().depends_on(&[])");
+    fs::write(&providers, &customized).unwrap();
+    let manifest = read(project.join("Cargo.toml"));
+    let error = remove_features(&project, &strings(&["cache"]), false).unwrap_err();
+    assert!(error.to_string().contains("CacheModule"));
+    assert_eq!(read(project.join("Cargo.toml")), manifest);
+    assert_eq!(read(&providers), customized);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn guards_dependents_profiles_and_unknown_features() {
+    let root = scratch("guards");
+    let http = new_project(&root, "web", Profile::Http, &["session"]);
+    assert!(remove_features(&http, &strings(&["logging"]), false).is_err());
+    let error = remove_features(&http, &strings(&["http"]), false).unwrap_err();
+    assert!(error.to_string().contains("`session`"), "{error}");
+    let error = add_features(&http, &strings(&["mailer"]), false).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("unknown Nakara feature `mailer`")
+    );
+
+    // An unchanged HTTP kernel moves to the console profile.
+    remove_features(&http, &strings(&["session", "http"]), false).unwrap();
+    assert!(!read(http.join("src/kernel.rs")).contains("HttpKernel"));
+    assert!(!read(http.join("src/modules/mod.rs")).contains("RouteModule"));
+    assert!(doctor(&http).unwrap().contains("status: ok"));
+
+    // An edited one is left to the developer.
+    let edited = new_project(&root, "edited", Profile::Http, &[]);
+    let kernel = edited.join("src/kernel.rs");
+    fs::write(&kernel, read(&kernel) + "// custom\n").unwrap();
+    let error = remove_features(&edited, &strings(&["http"]), false).unwrap_err();
+    assert!(error.to_string().contains("`http` profile"), "{error}");
+
+    let worker = new_project(&root, "jobs", Profile::Worker, &[]);
+    let report = add_features(&worker, &strings(&["validation-http"]), false).unwrap();
+    assert!(report.features.contains(&"http".to_owned()));
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("`http` profile"))
+    );
+    remove_features(&worker, &strings(&["validation-http", "http"]), false).unwrap();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn remove_reports_application_code_that_still_uses_the_feature() {
+    let root = scratch("usage");
+    let project = new_project(&root, "usage", Profile::Http, &["cache"]);
+    fs::write(
+        project.join("src/modules/stats.rs"),
+        "use nakara::cache::Cache;\n",
+    )
+    .unwrap();
+    let report = remove_features(&project, &strings(&["cache"]), true).unwrap();
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("src/modules/stats.rs still uses nakara::cache"))
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A third-party package declares its stubs exactly like official crates.
+fn third_party(root: &Path, name: &str, stub: &str) -> PathBuf {
+    let package = root.join(name);
+    fs::create_dir_all(package.join("src")).unwrap();
+    fs::create_dir_all(package.join("stubs")).unwrap();
+    fs::write(package.join("src/lib.rs"), "").unwrap();
+    fs::write(
+        package.join("stubs/config.rs"),
+        "pub fn newsletter() -> Result<(), String> {\n    Ok(())\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[package.metadata.nakara.install]\nafter = [\"nakara-redis\"]\nconfig = {{ name = \"newsletter\", stub = \"{stub}\" }}\nprovider = {{ import = \"use {crate_name}::NewsletterModule;\", entry = \"Box::new(NewsletterModule),\" }}\nenv = [\"NEWSLETTER_TRANSPORT=log\"]\n",
+            crate_name = name.replace('-', "_")
+        ),
+    )
+    .unwrap();
+    package
+}
+
+#[test]
+fn package_add_wires_third_party_packages_and_rolls_back_bad_ones() {
+    let root = scratch("third-party");
+    let project = new_project(&root, "app", Profile::Http, &["redis"]);
+    let mailer = third_party(&root, "nakara-mailer", "config.rs");
+    let report = add_package(&project, "nakara-mailer", Some(&mailer), &[]).unwrap();
+    assert!(
+        report
+            .changes
+            .contains(&"create src/config/newsletter.rs".to_owned())
+    );
+    let providers = read(project.join("src/providers.rs"));
+    assert!(providers.contains("use nakara_mailer::NewsletterModule;"));
+    let redis = providers.find("Box::new(RedisModule),").unwrap();
+    let mail = providers.find("Box::new(NewsletterModule),").unwrap();
+    assert!(redis < mail);
+    assert!(read(project.join("src/config/mod.rs")).contains("    newsletter::newsletter,\n"));
+    assert!(read(project.join(".env.example")).contains("NEWSLETTER_TRANSPORT=log\n"));
+    let diagnosis = doctor(&project).unwrap();
+    assert!(diagnosis.contains("status: ok"), "{diagnosis}");
+
+    let before = tree(&project);
+    let escape = third_party(&root, "nakara-escape", "../../escape.rs");
+    let error = add_package(&project, "nakara-escape", Some(&escape), &[]).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("must be relative"),
+        "{error:#}"
+    );
+    assert_eq!(tree(&project), before);
+    fs::remove_dir_all(root).unwrap();
+}

@@ -1,0 +1,5 @@
+error: `many_to_many` requires `junction = "table_name"`
+  --> tests/ui/model_relation/many_to_many_requires_junction.rs:15:5
+   |
+15 |     #[many_to_many(Role)]
+   |     ^^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,5 @@
+error: primary_key_type must be "numeric", "uuid", or "ulid"
+ --> tests/ui/model_shape/unknown_key_type.rs:7:8
+  |
+7 | struct A {
+  |        ^

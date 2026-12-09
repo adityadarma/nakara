@@ -1,0 +1,29 @@
+use nakara::database::migration::{Migration, SchemaBlueprint, SchemaOperation};
+
+/// Table of the `database` queue driver: `id` orders the jobs, `payload` is
+/// the job JSON, `available_at`, `lease_until`, and `failed_at` are Unix
+/// milliseconds, and `lease_token` names the worker that holds the job.
+pub struct {{ struct }};
+
+impl Migration for {{ struct }} {
+    fn name(&self) -> &'static str {
+        "{{ migration }}"
+    }
+
+    fn up(&self, schema: &SchemaBlueprint) -> Vec<SchemaOperation> {
+        schema.create("{{ table }}", |table| {
+            table.id();
+            table.text("payload").not_null();
+            table.epoch_time("available_at").not_null();
+            table.string("lease_token", 36).null();
+            table.epoch_time("lease_until").not_null().default(0);
+            table.epoch_time("failed_at").null();
+            table.index("idx_{{ table }}_available_at", "available_at");
+            table.index("idx_{{ table }}_lease_token", "lease_token");
+        })
+    }
+
+    fn down(&self, schema: &SchemaBlueprint) -> Vec<SchemaOperation> {
+        schema.drop_table("{{ table }}")
+    }
+}

@@ -1,0 +1,43 @@
+[package]
+name = "nakara-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Named local and S3-compatible storage disks for Nakara."
+keywords = ["storage", "filesystem", "s3", "framework"]
+categories = ["filesystem", "web-programming"]
+
+[features]
+default = []
+s3 = ["dep:aws-config", "dep:aws-sdk-s3", "dep:aws-credential-types", "dep:url", "dep:urlencoding"]
+
+[dependencies]
+nakara-core.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+# Extension -> MIME table for `mime_type` and S3 content types.
+mime_guess = { version = "2", default-features = false }
+aws-config = { workspace = true, optional = true }
+aws-sdk-s3 = { workspace = true, optional = true }
+aws-credential-types = { workspace = true, optional = true }
+url = { version = "2", optional = true }
+urlencoding = { version = "2", optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true
+# In-process S3-compatible protocol server; never part of the storage runtime.
+axum.workspace = true
+# HTTP(S) client used only by tests to follow presigned URLs.
+http-body-util = "0.1"
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "native-tokio", "tls12", "aws-lc-rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+# Files installed by `nakara new` / `nakara add`; package code is never run.
+[package.metadata.nakara.install]
+drivers = { local = { features = ["storage"] }, s3 = { features = ["storage", "storage-s3"] } }
+config = { name = "storage", stub = "config.rs" }
+provider = { name = "storage", import = "use nakara::storage::StorageModule;", entry = "Box::new(StorageModule::new())," }
+env = ["STORAGE_DISK=local", "STORAGE_LOCAL_ROOT=storage/app"]

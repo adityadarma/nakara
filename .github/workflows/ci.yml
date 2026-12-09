@@ -1,0 +1,272 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  check:
+    name: ${{ matrix.workspace.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace:
+          - name: framework
+            manifest: Cargo.toml
+          - name: app
+            manifest: examples/app/Cargo.toml
+          - name: worker
+            manifest: examples/worker/Cargo.toml
+          - name: scheduler
+            manifest: examples/scheduler/Cargo.toml
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      # Migration locks are tested against real servers.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      # rust-toolchain.toml selects stable with rustfmt and clippy.
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            examples/app -> target
+            examples/worker -> target
+            examples/scheduler -> target
+      - name: Format
+        run: cargo fmt --manifest-path ${{ matrix.workspace.manifest }} --all --check
+      - name: Clippy
+        run: cargo clippy --manifest-path ${{ matrix.workspace.manifest }} --workspace --all-targets --all-features
+      - name: Test
+        run: cargo test --manifest-path ${{ matrix.workspace.manifest }} --workspace --all-features
+        env:
+          NAKARA_TEST_REDIS_URL: redis://127.0.0.1:6379
+          NAKARA_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+          NAKARA_TEST_MYSQL_URL: mysql://root:root@127.0.0.1:3306/mysql
+      # The worker never serves HTTP; fail if a dependency brings HTTP back.
+      - name: Worker has no HTTP stack
+        if: matrix.workspace.name == 'worker'
+        run: "! cargo tree --manifest-path examples/worker/Cargo.toml -e normal --prefix none | grep -E '^(axum|hyper|nakara-http) '"
+      - name: Scheduler is modular and has no HTTP stack
+        if: matrix.workspace.name == 'scheduler'
+        run: "! cargo tree --manifest-path examples/scheduler/Cargo.toml -e normal --prefix none | grep -E '^(axum|hyper|nakara-http|nakara-database|nakara-queue|nakara-cache|nakara-session|nakara-authentication) '"
+
+  crate-tests:
+    name: crate-${{ matrix.crate }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate:
+          - nakara-core
+          - nakara-http
+          - nakara-authentication
+          - nakara-crypt
+          - nakara-hash
+          - nakara-authorization
+          - nakara-database
+          - nakara-queue
+          - nakara-schedule
+          - nakara-storage
+          - nakara-mail
+          - nakara-view
+          - nakara-logging
+          - nakara-cache
+          - nakara-session
+          - nakara-redis
+          - nakara-validation
+          - nakara
+          - nakara-cli
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+      - name: Test crate independently
+        run: cargo test -p ${{ matrix.crate }} --all-features
+        env:
+          NAKARA_TEST_REDIS_URL: redis://127.0.0.1:6379
+          NAKARA_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+          NAKARA_TEST_MYSQL_URL: mysql://root:root@127.0.0.1:3306/mysql
+
+  feature-matrix:
+    name: feature-${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: core-only
+            command: cargo check -p nakara --no-default-features
+          - name: facade-default
+            command: cargo test -p nakara
+          - name: queue-no-redis
+            command: cargo test -p nakara-queue --no-default-features
+          - name: queue-redis
+            command: cargo test -p nakara-queue --features redis
+          - name: database-queue
+            command: cargo test -p nakara-database --features sqlite,queue --test queue
+          - name: schedule-core
+            command: cargo test -p nakara-schedule --no-default-features
+          - name: schedule-redis
+            command: cargo test -p nakara-schedule --features redis
+          - name: facade-schedule
+            command: cargo check -p nakara --no-default-features --features schedule
+          - name: storage-local
+            command: cargo test -p nakara-storage --no-default-features
+          - name: mail
+            command: cargo test -p nakara-mail
+          - name: facade-mail
+            command: cargo check -p nakara --no-default-features --features mail
+          - name: view
+            command: cargo test -p nakara-view --all-features
+          - name: facade-view
+            command: cargo check -p nakara --no-default-features --features view
+          - name: facade-view-http
+            command: cargo check -p nakara --no-default-features --features view-http
+          - name: crypt
+            command: cargo test -p nakara-crypt
+          - name: facade-crypt
+            command: cargo test -p nakara --no-default-features --features crypt
+          - name: storage-s3
+            command: cargo test -p nakara-storage --features s3
+          - name: facade-storage
+            command: cargo check -p nakara --no-default-features --features storage
+          - name: facade-storage-s3
+            command: cargo check -p nakara --no-default-features --features storage-s3
+          - name: cache-no-redis
+            command: cargo test -p nakara-cache --no-default-features
+          - name: cache-redis
+            command: cargo test -p nakara-cache --features redis
+          - name: session-core
+            command: cargo test -p nakara-session --no-default-features
+          - name: session-database
+            command: cargo test -p nakara-session --features database
+          - name: session-redis
+            command: cargo test -p nakara-session --features redis
+          - name: authentication-no-session
+            command: cargo test -p nakara-authentication --no-default-features
+          - name: authentication-session
+            command: cargo test -p nakara-authentication --features session
+          - name: database
+            command: cargo test -p nakara-database
+          - name: redis
+            command: cargo test -p nakara-redis
+          - name: http
+            command: cargo test -p nakara-http
+          - name: full
+            command: cargo check -p nakara --no-default-features --features full
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+      - name: Check feature contract
+        run: ${{ matrix.command }}
+
+  # Projects generated by `nakara new` and changed by `nakara add`/`remove`
+  # must stay formatted and compile against the current framework.
+  cli-generated-projects:
+    name: cli-generated-projects
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+      - name: Build the CLI
+        run: cargo build -p nakara-cli
+      - name: Generate and build projects
+        run: |
+          set -eu
+          nakara="$GITHUB_WORKSPACE/target/debug/nakara"
+          framework="$GITHUB_WORKSPACE/crates/nakara"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/generated-target"
+          cd "$RUNNER_TEMP"
+          "$nakara" new web --with database,session,cache,storage,redis,queue,authentication,validation,hash,authorization --nakara-path "$framework"
+          "$nakara" new jobs --profile worker --with database,cache --nakara-path "$framework"
+          "$nakara" new tool --profile console --nakara-path "$framework"
+          "$nakara" new clock --profile scheduler --nakara-path "$framework"
+          for project in web jobs tool clock; do
+            (cd "$project" && cargo fmt --check && "$nakara" doctor && RUSTFLAGS="-D warnings" cargo build)
+          done
+          # Domain generators read their crate's stubs; output must stay formatted.
+          (cd web && "$CARGO_TARGET_DIR/debug/web" make:migration create_posts && "$CARGO_TARGET_DIR/debug/web" make:seeder demo_data && "$CARGO_TARGET_DIR/debug/web" make:job SendDigest && cargo fmt --check && RUSTFLAGS="-D warnings" cargo build)
+          (cd web && "$nakara" remove database queue redis && RUSTFLAGS="-D warnings" cargo build && "$nakara" add database queue redis && "$nakara" doctor)
+          (cd jobs && "$nakara" remove queue && RUSTFLAGS="-D warnings" cargo build)
+          ! (cd jobs && cargo tree -e normal --prefix none | grep -E '^(axum|hyper|nakara-http) ')
+          ! (cd clock && cargo tree -e normal --prefix none | grep -E '^(axum|hyper|nakara-http|nakara-database|nakara-queue|nakara-cache|nakara-session|nakara-authentication) ')

@@ -1,0 +1,63 @@
+[package]
+name = "nakara-http-overhead-benchmark"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[[bin]]
+name = "axum-direct"
+path = "src/axum_direct.rs"
+
+[[bin]]
+name = "axum-direct-st"
+path = "src/axum_direct_st.rs"
+
+[[bin]]
+name = "hyper-direct-st"
+path = "src/hyper_direct_st.rs"
+
+[[bin]]
+name = "actix-noroute"
+path = "src/actix_noroute.rs"
+
+[[bin]]
+name = "axum-correlation"
+path = "src/axum_correlation.rs"
+
+[[bin]]
+name = "actix-direct"
+path = "src/actix_direct.rs"
+
+[[bin]]
+name = "actix-correlation"
+path = "src/actix_correlation.rs"
+
+[[bin]]
+name = "axum-adapter-only"
+path = "src/axum_adapter_only.rs"
+
+[[bin]]
+name = "nakara-inprocess"
+path = "src/nakara_inprocess.rs"
+
+[[bin]]
+name = "nakara-actix-http"
+path = "src/nakara_actix_http.rs"
+
+[[bin]]
+name = "nakara-core-http"
+path = "src/nakara_core_http.rs"
+
+[dependencies]
+actix-web = { version = "4", default-features = false, features = ["macros"] }
+axum = "0.8"
+bytes = "1"
+http = "1"
+http-body-util = "0.1"
+hyper = "1"
+hyper-util = { version = "0.1", features = ["server-auto", "tokio", "http1", "http2"] }
+nakara-core = { path = "../../crates/core" }
+nakara-http = { path = "../../crates/http", features = ["actix"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+uuid = { version = "1", features = ["v4"] }

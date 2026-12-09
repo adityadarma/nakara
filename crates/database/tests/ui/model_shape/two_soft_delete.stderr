@@ -1,0 +1,5 @@
+error: only one field can be marked `soft_delete`
+ --> tests/ui/model_shape/two_soft_delete.rs:7:8
+  |
+7 | struct A {
+  |        ^

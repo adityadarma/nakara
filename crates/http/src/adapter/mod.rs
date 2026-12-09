@@ -1,0 +1,67 @@
+//! Server adapter boundary. `HttpKernel` builds one server-neutral
+//! [`HttpService`]; an adapter converts its native requests to
+//! [`HttpRequest`], calls the service, and writes the [`HttpResponse`] back.
+
+use std::{future::Future, pin::Pin};
+
+use nakara_core::Container;
+
+use crate::{
+    contract::{HttpRequest, HttpResponse},
+    dispatch::Endpoint,
+};
+
+#[cfg(feature = "actix")]
+mod actix;
+#[cfg(feature = "axum")]
+mod axum;
+
+#[cfg(feature = "actix")]
+pub use self::actix::ActixAdapter;
+#[cfg(feature = "axum")]
+pub use self::axum::AxumAdapter;
+
+/// Future returned by [`HttpServerAdapter::serve`].
+pub type ServeFuture<'a> = Pin<Box<dyn Future<Output = std::io::Result<()>> + Send + 'a>>;
+
+/// A web server that runs a Nakara application. Selected with
+/// `HttpKernel::adapter`; with the default `axum` feature the kernel uses
+/// `AxumAdapter` unless another adapter is selected. With only the `actix`
+/// feature it uses `ActixAdapter`.
+pub trait HttpServerAdapter: Send + Sync + 'static {
+    fn name(&self) -> &'static str;
+
+    /// Binds `address` and serves `service` until the adapter's shutdown
+    /// signal (SIGINT/SIGTERM for the built-in adapter). The kernel shuts the
+    /// module lifecycle down after this returns.
+    fn serve<'a>(&'a self, address: &'a str, service: HttpService) -> ServeFuture<'a>;
+}
+
+/// The complete request pipeline of one application: request ID and
+/// correlation scope, container task scopes, global middleware, routing,
+/// route middleware, and controllers. Cheap to clone; one clone per
+/// connection or worker is fine.
+#[derive(Clone)]
+pub struct HttpService {
+    endpoint: Endpoint,
+    container: Container,
+}
+
+impl HttpService {
+    pub(crate) fn new(endpoint: Endpoint, container: Container) -> Self {
+        Self {
+            endpoint,
+            container,
+        }
+    }
+
+    /// Handles one buffered request. Adapters must enforce
+    /// [`DEFAULT_BODY_LIMIT`](crate::contract::DEFAULT_BODY_LIMIT) while
+    /// buffering the native body.
+    pub fn call(
+        &self,
+        request: HttpRequest,
+    ) -> impl Future<Output = HttpResponse> + Send + 'static {
+        crate::request::handle(self.endpoint.clone(), self.container.clone(), request)
+    }
+}

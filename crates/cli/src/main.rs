@@ -1,0 +1,400 @@
+mod project;
+
+use std::{
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand};
+use project::{NewProject, Profile};
+
+#[derive(Parser)]
+#[command(name = "nakara", about = "Local development CLI", version)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    About,
+    /// Create a new Nakara project with selected framework features.
+    New {
+        name: String,
+        #[arg(long, value_enum, default_value_t = Profile::Http)]
+        profile: Profile,
+        #[arg(long = "with", value_delimiter = ',')]
+        features: Vec<String>,
+        /// Generate one HTTP feature module. May be repeated; only valid with
+        /// `--profile http`.
+        #[arg(long = "module")]
+        modules: Vec<String>,
+        /// Enable backend features for declared drivers, for example
+        /// `--driver session=redis`. May be repeated.
+        #[arg(long = "driver", value_delimiter = ',')]
+        drivers: Vec<String>,
+        #[arg(long)]
+        nakara_path: Option<PathBuf>,
+        #[arg(long, default_value = env!("CARGO_PKG_VERSION"))]
+        nakara_version: String,
+    },
+    /// Enable Nakara features and wire their config, provider, source
+    /// registry, and .env.example keys.
+    Add {
+        /// Features to enable. Omit to select them interactively.
+        features: Vec<String>,
+        /// Enable backend features for declared drivers, for example
+        /// `--driver session=redis`. May be repeated.
+        #[arg(long = "driver", value_delimiter = ',')]
+        drivers: Vec<String>,
+        /// Show the files that would change without writing them.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Disable Nakara features and remove the wiring `add` generated.
+    Remove {
+        /// Features to disable. Omit to select them interactively.
+        features: Vec<String>,
+        /// Show the files that would change without writing them.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Add a Cargo package and copy the files its
+    /// [package.metadata.nakara.install] declares. Package code is never run.
+    #[command(name = "package:add")]
+    PackageAdd {
+        package: String,
+        /// Use a local package directory instead of crates.io.
+        #[arg(long)]
+        path: Option<PathBuf>,
+        #[arg(long, value_delimiter = ',')]
+        features: Vec<String>,
+    },
+    /// Show the current project and selected Nakara features.
+    Doctor,
+    /// Generate a module inside the application's src/modules.
+    #[command(name = "make:module")]
+    MakeModule {
+        name: String,
+    },
+}
+
+fn main() -> Result<()> {
+    match Cli::parse().command {
+        Commands::About => {
+            println!("Nakara CLI - local scaffold; not published.");
+            Ok(())
+        }
+        Commands::New {
+            name,
+            profile,
+            mut features,
+            modules,
+            mut drivers,
+            nakara_path,
+            nakara_version,
+        } => {
+            if !modules.is_empty() && !matches!(profile, Profile::Http) {
+                bail!("`--module` is only available with `--profile http`");
+            }
+            let parent = std::env::current_dir()?;
+            let (available, declared_drivers) =
+                project::new_catalog(&parent, nakara_path.as_deref(), &nakara_version)?;
+            if features.is_empty() && drivers.is_empty() && modules.is_empty() {
+                features = choose("Features to include", &available)?;
+                drivers = choose_drivers(&declared_drivers)?;
+                features.extend(project::driver_features_from_catalog(
+                    &declared_drivers,
+                    &drivers,
+                )?);
+            } else {
+                features.extend(project::driver_features_from_catalog(
+                    &declared_drivers,
+                    &drivers,
+                )?);
+            }
+            let root = project::create(
+                &parent,
+                NewProject {
+                    name,
+                    profile,
+                    features,
+                    drivers,
+                    nakara_path,
+                    nakara_version,
+                },
+            )?;
+            for module in modules {
+                make_module(&module, &root.join("src/modules"))?;
+            }
+            println!("Created {}", root.display());
+            Ok(())
+        }
+        Commands::Add {
+            mut features,
+            drivers,
+            dry_run,
+        } => {
+            let root = application_root()?;
+            let (available, declared_drivers) = project::catalog(&root)?;
+            let interactive = features.is_empty() && drivers.is_empty();
+            let mut drivers = drivers;
+            if interactive {
+                features = choose("Features to add", &available)?;
+                drivers = choose_drivers(&declared_drivers)?;
+            }
+            features.extend(project::driver_features(&root, &drivers)?);
+            if features.is_empty() {
+                bail!("no features or drivers selected");
+            }
+            let mut report = project::add_features(&root, &features, dry_run)?;
+            if !dry_run {
+                report
+                    .changes
+                    .extend(project::install_driver_dependencies(&root, &drivers)?);
+            }
+            print_report(&report, dry_run);
+            Ok(())
+        }
+        Commands::Remove {
+            mut features,
+            dry_run,
+        } => {
+            let root = application_root()?;
+            if features.is_empty() {
+                let (available, _) = project::catalog(&root)?;
+                features = choose("Features to remove", &available)?;
+            }
+            if features.is_empty() {
+                bail!("no features selected");
+            }
+            let report = project::remove_features(&root, &features, dry_run)?;
+            print_report(&report, dry_run);
+            Ok(())
+        }
+        Commands::PackageAdd {
+            package,
+            path,
+            features,
+        } => {
+            let path = match path {
+                Some(path) => Some(std::env::current_dir()?.join(path)),
+                None => None,
+            };
+            let report =
+                project::add_package(&application_root()?, &package, path.as_deref(), &features)?;
+            print_report(&report, false);
+            Ok(())
+        }
+        Commands::Doctor => {
+            print!("{}", project::doctor(&application_root()?)?);
+            Ok(())
+        }
+        Commands::MakeModule { name } => {
+            let root = application_root()?;
+            if !project::is_http_profile(&root)? {
+                bail!("`make:module` generates HTTP routes; use it only in an HTTP profile");
+            }
+            make_module(&name, &root.join("src/modules"))
+        }
+    }
+}
+
+fn print_report(report: &project::Report, dry_run: bool) {
+    for change in &report.changes {
+        if dry_run {
+            println!("would {change}");
+        } else {
+            println!("{change}");
+        }
+    }
+    for note in &report.notes {
+        println!("note: {note}");
+    }
+    println!("nakara features: {}", report.features.join(", "));
+}
+
+/// Select zero or more numbered options. Empty input keeps the current set
+/// empty; this makes the prompt usable for crates that have no driver choice.
+fn choose(title: &str, options: &[String]) -> Result<Vec<String>> {
+    println!("{title} (comma-separated numbers; empty for none):");
+    for (index, option) in options.iter().enumerate() {
+        println!("  {}. {option}", index + 1);
+    }
+    print!("> ");
+    io::stdout().flush()?;
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    let mut selected = Vec::new();
+    for number in input
+        .trim()
+        .split(',')
+        .filter(|value| !value.trim().is_empty())
+    {
+        let index: usize = number
+            .trim()
+            .parse()
+            .with_context(|| format!("invalid selection `{number}`"))?;
+        let option = options
+            .get(
+                index
+                    .checked_sub(1)
+                    .ok_or_else(|| anyhow::anyhow!("selection starts at 1"))?,
+            )
+            .ok_or_else(|| anyhow::anyhow!("selection `{index}` is out of range"))?;
+        if !selected.contains(option) {
+            selected.push(option.clone());
+        }
+    }
+    Ok(selected)
+}
+
+fn choose_drivers(drivers: &[project::DriverChoice]) -> Result<Vec<String>> {
+    let options: Vec<String> = drivers
+        .iter()
+        .map(|driver| format!("{}={}", driver.package, driver.name))
+        .collect();
+    choose("Drivers to enable", &options)
+}
+
+fn application_root() -> Result<PathBuf> {
+    let cwd = std::env::current_dir()?;
+    locate_application(&cwd)
+}
+
+fn locate_application(cwd: &Path) -> Result<PathBuf> {
+    // From an application repository, use its root; from this framework's
+    // checkout, use the example application for local development.
+    for root in [cwd.to_path_buf(), cwd.join("examples/app")] {
+        if root.join("Cargo.toml").is_file() && root.join("src/main.rs").is_file() {
+            return Ok(root);
+        }
+    }
+    bail!("application not found; run from its root or a directory containing examples/app/")
+}
+
+fn make_module(name: &str, root: &Path) -> Result<()> {
+    validate_name(name)?;
+    let module = root.join(name);
+    if module.exists() || root.join(format!("{name}.rs")).exists() {
+        bail!("module already exists: {}", module.display());
+    }
+    let index = root.join("mod.rs");
+    let contents =
+        fs::read_to_string(&index).with_context(|| format!("read {}", index.display()))?;
+    const ROUTES_MARKER: &str = "// nakara:routes:end";
+    if !contents.lines().any(|line| line.trim() == ROUTES_MARKER) {
+        bail!(
+            "{} has no `{ROUTES_MARKER}` marker; restore the HTTP route registry before generating a module",
+            index.display()
+        );
+    }
+    let type_name = pascal(name);
+    // Write to a temporary sibling and rename, so failed generation does not leave a partial module.
+    let temp = PathBuf::from(format!("{}.creating", module.display()));
+    if temp.exists() {
+        bail!(
+            "temporary module directory already exists: {}",
+            temp.display()
+        );
+    }
+    fs::create_dir(&temp)?;
+    let entity_name = pascal(name);
+    let source = format!(
+        "mod controller;\nmod repository;\nmod service;\n\nuse nakara::prelude::*;\n\npub struct {type_name}Routes;\n\nimpl RouteModule for {type_name}Routes {{\n    fn routes(&self, router: &mut AppRouter) {{\n        router.group(\"/{name}\", |module| {{\n            module.get(\"/\", controller::index);\n        }});\n    }}\n}}\n"
+    );
+    let controller = format!(
+        "use nakara::prelude::*;\n\nuse super::service::{entity_name}Service;\n\n/// HTTP handlers for the {name} feature.\npub async fn index() -> HttpResult<Json<serde_json::Value>> {{\n    let _service = {entity_name}Service::new();\n    Ok(Json(serde_json::json!([])))\n}}\n"
+    );
+    let repository = format!(
+        "/// Put parameterized database queries for {name} here. Queries use the default connection.\n#[derive(Clone)]\npub struct {entity_name}Repository;\n"
+    );
+    let service = format!(
+        "use super::repository::{entity_name}Repository;\n\n/// Put application rules for {name} here; controllers create it with `{entity_name}Service::new()`.\npub struct {entity_name}Service(pub {entity_name}Repository);\n\nimpl {entity_name}Service {{\n    pub fn new() -> Self {{\n        Self({entity_name}Repository)\n    }}\n}}\n"
+    );
+    if let Err(error) = fs::write(temp.join("mod.rs"), source)
+        .and_then(|_| fs::write(temp.join("controller.rs"), controller))
+        .and_then(|_| fs::write(temp.join("repository.rs"), repository))
+        .and_then(|_| fs::write(temp.join("service.rs"), service))
+        .and_then(|_| fs::rename(&temp, &module))
+    {
+        let _ = fs::remove_dir_all(&temp);
+        return Err(error.into());
+    }
+    if let Err(error) = fs::write(
+        &index,
+        format!(
+            "{}pub mod {name};\n",
+            contents.trim_end_matches('\n').to_string() + "\n"
+        ),
+    ) {
+        eprintln!(
+            "module created but could not update {}: {error}",
+            index.display()
+        );
+        return Err(error.into());
+    }
+    let routes = format!("Box::new({name}::{type_name}Routes),");
+    if let Err(error) = insert_route(&index, &routes) {
+        return Err(error);
+    }
+    println!(
+        "Created {} and registered {type_name}Routes.",
+        module.display()
+    );
+    Ok(())
+}
+
+fn insert_route(index: &Path, route: &str) -> Result<()> {
+    const MARKER: &str = "// nakara:routes:end";
+    let contents =
+        fs::read_to_string(index).with_context(|| format!("read {}", index.display()))?;
+    if contents.lines().any(|line| line.trim() == route) {
+        return Ok(());
+    }
+    let mut lines: Vec<String> = contents.lines().map(str::to_owned).collect();
+    let at = lines
+        .iter()
+        .position(|line| line.trim() == MARKER)
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "{} has no `{MARKER}` marker; add `{route}` by hand or restore the marker",
+                index.display()
+            )
+        })?;
+    let indent: String = lines[at]
+        .chars()
+        .take_while(|character| character.is_whitespace())
+        .collect();
+    lines.insert(at, format!("{indent}{route}"));
+    fs::write(index, lines.join("\n") + "\n").with_context(|| format!("write {}", index.display()))
+}
+
+fn validate_name(name: &str) -> Result<()> {
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        || name.starts_with(|c: char| c.is_ascii_digit() || c == '_')
+        || name.ends_with('_')
+        || name.contains("__")
+        || ["mod", "self", "super", "crate"].contains(&name)
+    {
+        bail!("name must be a snake_case Rust identifier (e.g. create_posts)");
+    }
+    Ok(())
+}
+
+fn pascal(name: &str) -> String {
+    name.split('_')
+        .map(|part| {
+            let mut chars = part.chars();
+            chars.next().unwrap().to_uppercase().collect::<String>() + chars.as_str()
+        })
+        .collect()
+}
+#[cfg(test)]
+#[path = "../tests/unit/main.inc"]
+mod tests;

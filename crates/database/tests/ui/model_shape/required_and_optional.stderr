@@ -1,0 +1,5 @@
+error: a field cannot be both `required` and `optional`
+  --> tests/ui/model_shape/required_and_optional.rs:10:5
+   |
+10 |     name: Option<String>,
+   |     ^^^^

@@ -1,0 +1,5 @@
+error: Model requires #[model(table = "table_name")]
+ --> tests/ui/model_shape/missing_table.rs:6:8
+  |
+6 | struct A {
+  |        ^

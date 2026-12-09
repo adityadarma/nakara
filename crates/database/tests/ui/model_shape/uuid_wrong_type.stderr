@@ -1,0 +1,5 @@
+error: primary_key_type = "uuid" requires a uuid::Uuid primary key field
+ --> tests/ui/model_shape/uuid_wrong_type.rs:8:9
+  |
+8 |     id: i64,
+  |         ^^^

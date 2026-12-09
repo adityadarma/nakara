@@ -1,0 +1,14 @@
+use nakara::database::{Database, seeder::{DatabaseSeedFuture, DatabaseSeeder}};
+use nakara::prelude::*;
+
+pub struct {{ struct }};
+
+impl DatabaseSeeder for {{ struct }} {
+    fn name(&self) -> &'static str {
+        "{{ name }}"
+    }
+
+    fn run<'a>(&'a self, _db: &'a Database, _app: &'a Application) -> DatabaseSeedFuture<'a> {
+        Box::pin(async move { Ok(()) })
+    }
+}

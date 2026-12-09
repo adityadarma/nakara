@@ -1,0 +1,43 @@
+[package]
+name = "nakara-schedule"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Modular cron scheduler, overlap leases, and one-server occurrence claims for Nakara."
+keywords = ["scheduler", "cron", "framework", "redis"]
+categories = ["date-and-time", "asynchronous"]
+
+[features]
+default = []
+# Distributed claims/leases over a redis::Client supplied by the application.
+redis = ["dep:redis"]
+
+[dependencies]
+nakara-core.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+redis = { workspace = true, optional = true }
+sha2 = "0.10"
+
+[dev-dependencies]
+serde_json.workspace = true
+
+# Files installed by `nakara new` / `nakara add`; package code is never run.
+[package.metadata.nakara.install]
+drivers = { array = { features = ["schedule"] }, redis = { features = ["schedule", "redis"], dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+after = ["nakara-redis"]
+config = { name = "schedule", stub = "config.rs" }
+provider = { name = "schedule", import = "use nakara::schedule::ScheduleModule;", entry = "Box::new(ScheduleModule::new(){depends_on}.source(crate::schedules::ApplicationSchedules))," }
+module = "schedules"
+files = [{ stub = "schedules/mod.rs", path = "src/schedules/mod.rs" }]
+env = ["SCHEDULE_STORE=array", "SCHEDULE_TIMEZONE=UTC"]
+
+[package.metadata.nakara.install.profile]
+name = "scheduler"
+kernel = "kernel.rs"
+modules = "modules.rs"

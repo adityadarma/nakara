@@ -1,0 +1,5 @@
+error: primary_key_type = "uuid" requires a primary key field
+ --> tests/ui/model_shape/uuid_without_key.rs:7:8
+  |
+7 | struct A {
+  |        ^

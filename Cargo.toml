@@ -1,0 +1,64 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/http", "crates/authentication", "crates/hash", "crates/crypt", "crates/authorization", "crates/database", "crates/database-macros", "crates/validation-macros", "crates/queue", "crates/schedule", "crates/storage", "crates/mail", "crates/view", "crates/logging", "crates/cache", "crates/session", "crates/redis", "crates/validation", "crates/nakara", "crates/cli"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+version = "0.1.0"
+license = "MIT"
+authors = ["Aditya Darma"]
+repository = "https://github.com/adityadarma/nakara"
+
+[workspace.dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["multipart"] }
+actix-web = { version = "4", default-features = false }
+http = "1"
+bytes = "1"
+matchit = "0.8"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_urlencoded = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+argon2 = "0.5"
+sea-query = { version = "0.32", features = ["backend-postgres", "backend-mysql", "backend-sqlite", "thread-safe"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "any"] }
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+validator = { version = "0.20", features = ["derive"] }
+clap = { version = "4", features = ["derive"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+rand = { version = "0.9", default-features = false, features = ["std", "std_rng", "os_rng", "thread_rng"] }
+ulid = "1"
+chrono = { version = "0.4", features = ["clock"] }
+chrono-tz = "0.10"
+aws-config = "1"
+aws-sdk-s3 = "1"
+minijinja = { version = "2", default-features = false, features = ["builtins", "debug", "deserialization", "macros", "multi_template", "adjacent_loop_items", "std_collections", "serde", "loader"] }
+lettre = { version = "=0.11.19", default-features = false, features = ["builder"] }
+aes-gcm = "0.10.3"
+base64 = "0.22"
+aws-credential-types = "1"
+
+# Internal crates. `version` is required by crates.io; keep it equal to
+# `workspace.package.version`.
+nakara-core = { path = "crates/core", version = "0.1.0" }
+nakara-http = { path = "crates/http", version = "0.1.0", default-features = false }
+nakara-authentication = { path = "crates/authentication", version = "0.1.0", default-features = false }
+nakara-hash = { path = "crates/hash", version = "0.1.0", default-features = false }
+nakara-crypt = { path = "crates/crypt", version = "0.1.0" }
+nakara-authorization = { path = "crates/authorization", version = "0.1.0" }
+nakara-database = { path = "crates/database", version = "0.1.0", default-features = false }
+nakara-queue = { path = "crates/queue", version = "0.1.0" }
+nakara-schedule = { path = "crates/schedule", version = "0.1.0" }
+nakara-storage = { path = "crates/storage", version = "0.1.0" }
+nakara-mail = { path = "crates/mail", version = "0.1.0" }
+nakara-view = { path = "crates/view", version = "0.1.0", default-features = false }
+nakara-logging = { path = "crates/logging", version = "0.1.0" }
+nakara-cache = { path = "crates/cache", version = "0.1.0" }
+nakara-validation = { path = "crates/validation", version = "0.1.0" }
+nakara-validation-macros = { path = "crates/validation-macros", version = "0.1.0" }
+nakara-session = { path = "crates/session", version = "0.1.0" }
+nakara-redis = { path = "crates/redis", version = "0.1.0" }

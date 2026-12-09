@@ -1,0 +1,18 @@
+use nakara::database::Model;
+
+/// Rows of `{{ table }}`.
+///
+/// Query with typed columns, like SeaORM:
+/// `{{ struct }}::find()?.filter({{ struct }}Column::Id.eq(1))?.one(&db).await?`
+/// or on the default connection: `{{ struct }}::query()?.find(1).await?`.
+///
+/// Field attributes: `#[model(column = "name")]`, `#[model(primary)]`,
+/// `#[model(auto_create)]`, `#[model(auto_update)]`, `#[model(soft_delete)]`,
+/// `#[model(original)]` (dirty tracking), `#[model(relation)]` (a `Loaded<..>`
+/// filled by `preload`). Declare relations as functions returning `HasMany`,
+/// `HasOne`, `BelongsTo`, `ManyToMany`, or `HasManyThrough`.
+#[derive(Clone, Debug, PartialEq, Model)]
+#[model(table = "{{ table }}")]
+pub struct {{ struct }} {
+    pub id: i64,
+}

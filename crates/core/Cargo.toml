@@ -1,0 +1,41 @@
+[package]
+name="nakara-core"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Core of the Nakara framework: application lifecycle, modules, container, configuration, and console commands."
+keywords = ["framework", "web", "container", "modules"]
+categories = ["web-programming"]
+[features]
+default = ["scaffold"]
+# `make:controller`, `make:service`, and `make:repository`, which the console
+# kernel registers, plus the helpers other crates use for their own `make:*`.
+scaffold = []
+# Loads `LoggingConfig` and installs the tracing subscriber while building an
+# application. Applications without logging compile and run without it.
+logging = ["dep:nakara-logging"]
+[dependencies]
+tracing.workspace=true
+# Correlation context and centralized telemetry redaction.
+tokio.workspace=true
+uuid.workspace=true
+rand.workspace=true
+serde.workspace=true
+serde_json.workspace=true
+url = "2"
+regex = "1"
+dotenvy = "0.15"
+nakara-logging = { workspace = true, optional = true }
+[dev-dependencies]
+tokio.workspace=true
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see docs/packages.md.
+[package.metadata.nakara.install.profile]
+name = "console"
+kernel = "kernel.rs"
+modules = "modules.rs"

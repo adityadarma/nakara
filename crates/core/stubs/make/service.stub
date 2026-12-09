@@ -1,0 +1,9 @@
+/// Application rules for {{ name }}. Controllers create it with `{{ struct }}::new()`.
+#[derive(Clone, Default)]
+pub struct {{ struct }};
+
+impl {{ struct }} {
+    pub fn new() -> Self {
+        Self
+    }
+}

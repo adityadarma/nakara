@@ -1,0 +1,33 @@
+[package]
+name = "nakara-mail"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Named mail transports for Nakara with SMTP, sendmail, log, array and fail drivers."
+keywords = ["mail", "email", "smtp", "framework"]
+categories = ["email", "web-programming"]
+
+[features]
+# Transports that need a delivery client. `log`, `array`, and `fail` are always
+# available. Enable at least one transport for real delivery.
+smtp = ["lettre/smtp-transport", "lettre/tokio1-rustls-tls"]
+sendmail = ["lettre/sendmail-transport", "lettre/tokio1"]
+
+[dependencies]
+nakara-core.workspace = true
+lettre.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# Tests cover every transport; applications never see these features.
+nakara-mail = { path = ".", features = ["smtp", "sendmail"] }
+serde_json.workspace = true
+
+[package.metadata.nakara.install]
+drivers = { log = { features = ["mail"] }, array = { features = ["mail"] }, fail = { features = ["mail"] }, smtp = { features = ["mail", "mail-smtp"] }, sendmail = { features = ["mail", "mail-sendmail"] } }
+config = { name = "mail", stub = "config.rs" }
+provider = { name = "mail", import = "use nakara::mail::MailModule;", entry = "Box::new(MailModule::new(){depends_on})," }
+env = ["MAIL_MAILER=log", "MAIL_HOST=localhost", "MAIL_ENCRYPTION=starttls"]

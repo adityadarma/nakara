@@ -1,0 +1,5 @@
+error: only one field can be marked `primary`
+ --> tests/ui/model_shape/two_primary.rs:7:8
+  |
+7 | struct A {
+  |        ^

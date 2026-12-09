@@ -1,0 +1,5 @@
+error: an `optional` field must use Option<T>
+  --> tests/ui/model_shape/optional_not_option.rs:10:11
+   |
+10 |     name: String,
+   |           ^^^^^^

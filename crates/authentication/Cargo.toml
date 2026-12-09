@@ -1,0 +1,38 @@
+[package]
+name="nakara-authentication"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Guard-based authentication (token, session, basic) for the Nakara framework."
+keywords = ["authentication", "token", "session", "guard", "framework"]
+categories = ["authentication", "web-programming"]
+[features]
+default = ["session"]
+# The `session` driver, backed by `nakara-session`. Without it only `token`,
+# `basic`, and custom drivers are available.
+session = ["dep:nakara-session"]
+[dependencies]
+nakara-core = { workspace = true }
+serde.workspace=true
+http.workspace=true
+nakara-http = { workspace = true }
+nakara-session = { workspace = true, optional = true }
+tokio.workspace=true
+uuid.workspace=true
+serde_json.workspace=true
+sha2 = "0.10"
+base64 = "0.22"
+
+[dev-dependencies]
+# Unit tests run the routes through the default Axum-backed kernel.
+nakara-http = { workspace = true, features = ["axum"] }
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see docs/packages.md.
+[package.metadata.nakara.install]
+config = { name = "auth", stub = "config.rs" }
+env = ["AUTH_GUARD=api"]

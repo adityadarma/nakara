@@ -1,0 +1,286 @@
+use std::sync::Arc;
+
+use nakara_core::{
+    Application, Container, ExecutionMode, FrameworkError, Lifecycle, Module, Result, Setting,
+};
+
+use crate::contract::{HttpRequest, HttpResponse};
+use crate::{AppRouter, HttpMiddleware, HttpServerAdapter, HttpService, RouteModule};
+
+/// Address `serve` listens on. Unset values use `DEFAULT_HOST` and
+/// `DEFAULT_PORT`; setters take a value or an env reader:
+///
+/// ```ignore
+/// ServerConfig::new()
+///     .host(env::string("APP_HOST"))
+///     .port(env::parse("APP_PORT"))
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServerConfig {
+    host: Setting<String>,
+    port: Setting<u16>,
+}
+
+impl ServerConfig {
+    pub const DEFAULT_HOST: &'static str = "127.0.0.1";
+    pub const DEFAULT_PORT: u16 = 3000;
+
+    /// Every value at the framework default.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn host(mut self, host: impl Into<Setting<String>>) -> Self {
+        self.host = host.into();
+        self
+    }
+
+    pub fn port(mut self, port: impl Into<Setting<u16>>) -> Self {
+        self.port = port.into();
+        self
+    }
+
+    /// `host:port`; fails on an invalid env value or an empty host.
+    pub fn address(&self) -> std::result::Result<String, String> {
+        let host = self
+            .host
+            .resolve(Self::DEFAULT_HOST.into())
+            .map_err(|error| error.to_string())?;
+        if host.trim().is_empty() {
+            return Err("host must not be empty".into());
+        }
+        let port = self
+            .port
+            .resolve(Self::DEFAULT_PORT)
+            .map_err(|error| error.to_string())?;
+        Ok(format!("{host}:{port}"))
+    }
+}
+
+impl nakara_core::Configuration for ServerConfig {
+    fn validate(&self) -> std::result::Result<(), String> {
+        self.address().map(|_| ())
+    }
+
+    /// `127.0.0.1:3000`.
+    fn fallback() -> Option<Self> {
+        Some(Self::new())
+    }
+}
+
+/// A ready HTTP application together with the module lifecycle that owns
+/// its resources. Keep this value alive while using clones of `service()`.
+/// Call `shutdown` when embedding/testing finishes; dropping it is a safe
+/// fallback and also shuts the lifecycle down exactly once.
+pub struct HttpApplication {
+    service: HttpService,
+    lifecycle: Option<Lifecycle<dyn Module>>,
+}
+
+impl HttpApplication {
+    /// The server-neutral request pipeline, for a server adapter or for
+    /// embedding (for example `AxumAdapter::router(application.service())`).
+    pub fn service(&self) -> HttpService {
+        self.service.clone()
+    }
+
+    /// Dispatches one buffered request through the full pipeline without a
+    /// server. Intended for integration tests and embedding.
+    pub async fn handle(&self, request: HttpRequest) -> HttpResponse {
+        self.service.call(request).await
+    }
+
+    pub fn container(&self) -> &Container {
+        self.lifecycle
+            .as_ref()
+            .expect("HTTP application lifecycle has already shut down")
+            .container()
+    }
+
+    /// Shuts every initialized module down in reverse dependency order.
+    pub fn shutdown(mut self) {
+        if let Some(lifecycle) = self.lifecycle.take() {
+            lifecycle.shutdown();
+        }
+    }
+}
+
+impl Drop for HttpApplication {
+    fn drop(&mut self) {
+        if let Some(lifecycle) = self.lifecycle.take() {
+            lifecycle.shutdown();
+        }
+    }
+}
+
+/// Composes providers and route modules into one HTTP application. Providers
+/// (`nakara_core::Module`) run through `nakara_core::Lifecycle` in
+/// `ExecutionMode::Http`, with the application's configuration. Route modules
+/// only map URLs and are built after every provider has booted. The server is
+/// chosen with `adapter`; the default `axum` feature selects `AxumAdapter`.
+pub struct HttpKernel {
+    app: Application,
+    server: ServerConfig,
+    container: Container,
+    providers: Vec<Box<dyn Module>>,
+    routes: Vec<Box<dyn RouteModule>>,
+    middleware: Vec<HttpMiddleware>,
+    adapter: Option<Arc<dyn HttpServerAdapter>>,
+}
+
+impl HttpKernel {
+    pub fn new(app: Application) -> Self {
+        Self {
+            app,
+            server: ServerConfig::new(),
+            container: Container::new(),
+            providers: Vec::new(),
+            routes: Vec::new(),
+            middleware: Vec::new(),
+            adapter: default_adapter(),
+        }
+    }
+
+    pub fn server(mut self, server: ServerConfig) -> Self {
+        self.server = server;
+        self
+    }
+
+    /// Selects the server that `serve` runs. Route modules, middleware, and
+    /// controllers do not change with the adapter.
+    pub fn adapter(mut self, adapter: impl HttpServerAdapter) -> Self {
+        self.adapter = Some(Arc::new(adapter));
+        self
+    }
+
+    /// Bind global values (such as config) to the container before modules register.
+    pub fn bind<T: Send + Sync + 'static>(mut self, value: T) -> Self {
+        self.container.bind(value);
+        self
+    }
+
+    /// Starts from `base` (for example the console kernel's bootstrapped
+    /// container); values bound with `bind` take precedence.
+    pub fn base_container(mut self, base: Container) -> Self {
+        let mut container = base;
+        container.extend(&self.container);
+        self.container = container;
+        self
+    }
+
+    /// Adds a provider: a framework, third-party, or application `Module`
+    /// that binds services. Providers own no routes.
+    pub fn provider(mut self, provider: impl Module) -> Self {
+        self.providers.push(Box::new(provider));
+        self
+    }
+
+    pub fn providers(mut self, providers: impl IntoIterator<Item = Box<dyn Module>>) -> Self {
+        self.providers.extend(providers);
+        self
+    }
+
+    /// Adds a route module. Route modules only exist in HTTP.
+    pub fn route(mut self, module: impl RouteModule) -> Self {
+        self.routes.push(Box::new(module));
+        self
+    }
+
+    pub fn routes(mut self, modules: impl IntoIterator<Item = Box<dyn RouteModule>>) -> Self {
+        self.routes.extend(modules);
+        self
+    }
+
+    /// Applies middleware to every request, including unmatched routes. Items
+    /// are declared in execution order: the last registered item is outermost.
+    pub fn middleware(mut self, middleware: HttpMiddleware) -> Self {
+        self.middleware.push(middleware);
+        self
+    }
+
+    /// Starts every provider and returns the application with its owning
+    /// lifecycle, without opening a port. Useful for tests and embedding.
+    pub async fn into_application(self) -> Result<HttpApplication> {
+        let (lifecycle, service) = self.prepare().await?;
+        Ok(HttpApplication {
+            service,
+            lifecycle: Some(lifecycle),
+        })
+    }
+
+    pub async fn serve(mut self) -> Result<()> {
+        let adapter = self.adapter.take().ok_or_else(|| {
+            FrameworkError::Configuration(
+                "no HTTP server adapter: enable the `axum` or `actix` feature or call `HttpKernel::adapter`"
+                    .into(),
+            )
+        })?;
+        let bind_address = self
+            .server
+            .address()
+            .map_err(FrameworkError::Configuration)?;
+        let name = self.app.name().to_owned();
+        let application = self.into_application().await?;
+
+        let application_name = nakara_core::telemetry::redact_text(&name);
+        let address = nakara_core::telemetry::redact_url(&format!("http://{bind_address}"));
+        tracing::info!(adapter = adapter.name(), application = %application_name, %address, "HTTP server listening");
+        let result = adapter.serve(&bind_address, application.service()).await;
+
+        application.shutdown();
+        result.map_err(|error| {
+            FrameworkError::Startup(format!("cannot serve {bind_address}: {error}"))
+        })
+    }
+
+    async fn prepare(self) -> Result<(Lifecycle<dyn Module>, HttpService)> {
+        let Self {
+            app,
+            mut container,
+            providers,
+            routes,
+            middleware,
+            ..
+        } = self;
+        if !container.contains::<Application>() {
+            container.bind(app.clone());
+        }
+
+        let mut router = AppRouter::new();
+        for module in &routes {
+            module.routes(&mut router);
+        }
+        let routes = router.compile().map_err(FrameworkError::Configuration)?;
+
+        let lifecycle = Lifecycle::start(
+            ExecutionMode::Http,
+            app.configs().clone(),
+            container,
+            providers,
+        )
+        .await?;
+        let container = lifecycle.container().clone();
+
+        let endpoint = crate::module::handler(routes, container.clone(), middleware);
+        Ok((lifecycle, HttpService::new(endpoint, container)))
+    }
+}
+
+#[cfg(feature = "axum")]
+fn default_adapter() -> Option<Arc<dyn HttpServerAdapter>> {
+    Some(Arc::new(crate::AxumAdapter))
+}
+
+#[cfg(all(feature = "actix", not(feature = "axum")))]
+fn default_adapter() -> Option<Arc<dyn HttpServerAdapter>> {
+    Some(Arc::new(crate::ActixAdapter))
+}
+
+#[cfg(not(any(feature = "axum", feature = "actix")))]
+fn default_adapter() -> Option<Arc<dyn HttpServerAdapter>> {
+    None
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/kernel.rs"]
+mod tests;

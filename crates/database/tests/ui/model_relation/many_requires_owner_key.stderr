@@ -1,0 +1,5 @@
+error: relation requires owner field `id`; add it or configure the relation key
+  --> tests/ui/model_relation/many_requires_owner_key.rs:17:5
+   |
+17 |     posts: Loaded<Vec<Post>>,
+   |     ^^^^^

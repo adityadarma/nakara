@@ -1,0 +1,30 @@
+[package]
+name="nakara-redis"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Named Redis connections for the Nakara framework, shared by sessions, cache, and the application."
+keywords = ["redis", "connection", "framework"]
+categories = ["database"]
+[dependencies]
+nakara-core = { workspace = true }
+redis.workspace=true
+tracing.workspace=true
+[dev-dependencies]
+tokio.workspace=true
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see docs/packages.md.
+[package.metadata.nakara.install]
+config = { name = "redis", stub = "config.rs" }
+provider = { name = "redis", import = "use nakara::redis::RedisModule;", entry = "Box::new(RedisModule)," }
+env = [
+    "REDIS_DEFAULT_HOST=127.0.0.1",
+    "REDIS_DEFAULT_PORT=6379",
+    "REDIS_CACHE_HOST=127.0.0.1",
+    "REDIS_CACHE_PORT=6379",
+]

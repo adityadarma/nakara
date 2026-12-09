@@ -1,0 +1,39 @@
+use nakara_core::{ApplicationKey, FrameworkError, Module, RegisterContext, Result};
+
+use crate::{Crypt, CryptConfig};
+
+/// Binds `Crypt` for every application execution mode.
+#[derive(Default)]
+pub struct CryptModule {
+    dependencies: &'static [&'static str],
+}
+
+impl CryptModule {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn depends_on(mut self, dependencies: &'static [&'static str]) -> Self {
+        self.dependencies = dependencies;
+        self
+    }
+}
+
+impl Module for CryptModule {
+    fn name(&self) -> &'static str {
+        "crypt"
+    }
+    fn dependencies(&self) -> &'static [&'static str] {
+        self.dependencies
+    }
+    fn register(&self, context: &mut RegisterContext<'_>) -> Result<()> {
+        let config = context.config::<CryptConfig>()?;
+        let app_key = context.config::<ApplicationKey>()?;
+        let crypt = Crypt::from_config(&config, &app_key)
+            .map_err(|_| FrameworkError::Configuration("crypt: invalid configuration".into()))?;
+        context.bind(crypt);
+        Ok(())
+    }
+}
+#[cfg(test)]
+#[path = "../tests/unit/module.rs"]
+mod tests;
