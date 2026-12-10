@@ -239,7 +239,7 @@ impl Command for DbSeed {
     }
 }
 
-fn command_target<'a>(args: &'a [String]) -> Result<(Option<&'a str>, Vec<String>), BoxError> {
+fn command_target(args: &[String]) -> Result<(Option<&str>, Vec<String>), BoxError> {
     let mut target = None;
     let mut flags = Vec::new();
     let mut values_flag = false;
@@ -319,7 +319,7 @@ impl Command for MakeModel {
         "make:model"
     }
     fn description(&self) -> &'static str {
-        "Create a model: make:model [name] [table] [--module <module> --single|--folder]"
+        "Create a model: make:model [name] [table] [--module <module>]"
     }
     fn mode(&self) -> Option<ExecutionMode> {
         None

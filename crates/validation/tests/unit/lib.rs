@@ -88,8 +88,11 @@ struct FakeOrm {
 }
 
 #[cfg(feature = "database-rules")]
+type RecordedIgnore = Option<(String, ValidationValue)>;
+
+#[cfg(feature = "database-rules")]
 struct RecordingOrm {
-    ignores: Arc<Mutex<Vec<Option<(String, ValidationValue)>>>>,
+    ignores: Arc<Mutex<Vec<RecordedIgnore>>>,
 }
 
 #[cfg(feature = "database-rules")]

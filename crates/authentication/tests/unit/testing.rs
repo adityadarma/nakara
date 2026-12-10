@@ -84,11 +84,13 @@ impl CredentialStore<i64> for Credentials {
     }
 }
 
+#[cfg(feature = "session")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct UuidUser {
     pub id: uuid::Uuid,
 }
 
+#[cfg(feature = "session")]
 impl Authenticatable for UuidUser {
     type Id = uuid::Uuid;
 
@@ -97,9 +99,11 @@ impl Authenticatable for UuidUser {
     }
 }
 
+#[cfg(feature = "session")]
 #[derive(Default)]
 pub struct UuidUsers;
 
+#[cfg(feature = "session")]
 impl UserProvider<UuidUser> for UuidUsers {
     fn find_by_id(&self, id: uuid::Uuid) -> AuthFuture<'_, Option<UuidUser>> {
         Box::pin(async move { Ok((!id.is_nil()).then_some(UuidUser { id })) })
@@ -114,9 +118,11 @@ impl UserProvider<UuidUser> for UuidUsers {
     }
 }
 
+#[cfg(feature = "session")]
 #[derive(Default)]
 pub struct UuidCredentials(Mutex<HashMap<(String, String), uuid::Uuid>>);
 
+#[cfg(feature = "session")]
 impl CredentialStore<uuid::Uuid> for UuidCredentials {
     fn create<'a>(
         &'a self,

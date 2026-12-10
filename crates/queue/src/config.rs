@@ -218,10 +218,10 @@ impl DatabaseQueueConfig {
             .get()
             .map_err(|error| error.to_string())?
             .map(String::as_str);
-        if let Some(name) = name {
-            if !is_identifier(name) {
-                return Err("connection must be 1-64 characters of a-z, 0-9, or _".into());
-            }
+        if let Some(name) = name
+            && !is_identifier(name)
+        {
+            return Err("connection must be 1-64 characters of a-z, 0-9, or _".into());
         }
         Ok(name)
     }
@@ -285,10 +285,10 @@ impl RedisQueueConfig {
             .get()
             .map_err(|error| error.to_string())?
             .map(String::as_str);
-        if let Some(name) = name {
-            if !is_name(name) {
-                return Err("connection must be 1-32 characters of a-z, 0-9, or _".into());
-            }
+        if let Some(name) = name
+            && !is_name(name)
+        {
+            return Err("connection must be 1-32 characters of a-z, 0-9, or _".into());
         }
         Ok(name)
     }

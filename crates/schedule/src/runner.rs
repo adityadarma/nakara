@@ -424,16 +424,16 @@ impl ScheduleManager {
         let result = self
             .wait_for_task(task_handle, schedule.timeout, lease.as_ref())
             .await;
-        if let Some(lease) = lease {
-            if let Err(error) = lease.release().await {
-                tracing::warn!(
-                    target: TASK_EVENTS,
-                    correlation_id = %correlation,
-                    task = %safe_task,
-                    error = %redact_text(&error.to_string()),
-                    "could not release scheduler overlap lease"
-                );
-            }
+        if let Some(lease) = lease
+            && let Err(error) = lease.release().await
+        {
+            tracing::warn!(
+                target: TASK_EVENTS,
+                correlation_id = %correlation,
+                task = %safe_task,
+                error = %redact_text(&error.to_string()),
+                "could not release scheduler overlap lease"
+            );
         }
         let duration_ms = started.elapsed().as_millis() as u64;
         let outcome = match result {

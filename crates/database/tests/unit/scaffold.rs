@@ -135,27 +135,29 @@ fn creates_models_and_lists_them_once() {
 fn creates_models_inside_a_module() {
     let root = model_application("module-model");
     let module = root.join("src/modules/blog");
-    make_model(&root, &args(&["--module", "blog", "--single"])).unwrap();
-    let source = fs::read_to_string(module.join("model.rs")).unwrap();
-    assert!(source.contains("pub struct Blog {"), "{source}");
-    assert!(source.contains("#[model(table = \"blogs\")]"));
+    make_model(&root, &args(&["blog_post", "--module", "blog"])).unwrap();
     make_model(
         &root,
-        &args(&["post_comment", "comments", "--module", "blog", "--folder"]),
+        &args(&["post_comment", "comments", "--module", "blog"]),
     )
     .unwrap();
     let source = fs::read_to_string(module.join("models/post_comment.rs")).unwrap();
     assert!(source.contains("pub struct PostComment {"));
     assert!(source.contains("#[model(table = \"comments\")]"));
+    let source = fs::read_to_string(module.join("models/blog_post.rs")).unwrap();
+    assert!(source.contains("#[model(table = \"blog_posts\")]"));
     assert_eq!(
         fs::read_to_string(module.join("mod.rs")).unwrap(),
-        "mod model;\nmod models;\nmod service;\n"
+        "mod models;\nmod service;\n"
     );
     assert_eq!(
         fs::read_to_string(module.join("models/mod.rs")).unwrap(),
-        "pub mod post_comment;\n"
+        "pub mod blog_post;\npub mod post_comment;\n"
     );
+    assert!(!module.join("model.rs").exists());
     assert!(make_model(&root, &args(&["--module", "blog"])).is_err());
-    assert!(make_model(&root, &args(&["x", "--module", "missing", "--folder"])).is_err());
+    assert!(make_model(&root, &args(&["x", "--module", "blog", "--single"])).is_err());
+    assert!(make_model(&root, &args(&["x", "--module", "blog", "--folder"])).is_err());
+    assert!(make_model(&root, &args(&["x", "--module", "missing"])).is_err());
     fs::remove_dir_all(root).unwrap();
 }

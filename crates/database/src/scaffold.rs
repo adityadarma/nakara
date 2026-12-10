@@ -12,7 +12,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use nakara_core::{
     BoxError,
-    scaffold::{self, MODEL, Request, Target},
+    scaffold::{self, Layout, MODEL, Request, Target},
 };
 
 /// Registries before the `migrations!`/`seeders!` macros declared modules
@@ -174,24 +174,33 @@ pub fn make_seeder(name: &str, directory: &Path) -> Result<PathBuf> {
     Ok(file)
 }
 
-/// Arguments of `make:model [name] [table] [--module <module> --single|--folder]
-/// [--force] [--dry-run]`, with `root` as the application root.
+/// Arguments of `make:model [name] [table] [--module <module>] [--force]
+/// [--dry-run]`, with `root` as the application root.
 ///
-/// Inside a module, `--single` writes `modules/<module>/model.rs` (name
-/// defaults to the module's) and `--folder` writes
-/// `modules/<module>/models/<name>.rs`. Without `--module` the model goes to
-/// the `models` directory of the application (`src/models` unless
+/// Inside a module the model is always written to
+/// `modules/<module>/models/<name>.rs` (name required), so `--single` and
+/// `--folder` are not accepted. Without `--module` the model goes to the
+/// `models` directory of the application (`src/models` unless
 /// `[package.metadata.nakara.database] models` says otherwise). `table`
 /// defaults to the name plus `s`.
 pub fn make_model(root: &Path, args: &[String]) -> std::result::Result<(), BoxError> {
-    let request = Request::parse(args)?;
+    let mut request = Request::parse(args)?;
+    if request.module.is_some() {
+        if request.layout.is_some() {
+            return Err(
+                "`make:model --module` always writes modules/<module>/models/<name>.rs; remove `--single`/`--folder`"
+                    .into(),
+            );
+        }
+        request.layout = Some(Layout::Folder);
+    }
     let (name, table) = match request.args.as_slice() {
         [] => (None, None),
         [name] => (Some(name.as_str()), None),
         [name, table] => (Some(name.as_str()), Some(table.as_str())),
         _ => {
             return Err(
-                "usage: make:model [name] [table] [--module <module> --single|--folder]".into(),
+                "usage: make:model [name] [table] [--module <module>] [--force] [--dry-run]".into(),
             );
         }
     };
@@ -199,7 +208,7 @@ pub fn make_model(root: &Path, args: &[String]) -> std::result::Result<(), BoxEr
         scaffold::target(&root.join("src"), MODEL, &request, name)?
     } else {
         if request.layout.is_some() {
-            return Err("`--single` and `--folder` apply only with `--module`".into());
+            return Err("`--single` and `--folder` are not used by `make:model`".into());
         }
         let Some(name) = name.map(scaffold::snake) else {
             return Err("a model name is required without `--module`".into());

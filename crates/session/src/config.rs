@@ -163,10 +163,10 @@ impl DatabaseDriverConfig {
     /// The connection name, or `None` for the default connection.
     pub fn connection_name(&self) -> Result<Option<&str>, String> {
         let name = self.connection.get().map_err(env)?.map(String::as_str);
-        if let Some(name) = name {
-            if !is_identifier(name) {
-                return Err("connection must be 1-64 characters of a-z, 0-9, or _".into());
-            }
+        if let Some(name) = name
+            && !is_identifier(name)
+        {
+            return Err("connection must be 1-64 characters of a-z, 0-9, or _".into());
         }
         Ok(name)
     }
@@ -227,10 +227,10 @@ impl RedisDriverConfig {
     /// The connection name, or `None` for the default connection.
     pub fn connection_name(&self) -> Result<Option<&str>, String> {
         let name = self.connection.get().map_err(env)?.map(String::as_str);
-        if let Some(name) = name {
-            if !is_identifier(name) {
-                return Err("connection must be 1-64 characters of a-z, 0-9, or _".into());
-            }
+        if let Some(name) = name
+            && !is_identifier(name)
+        {
+            return Err("connection must be 1-64 characters of a-z, 0-9, or _".into());
         }
         Ok(name)
     }
@@ -496,10 +496,10 @@ impl SessionConfig {
         {
             return Err("path must start with / and contain no spaces or ;".into());
         }
-        if let Some(domain) = &config.domain {
-            if !is_token(domain, |b| matches!(b, b'.' | b'-')) {
-                return Err("domain must contain only letters, digits, ., or -".into());
-            }
+        if let Some(domain) = &config.domain
+            && !is_token(domain, |b| matches!(b, b'.' | b'-'))
+        {
+            return Err("domain must contain only letters, digits, ., or -".into());
         }
         Ok(config)
     }

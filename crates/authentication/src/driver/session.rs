@@ -70,10 +70,10 @@ impl<U: Authenticatable> Guard<U> for SessionGuard<U> {
             let Some(id) = session.get::<U::Id>(&self.key) else {
                 return Ok(None);
             };
-            if !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS) {
-                if !session.verify_token(supplied_token(parts).as_deref()) {
-                    return Ok(None);
-                }
+            if !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS)
+                && !session.verify_token(supplied_token(parts).as_deref())
+            {
+                return Ok(None);
             }
             self.provider.find_by_id(id).await
         })

@@ -81,11 +81,11 @@ Generators place files inside a module or at the top level:
 ```bash
 cargo run -- make:service --module blog --single                # modules/blog/service.rs
 cargo run -- make:service PostPublisher --module blog --folder  # modules/blog/services/post_publisher.rs
-cargo run -- make:model post_comment comments --module blog --folder
 cargo run -- make:service Mailer                                # src/services/mailer.rs
+cargo run -- make:model post_comment --module blog              # modules/blog/models/post_comment.rs
 ```
 
-Inside a module, `--single` or `--folder` is required. `--force` overwrites an existing file and `--dry-run` writes nothing.
+Inside a module, `--single` or `--folder` is required, except for `make:model`, which always writes `models/<name>.rs`. `--force` overwrites an existing file and `--dry-run` writes nothing.
 
 ## Application layout
 

@@ -612,15 +612,14 @@ fn load(name: &str, install: &Install, directory: &Path) -> Result<BTreeMap<Stri
         if provider.entry.matches(DEPENDS_ON).count() > 1 {
             bail!("provider entry may contain `{DEPENDS_ON}` once");
         }
-        if let Some(name) = &provider.name {
-            if name.is_empty()
+        if let Some(name) = &provider.name
+            && (name.is_empty()
                 || name.len() > 64
-                || !name
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
-            {
-                bail!("provider name `{name}` must be 1-64 characters of a-z, 0-9, _ or -");
-            }
+                || !name.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-'
+                }))
+        {
+            bail!("provider name `{name}` must be 1-64 characters of a-z, 0-9, _ or -");
         }
     }
     if let Some(module) = &install.module {

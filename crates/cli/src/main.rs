@@ -301,24 +301,13 @@ fn make_module(name: &str, root: &Path) -> Result<()> {
         );
     }
     fs::create_dir(&temp)?;
-    let entity_name = pascal(name);
+    // Controllers, services, repositories, and models are added later with
+    // `make:controller`, `make:service`, `make:repository`, and `make:model`.
     let source = format!(
-        "mod controller;\nmod repository;\nmod service;\n\nuse nakara::prelude::*;\n\npub struct {type_name}Routes;\n\nimpl RouteModule for {type_name}Routes {{\n    fn routes(&self, router: &mut AppRouter) {{\n        router.group(\"/{name}\", |module| {{\n            module.get(\"/\", controller::index);\n        }});\n    }}\n}}\n"
+        "use nakara::prelude::*;\n\npub struct {type_name}Routes;\n\nimpl RouteModule for {type_name}Routes {{\n    fn routes(&self, router: &mut AppRouter) {{\n        router.group(\"/{name}\", |_module| {{}});\n    }}\n}}\n"
     );
-    let controller = format!(
-        "use nakara::prelude::*;\n\nuse super::service::{entity_name}Service;\n\n/// HTTP handlers for the {name} feature.\npub async fn index() -> HttpResult<Json<serde_json::Value>> {{\n    let _service = {entity_name}Service::new();\n    Ok(Json(serde_json::json!([])))\n}}\n"
-    );
-    let repository = format!(
-        "/// Put parameterized database queries for {name} here. Queries use the default connection.\n#[derive(Clone)]\npub struct {entity_name}Repository;\n"
-    );
-    let service = format!(
-        "use super::repository::{entity_name}Repository;\n\n/// Put application rules for {name} here; controllers create it with `{entity_name}Service::new()`.\npub struct {entity_name}Service(pub {entity_name}Repository);\n\nimpl {entity_name}Service {{\n    pub fn new() -> Self {{\n        Self({entity_name}Repository)\n    }}\n}}\n"
-    );
-    if let Err(error) = fs::write(temp.join("mod.rs"), source)
-        .and_then(|_| fs::write(temp.join("controller.rs"), controller))
-        .and_then(|_| fs::write(temp.join("repository.rs"), repository))
-        .and_then(|_| fs::write(temp.join("service.rs"), service))
-        .and_then(|_| fs::rename(&temp, &module))
+    if let Err(error) =
+        fs::write(temp.join("mod.rs"), source).and_then(|_| fs::rename(&temp, &module))
     {
         let _ = fs::remove_dir_all(&temp);
         return Err(error.into());
@@ -337,12 +326,13 @@ fn make_module(name: &str, root: &Path) -> Result<()> {
         return Err(error.into());
     }
     let routes = format!("Box::new({name}::{type_name}Routes),");
-    if let Err(error) = insert_route(&index, &routes) {
-        return Err(error);
-    }
+    insert_route(&index, &routes)?;
     println!(
         "Created {} and registered {type_name}Routes.",
         module.display()
+    );
+    println!(
+        "Next: `make:service|controller|repository|model --module {name} --single|--folder` in the application binary."
     );
     Ok(())
 }

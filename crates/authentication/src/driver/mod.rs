@@ -46,10 +46,10 @@ impl AuthTicket {
             .filter_map(|cookie| cookie.split(';').next())
             .filter(|pair| !pair.ends_with('='))
             .collect();
-        if let Ok(value) = HeaderValue::from_str(&cookies.join("; ")) {
-            if !cookies.is_empty() {
-                headers.insert(header::COOKIE, value);
-            }
+        if let Ok(value) = HeaderValue::from_str(&cookies.join("; "))
+            && !cookies.is_empty()
+        {
+            headers.insert(header::COOKIE, value);
         }
         if let Some(value) = self
             .csrf

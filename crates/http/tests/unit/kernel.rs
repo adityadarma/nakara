@@ -220,8 +220,10 @@ async fn custom_adapter_receives_the_service() {
 
     use crate::{HttpServerAdapter, HttpService, ServeFuture};
 
+    type RecordedRequest = Option<(String, Vec<u8>)>;
+
     #[derive(Clone, Default)]
-    struct Recording(Arc<Mutex<Option<(String, Vec<u8>)>>>);
+    struct Recording(Arc<Mutex<RecordedRequest>>);
     impl HttpServerAdapter for Recording {
         fn name(&self) -> &'static str {
             "recording"

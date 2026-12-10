@@ -212,10 +212,8 @@ impl SessionManager {
             }
         }
         if payload.data.is_empty() {
-            if loaded {
-                if let Backend::Store(store) = &self.backend {
-                    store.destroy(&digest(&id)).await?;
-                }
+            if loaded && let Backend::Store(store) = &self.backend {
+                store.destroy(&digest(&id)).await?;
             }
             // Drop a cookie that no longer names a session.
             return Ok((presented || loaded).then(|| self.set_cookie("", 0)));

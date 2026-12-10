@@ -197,10 +197,10 @@ impl RedisStoreConfig {
 
     pub fn connection_name(&self) -> Result<Option<&str>, String> {
         let name = self.connection.get().map_err(env)?.map(String::as_str);
-        if let Some(name) = name {
-            if !is_name(name) {
-                return Err("connection must be 1-32 characters of a-z, 0-9, or _".into());
-            }
+        if let Some(name) = name
+            && !is_name(name)
+        {
+            return Err("connection must be 1-32 characters of a-z, 0-9, or _".into());
         }
         Ok(name)
     }
@@ -248,10 +248,10 @@ impl DatabaseStoreConfig {
 
     pub fn connection_name(&self) -> Result<Option<&str>, String> {
         let name = self.connection.get().map_err(env)?.map(String::as_str);
-        if let Some(name) = name {
-            if !is_identifier(name) {
-                return Err("connection must be 1-64 characters of a-z, 0-9, or _".into());
-            }
+        if let Some(name) = name
+            && !is_identifier(name)
+        {
+            return Err("connection must be 1-64 characters of a-z, 0-9, or _".into());
         }
         Ok(name)
     }

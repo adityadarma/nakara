@@ -266,7 +266,7 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     changes.write(
         "src/main.rs",
         format!(
-            "#[tokio::main]\nasync fn main() -> anyhow::Result<()> {{\n    let app = {crate_name}::config::register(\n        nakara::core::Application::builder().name({:?}),\n    )\n    .build()\n    .await?;\n    {crate_name}::kernel::console(app)\n        .run(std::env::args().skip(1))\n        .await\n        .map_err(|error| anyhow::anyhow!(error))\n}}\n",
+            "#[tokio::main]\nasync fn main() -> anyhow::Result<()> {{\n    let builder = nakara::core::Application::builder().name({:?});\n    let app = {crate_name}::config::register(builder).build().await?;\n    {crate_name}::kernel::console(app)\n        .run(std::env::args().skip(1))\n        .await\n        .map_err(|error| anyhow::anyhow!(error))\n}}\n",
             options.name
         ),
     );
@@ -340,13 +340,14 @@ pub fn add_features(root: &Path, additions: &[String], dry_run: bool) -> Result<
         if added || requested.contains(package.name.as_str()) {
             connect(&mut changes, &after, &known, package)?;
         }
-        if let Some(provided) = &package.install.profile {
-            if added && profile.as_deref() != Some(provided.name.as_str()) {
-                changes.notes.push(format!(
+        if let Some(provided) = &package.install.profile
+            && added
+            && profile.as_deref() != Some(provided.name.as_str())
+        {
+            changes.notes.push(format!(
                     "{} provides the `{}` profile; src/kernel.rs was not changed (see `nakara new --profile {}`)",
                     package.name, provided.name, provided.name
                 ));
-            }
         }
     }
     sync_providers(&mut changes, &after, &known)?;
@@ -626,12 +627,12 @@ pub fn doctor(root: &Path) -> Result<String> {
             "`{feature}` is enabled by another feature but not listed; run `nakara add {feature}`"
         ));
     }
-    if let Some(profile) = read_profile(&manifest)? {
-        if enabled.profile(&profile).is_err() {
-            problems.push(format!(
-                "no enabled package provides the `{profile}` profile"
-            ));
-        }
+    if let Some(profile) = read_profile(&manifest)?
+        && enabled.profile(&profile).is_err()
+    {
+        problems.push(format!(
+            "no enabled package provides the `{profile}` profile"
+        ));
     }
     if problems.is_empty() {
         report.push_str("status: ok\n");
@@ -762,34 +763,34 @@ fn disconnect(changes: &mut Changes, package: &Package) -> Result<()> {
             changes.write(path, updated);
         }
     }
-    if let Some(module) = &install.module {
-        if let Some(contents) = changes.read("src/lib.rs")? {
-            changes.write(
-                "src/lib.rs",
-                remove_lines(&contents, &[&format!("pub mod {module};")]),
-            );
-        }
+    if let Some(module) = &install.module
+        && let Some(contents) = changes.read("src/lib.rs")?
+    {
+        changes.write(
+            "src/lib.rs",
+            remove_lines(&contents, &[&format!("pub mod {module};")]),
+        );
     }
     for file in install.files.iter().rev() {
         changes.delete_generated(&file.path, package.stub(&file.stub))?;
     }
-    if !install.env.is_empty() {
-        if let Some(env) = changes.read(".env.example")? {
-            let keys: Vec<String> = install
-                .env
-                .iter()
-                .map(|entry| {
-                    let key = entry.split_once('=').map_or(entry.as_str(), |(key, _)| key);
-                    format!("{key}=")
-                })
-                .collect();
-            let updated: String = env
-                .lines()
-                .filter(|line| !keys.iter().any(|key| line.starts_with(key.as_str())))
-                .map(|line| format!("{line}\n"))
-                .collect();
-            changes.write(".env.example", updated);
-        }
+    if !install.env.is_empty()
+        && let Some(env) = changes.read(".env.example")?
+    {
+        let keys: Vec<String> = install
+            .env
+            .iter()
+            .map(|entry| {
+                let key = entry.split_once('=').map_or(entry.as_str(), |(key, _)| key);
+                format!("{key}=")
+            })
+            .collect();
+        let updated: String = env
+            .lines()
+            .filter(|line| !keys.iter().any(|key| line.starts_with(key.as_str())))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        changes.write(".env.example", updated);
     }
     Ok(())
 }
