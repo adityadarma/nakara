@@ -23,10 +23,13 @@ fn generator_creates_module_and_rejects_bad_names() {
     make_module("blog_posts", &root).unwrap();
     let module = fs::read_to_string(root.join("blog_posts/mod.rs")).unwrap();
     assert!(module.contains("pub struct BlogPostsRoutes"));
-    assert!(module.contains(".get(\"/\", controller::index)"));
-    assert!(root.join("blog_posts/controller.rs").is_file());
-    assert!(root.join("blog_posts/service.rs").is_file());
-    assert!(root.join("blog_posts/repository.rs").is_file());
+    assert!(module.contains("router.group(\"/blog_posts\""));
+    assert!(!module.contains("mod controller;"));
+    let files: Vec<_> = fs::read_dir(root.join("blog_posts"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(files, ["mod.rs"]);
     let registry = fs::read_to_string(root.join("mod.rs")).unwrap();
     assert!(registry.contains("pub mod blog_posts;"));
     assert!(registry.contains("Box::new(blog_posts::BlogPostsRoutes),"));
