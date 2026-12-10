@@ -66,13 +66,69 @@ impl Profile {
     }
 }
 
+/// Where a generated project gets the `nakara` facade crate.
+#[derive(Clone, Debug)]
+pub enum NakaraSource {
+    Registry {
+        version: String,
+    },
+    /// A local checkout of `crates/nakara`, relative to the current directory.
+    Path(PathBuf),
+    Git {
+        url: String,
+        reference: Option<GitReference>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub enum GitReference {
+    Branch(String),
+    Tag(String),
+    Rev(String),
+}
+
+impl NakaraSource {
+    /// Makes a `Path` source absolute so the generated manifest does not
+    /// depend on where the project is built from.
+    fn absolute(self, base: &Path) -> Result<Self> {
+        match self {
+            Self::Path(path) => {
+                let absolute = base
+                    .join(&path)
+                    .canonicalize()
+                    .with_context(|| format!("--nakara-path {} not found", path.display()))?;
+                Ok(Self::Path(absolute))
+            }
+            other => Ok(other),
+        }
+    }
+
+    fn dependency(&self) -> String {
+        match self {
+            Self::Registry { version } => format!("version = {version:?}"),
+            Self::Path(path) => format!("path = {:?}", path.to_string_lossy()),
+            Self::Git { url, reference } => {
+                let mut source = format!("git = {url:?}");
+                match reference {
+                    Some(GitReference::Branch(name)) => {
+                        source.push_str(&format!(", branch = {name:?}"))
+                    }
+                    Some(GitReference::Tag(name)) => source.push_str(&format!(", tag = {name:?}")),
+                    Some(GitReference::Rev(name)) => source.push_str(&format!(", rev = {name:?}")),
+                    None => {}
+                }
+                source
+            }
+        }
+    }
+}
+
 pub struct NewProject {
     pub name: String,
     pub profile: Profile,
     pub features: Vec<String>,
     pub drivers: Vec<String>,
-    pub nakara_path: Option<PathBuf>,
-    pub nakara_version: String,
+    pub source: NakaraSource,
 }
 
 /// What a command changed, or would change with `--dry-run`.
@@ -160,24 +216,12 @@ pub fn install_driver_dependencies(root: &Path, selections: &[String]) -> Result
     Ok(changed)
 }
 
-/// Catalog used before `new` has created a manifest. `nakara_path` has the
-/// same meaning as `NewProject::nakara_path`.
-pub fn new_catalog(
-    base: &Path,
-    nakara_path: Option<&Path>,
-    nakara_version: &str,
-) -> Result<(Vec<String>, Vec<DriverChoice>)> {
-    let path = nakara_path
-        .map(|path| base.join(path).canonicalize())
-        .transpose()?;
+/// Catalog used before `new` has created a manifest. `source` has the same
+/// meaning as `NewProject::source`.
+pub fn new_catalog(base: &Path, source: &NakaraSource) -> Result<(Vec<String>, Vec<DriverChoice>)> {
+    let source = source.clone().absolute(base)?;
     let initial = BTreeSet::from([SKELETON_FEATURE.to_owned()]);
-    let manifest = project_manifest(
-        "nakara-catalog",
-        "console",
-        path.as_deref(),
-        nakara_version,
-        &initial,
-    );
+    let manifest = project_manifest("nakara-catalog", "console", &source, &initial);
     let graph = resolve(&manifest, base)?;
     let all: BTreeSet<String> = graph.available().into_iter().map(str::to_owned).collect();
     let graph = resolve(&write_features(&manifest, &all)?, base)?;
@@ -231,23 +275,9 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     let mut features = BTreeSet::from([SKELETON_FEATURE.to_owned()]);
     features.extend(options.profile.feature().map(str::to_owned));
     features.extend(options.features);
-    let nakara_path = match options.nakara_path {
-        Some(path) => Some(
-            parent
-                .join(&path)
-                .canonicalize()
-                .with_context(|| format!("--nakara-path {} not found", path.display()))?,
-        ),
-        None => None,
-    };
+    let source = options.source.absolute(parent)?;
     let manifest = |features: &BTreeSet<String>| {
-        project_manifest(
-            &options.name,
-            options.profile.name(),
-            nakara_path.as_deref(),
-            &options.nakara_version,
-            features,
-        )
+        project_manifest(&options.name, options.profile.name(), &source, features)
     };
     let graph = resolve(&manifest(&features), parent)?;
     for feature in &features {
@@ -891,8 +921,7 @@ fn config_line(name: &str) -> String {
 fn project_manifest(
     name: &str,
     profile: &str,
-    nakara_path: Option<&Path>,
-    nakara_version: &str,
+    source: &NakaraSource,
     features: &BTreeSet<String>,
 ) -> String {
     let features = features
@@ -900,10 +929,7 @@ fn project_manifest(
         .map(|feature| format!("{feature:?}"))
         .collect::<Vec<_>>()
         .join(", ");
-    let source = match nakara_path {
-        Some(path) => format!("path = {:?}", path.to_string_lossy()),
-        None => format!("version = {nakara_version:?}"),
-    };
+    let source = source.dependency();
     format!(
         "[package]\nname = {name:?}\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n# `nakara remove` uses the profile to switch src/kernel.rs when the\n# package providing it is removed.\n[package.metadata.nakara]\nprofile = {profile:?}\n\n[dependencies]\n{FACADE} = {{ {source}, default-features = false, features = [{features}] }}\ntokio = {{ version = \"1\", features = [\"full\"] }}\nanyhow = \"1\"\n# Job payloads and JSON responses use serde types.\nserde = {{ version = \"1\", features = [\"derive\"] }}\nserde_json = \"1\"\n"
     )

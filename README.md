@@ -30,12 +30,14 @@ Applications depend on the `nakara` facade crate and pick features by name (`htt
 
 ## Quick start
 
-Build the CLI and create a project. Until the crates are on crates.io, point new projects at your checkout with `--nakara-path`:
+Build the CLI and create a project. Until the crates are on crates.io, take the framework from git with `--nakara-git` (add `--nakara-tag`, `--nakara-branch`, or `--nakara-rev` to pin it), or point at a local checkout with `--nakara-path`:
 
 ```bash
-cargo install --path crates/cli
+cargo install --git https://github.com/adityadarma/nakara nakara-cli
 nakara new blog --profile http --with database --driver database=sqlite \
-  --nakara-path /path/to/nakara/crates/nakara
+  --nakara-git https://github.com/adityadarma/nakara
+# or, from a checkout:
+#   nakara new blog ... --nakara-path /path/to/nakara/crates/nakara
 cd blog
 cargo run -- migrate
 cargo run -- serve

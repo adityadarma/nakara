@@ -24,8 +24,7 @@ fn new_project(root: &Path, name: &str, profile: Profile, features: &[&str]) -> 
             profile,
             features: strings(features),
             drivers: Vec::new(),
-            nakara_path: Some(framework()),
-            nakara_version: "0.1.0".into(),
+            source: NakaraSource::Path(framework()),
         },
     )
     .unwrap()
@@ -34,7 +33,7 @@ fn new_project(root: &Path, name: &str, profile: Profile, features: &[&str]) -> 
 #[test]
 fn driver_choices_enable_only_their_declared_facade_features() {
     let root = scratch("drivers");
-    let (_, drivers) = new_catalog(&root, Some(&framework()), "0.1.0").unwrap();
+    let (_, drivers) = new_catalog(&root, &NakaraSource::Path(framework())).unwrap();
     assert!(
         drivers
             .iter()
@@ -54,7 +53,7 @@ fn driver_choices_enable_only_their_declared_facade_features() {
 #[test]
 fn selected_driver_adds_its_application_dependency() {
     let root = scratch("driver-dependency");
-    let (_, catalog) = new_catalog(&root, Some(&framework()), "0.1.0").unwrap();
+    let (_, catalog) = new_catalog(&root, &NakaraSource::Path(framework())).unwrap();
     let selections = vec!["hash=argon2id".to_string()];
     let project = create(
         &root,
@@ -63,8 +62,7 @@ fn selected_driver_adds_its_application_dependency() {
             profile: Profile::Http,
             features: driver_features_from_catalog(&catalog, &selections).unwrap(),
             drivers: selections,
-            nakara_path: Some(framework()),
-            nakara_version: "0.1.0".into(),
+            source: NakaraSource::Path(framework()),
         },
     )
     .unwrap();
@@ -572,4 +570,58 @@ fn package_add_wires_third_party_packages_and_rolls_back_bad_ones() {
     );
     assert_eq!(tree(&project), before);
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn facade_dependency_names_its_source() {
+    let url = "https://github.com/adityadarma/nakara".to_string();
+    let git = |reference| NakaraSource::Git {
+        url: url.clone(),
+        reference,
+    };
+    assert_eq!(
+        NakaraSource::Registry {
+            version: "0.1.0".into()
+        }
+        .dependency(),
+        "version = \"0.1.0\""
+    );
+    assert_eq!(
+        NakaraSource::Path("/tmp/nakara".into()).dependency(),
+        "path = \"/tmp/nakara\""
+    );
+    assert_eq!(
+        git(None).dependency(),
+        "git = \"https://github.com/adityadarma/nakara\""
+    );
+    assert_eq!(
+        git(Some(GitReference::Tag("v0.1.0".into()))).dependency(),
+        "git = \"https://github.com/adityadarma/nakara\", tag = \"v0.1.0\""
+    );
+    assert_eq!(
+        git(Some(GitReference::Branch("main".into()))).dependency(),
+        "git = \"https://github.com/adityadarma/nakara\", branch = \"main\""
+    );
+    assert_eq!(
+        git(Some(GitReference::Rev("1e4ce1e".into()))).dependency(),
+        "git = \"https://github.com/adityadarma/nakara\", rev = \"1e4ce1e\""
+    );
+}
+
+#[test]
+fn git_source_manifest_keeps_features_editable() {
+    let source = NakaraSource::Git {
+        url: "https://github.com/adityadarma/nakara".into(),
+        reference: Some(GitReference::Tag("v0.1.0".into())),
+    };
+    let features = BTreeSet::from(["http".to_string()]);
+    let manifest = project_manifest("demo", "http", &source, &features);
+    assert!(manifest.contains("tag = \"v0.1.0\""), "{manifest}");
+    let updated = write_features(
+        &manifest,
+        &BTreeSet::from(["http".to_string(), "logging".to_string()]),
+    )
+    .unwrap();
+    assert!(updated.contains("tag = \"v0.1.0\""), "{updated}");
+    assert_eq!(read_features(&updated).unwrap().len(), 2);
 }
