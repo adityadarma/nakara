@@ -150,7 +150,7 @@ impl Application {
 impl Default for ApplicationBuilder {
     fn default() -> Self {
         Self {
-            name: "nakara-app".into(),
+            name: "nakara".into(),
             config: ConfigBuilder::default(),
         }
     }

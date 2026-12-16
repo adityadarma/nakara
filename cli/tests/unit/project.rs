@@ -911,7 +911,7 @@ fn every_package_with_drivers_renders_a_config_for_each_driver() {
         lines.contains(&"DB_CONNECTION=pgsql".to_owned()),
         "{lines:?}"
     );
-    assert!(lines.iter().any(|line| line.starts_with("DB_PGSQL_HOST=")));
+    assert!(lines.iter().any(|line| line.starts_with("DB_HOST=")));
     assert!(!lines.iter().any(|line| line.starts_with("DB_SQLITE_")));
     fs::remove_dir_all(root).unwrap();
 }

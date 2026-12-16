@@ -319,13 +319,9 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     let mut changes = Changes::new(&root);
     changes.write(".gitignore", GITIGNORE.into());
     changes.write("Cargo.toml", manifest(&features));
-    let crate_name = options.name.replace('-', "_");
     changes.write(
         "src/main.rs",
-        format!(
-            "#[tokio::main]\nasync fn main() -> anyhow::Result<()> {{\n    let builder = nakara::core::Application::builder().name({:?});\n    let app = {crate_name}::config::register(builder).build().await?;\n    {crate_name}::kernel::console(app)\n        .run(std::env::args().skip(1))\n        .await\n        .map_err(|error| anyhow::anyhow!(error))\n}}\n",
-            options.name
-        ),
+        "#[tokio::main]\nasync fn main() -> anyhow::Result<()> {\n    app::run().await\n}\n".into(),
     );
     changes.write("src/lib.rs", include_str!("../../stubs/lib.rs").into());
     changes.write(
@@ -989,7 +985,7 @@ fn project_manifest(
         .join(", ");
     let source = source.dependency();
     format!(
-        "[package]\nname = {name:?}\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n# `nakara remove` uses the profile to switch src/kernel.rs when the\n# package providing it is removed.\n[package.metadata.nakara]\nprofile = {profile:?}\n\n[dependencies]\n{FACADE} = {{ {source}, default-features = false, features = [{features}] }}\ntokio = {{ version = \"1\", features = [\"full\"] }}\nanyhow = \"1\"\n# Job payloads and JSON responses use serde types.\nserde = {{ version = \"1\", features = [\"derive\"] }}\nserde_json = \"1\"\n"
+        "[package]\nname = {name:?}\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n# `nakara remove` uses the profile to switch src/kernel.rs when the\n# package providing it is removed.\n[package.metadata.nakara]\nprofile = {profile:?}\n\n# Every application library is `app`, so `src/main.rs` is the same in all projects.\n[lib]\nname = \"app\"\n\n[dependencies]\n{FACADE} = {{ {source}, default-features = false, features = [{features}] }}\ntokio = {{ version = \"1\", features = [\"full\"] }}\nanyhow = \"1\"\n# Job payloads and JSON responses use serde types.\nserde = {{ version = \"1\", features = [\"derive\"] }}\nserde_json = \"1\"\n"
     )
 }
 
