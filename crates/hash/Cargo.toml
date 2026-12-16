@@ -31,4 +31,6 @@ nakara-hash = { path = ".", features = ["argon2id", "bcrypt", "scrypt"] }
 
 [package.metadata.nakara.install]
 default_driver = "argon2id"
-drivers = { argon2id = { features = ["hash", "hash-argon2id"] }, bcrypt = { features = ["hash", "hash-bcrypt"] }, scrypt = { features = ["hash", "hash-scrypt"] } }
+drivers = { argon2id = { features = ["hash", "hash-argon2id"], config = "drivers/argon2id.rs" }, bcrypt = { features = ["hash", "hash-bcrypt"], config = "drivers/bcrypt.rs" }, scrypt = { features = ["hash", "hash-scrypt"], config = "drivers/scrypt.rs" } }
+config = { name = "hash", stub = "config.rs" }
+env = ["HASH_DRIVER={default}"]

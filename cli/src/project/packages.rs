@@ -83,9 +83,14 @@ pub struct Driver {
     /// Stub with the config lines of this driver. The package's config stub
     /// holds `{drivers}`, which becomes the fragments of the chosen drivers.
     pub config: Option<String>,
-    /// Guard this driver serves. The first chosen driver, or the package's
-    /// `default_driver`, names the `{guard}` default of the config stub.
-    pub guard: Option<String>,
+    /// Name of this driver's entry in the config, when it differs from the
+    /// driver name (a guard such as `api`, a connection such as `pgsql`).
+    /// The `default_driver`, or else the first chosen driver, gives the
+    /// `{default}` of the config stub and of `env` lines.
+    pub entry: Option<String>,
+    /// `KEY=value` lines for `.env.example`, added when the driver is chosen.
+    #[serde(default)]
+    pub env: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -121,8 +126,9 @@ pub struct ProviderStub {
 /// Placeholder in `ProviderStub::entry`.
 pub const DEPENDS_ON: &str = "{depends_on}";
 /// Placeholders of a config stub whose drivers have `config` fragments.
+/// `{default}` also works in the package's `env` lines.
 pub const DRIVERS: &str = "{drivers}";
-pub const GUARD: &str = "{guard}";
+pub const DEFAULT: &str = "{default}";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -221,54 +227,91 @@ impl Package {
         &self.stubs[path]
     }
 
-    /// Names of the drivers that have a config fragment.
-    fn fragment_drivers(&self) -> Vec<&str> {
+    /// Drivers to enable for `chosen`: the chosen ones in name order, or the
+    /// package's `default_driver` when none is chosen, so a package with
+    /// drivers always has at least one.
+    fn selected<'a>(&'a self, chosen: &[&str]) -> Vec<&'a str> {
+        let mut names: Vec<&str> = self
+            .install
+            .drivers
+            .keys()
+            .map(String::as_str)
+            .filter(|name| chosen.contains(name))
+            .collect();
+        if names.is_empty() {
+            names.extend(self.install.default_driver.as_deref());
+        }
+        names
+    }
+
+    /// Name the config gives its default entry: that of the `default_driver`
+    /// when it is among `names`, else of the first one.
+    fn default_entry<'a>(&'a self, names: &[&'a str]) -> &'a str {
+        let default = self.install.default_driver.as_deref();
+        let main = names
+            .iter()
+            .find(|name| Some(**name) == default)
+            .or(names.first());
+        let Some(main) = main else {
+            return "";
+        };
         self.install
             .drivers
-            .iter()
-            .filter(|(_, driver)| driver.config.is_some())
-            .map(|(name, _)| name.as_str())
-            .collect()
+            .get(*main)
+            .and_then(|driver| driver.entry.as_deref())
+            .unwrap_or(*main)
     }
 
     /// The config file for `chosen` drivers. A config stub without `{drivers}`
-    /// is copied as is. Otherwise the fragments of the chosen drivers fill it,
-    /// in name order, and the `default_driver` (when chosen, else the first)
-    /// gives the default guard. With nothing chosen, `default_driver` is used.
+    /// is copied as is. Otherwise the fragments of the selected drivers fill
+    /// it, in name order.
     pub fn config_stub(&self, chosen: &[&str]) -> Option<String> {
         let config = self.install.config.as_ref()?;
         let base = self.stub(&config.stub);
         if !base.contains(DRIVERS) {
             return Some(base.to_owned());
         }
-        let mut names: Vec<&str> = self
-            .fragment_drivers()
-            .into_iter()
-            .filter(|name| chosen.contains(name))
-            .collect();
-        if names.is_empty() {
-            names.extend(self.install.default_driver.as_deref());
-        }
-        Some(self.render_config(base, &names))
+        Some(self.render_config(base, &self.selected(chosen)))
     }
 
     fn render_config(&self, base: &str, names: &[&str]) -> String {
-        let default = self.install.default_driver.as_deref();
-        let main = names
-            .iter()
-            .find(|name| Some(**name) == default)
-            .or(names.first());
-        let guard = main
-            .and_then(|name| self.install.drivers.get(*name))
-            .and_then(|driver| driver.guard.as_deref())
-            .unwrap_or_default();
         let fragments: Vec<&str> = names
             .iter()
             .filter_map(|name| self.install.drivers.get(*name)?.config.as_deref())
             .map(|stub| self.stub(stub).trim_end())
             .collect();
-        base.replace(GUARD, guard)
+        base.replace(DEFAULT, self.default_entry(names))
             .replace(DRIVERS, &fragments.join("\n"))
+    }
+
+    /// `.env.example` lines for `chosen` drivers: the package's own lines
+    /// with `{default}` filled in, then those of the selected drivers.
+    pub fn env_lines(&self, chosen: &[&str]) -> Vec<String> {
+        let names = self.selected(chosen);
+        let default = self.default_entry(&names);
+        let mut lines: Vec<String> = self
+            .install
+            .env
+            .iter()
+            .map(|line| line.replace(DEFAULT, default))
+            .collect();
+        for name in &names {
+            if let Some(driver) = self.install.drivers.get(*name) {
+                lines.extend(driver.env.iter().cloned());
+            }
+        }
+        lines
+    }
+
+    /// Keys of every `.env.example` line this package can add, whichever
+    /// drivers were chosen.
+    pub fn env_keys(&self) -> Vec<&str> {
+        self.install
+            .env
+            .iter()
+            .chain(self.install.drivers.values().flat_map(|driver| &driver.env))
+            .map(|entry| entry.split_once('=').map_or(entry.as_str(), |(key, _)| key))
+            .collect()
     }
 
     /// Every file `config_stub` can produce, to recognise a generated config
@@ -281,7 +324,7 @@ impl Package {
         if !base.contains(DRIVERS) {
             return vec![base.to_owned()];
         }
-        let names = self.fragment_drivers();
+        let names: Vec<&str> = self.install.drivers.keys().map(String::as_str).collect();
         (1..1usize << names.len())
             .map(|mask| {
                 let subset: Vec<&str> = names
@@ -569,12 +612,23 @@ pub fn resolve(manifest: &str, base: &Path) -> Result<Graph> {
     if lock.is_file() {
         fs::copy(&lock, probe.0.join("Cargo.lock"))?;
     }
-    let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-        .args(["metadata", "--format-version", "1", "--manifest-path"])
-        .arg(probe.0.join("Cargo.toml"))
-        .stdin(Stdio::null())
-        .output()
-        .context("run cargo metadata")?;
+    let run = || -> Result<std::process::Output> {
+        Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+            .args(["metadata", "--format-version", "1", "--manifest-path"])
+            .arg(probe.0.join("Cargo.toml"))
+            .stdin(Stdio::null())
+            .output()
+            .context("run cargo metadata")
+    };
+    let mut output = run()?;
+    let probe_lock = probe.0.join("Cargo.lock");
+    if !output.status.success() && probe_lock.is_file() {
+        // The application's lock can pin a version that a feature it has not
+        // enabled yet cannot use (`matchit` without `axum`). The probe only
+        // reads declarations, so resolve again without the lock.
+        fs::remove_file(&probe_lock)?;
+        output = run()?;
+    }
     if !output.status.success() {
         bail!(
             "cargo metadata could not resolve the project's dependencies:\n{}",
@@ -874,26 +928,36 @@ fn load(name: &str, install: &Install, directory: &Path) -> Result<BTreeMap<Stri
         if let Some(stub) = &driver.config {
             stubs.push(stub);
         }
-        if let Some(guard) = &driver.guard
-            && (guard.is_empty()
-                || guard.len() > 16
-                || !guard
+        if let Some(entry) = &driver.entry
+            && (entry.is_empty()
+                || entry.len() > 16
+                || !entry
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
         {
             bail!(
-                "driver `{driver_name}`: guard `{guard}` must be 1-16 characters of a-z, 0-9 or _"
+                "driver `{driver_name}`: entry `{entry}` must be 1-16 characters of a-z, 0-9 or _"
             );
         }
         if driver.config.is_some() && install.config.is_none() {
             bail!("driver `{driver_name}` has a config fragment but the package has no `config`");
         }
     }
+    if !install.drivers.is_empty() {
+        match &install.default_driver {
+            Some(default) if install.drivers.contains_key(default) => {}
+            Some(default) => bail!("default_driver `{default}` is not one of the drivers"),
+            None => bail!(
+                "a package with drivers needs a `default_driver`, so that one is always chosen"
+            ),
+        }
+    }
     for file in &install.files {
         target(&file.path)?;
         stubs.push(&file.stub);
     }
-    for entry in &install.env {
+    let driver_env = install.drivers.values().flat_map(|driver| &driver.env);
+    for entry in install.env.iter().chain(driver_env) {
         line(entry, "env entry")?;
         let key = entry
             .split_once('=')
@@ -955,9 +1019,9 @@ fn load(name: &str, install: &Install, directory: &Path) -> Result<BTreeMap<Stri
         && let Some(config) = &install.config
     {
         let text = &contents[&config.stub];
-        if !text.contains(DRIVERS) || !text.contains(GUARD) {
+        if !text.contains(DRIVERS) || !text.contains(DEFAULT) {
             bail!(
-                "config stub {} must contain `{DRIVERS}` and `{GUARD}` because drivers have config fragments",
+                "config stub {} must contain `{DRIVERS}` and `{DEFAULT}` because drivers have config fragments",
                 config.stub
             );
         }

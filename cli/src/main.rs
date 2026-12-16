@@ -282,6 +282,54 @@ fn choose(title: &str, options: &[String]) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Pick at least one option. `defaults` marks the options that start ticked.
+/// A terminal asks again until something is ticked; piped input uses numbered
+/// lines, where empty input keeps the defaults.
+fn choose_some(title: &str, options: &[String], defaults: &[bool]) -> Result<Vec<String>> {
+    if options.is_empty() {
+        return Ok(Vec::new());
+    }
+    let fallback = || -> Vec<String> {
+        let picked: Vec<String> = options
+            .iter()
+            .zip(defaults)
+            .filter(|(_, on)| **on)
+            .map(|(option, _)| option.clone())
+            .collect();
+        if picked.is_empty() {
+            options[..1].to_vec()
+        } else {
+            picked
+        }
+    };
+    if !(io::stdin().is_terminal() && io::stderr().is_terminal()) {
+        let picked = choose_numbered(title, options)?;
+        return Ok(if picked.is_empty() {
+            fallback()
+        } else {
+            picked
+        });
+    }
+    loop {
+        let picked = dialoguer::MultiSelect::new()
+            .with_prompt(format!(
+                "{title} (space to select, enter to confirm, at least one)"
+            ))
+            .items(options)
+            .defaults(defaults)
+            .max_length(14)
+            .interact_opt()?
+            .ok_or_else(|| anyhow::anyhow!("selection cancelled"))?;
+        if !picked.is_empty() {
+            return Ok(picked
+                .into_iter()
+                .map(|index| options[index].clone())
+                .collect());
+        }
+        eprintln!("Pick at least one driver for {title}.");
+    }
+}
+
 /// Pick one option. A terminal gets a single-choice list that starts on
 /// `default`; piped input uses numbered lines, where empty input picks none.
 fn choose_one(title: &str, options: &[String], default: usize) -> Result<Option<String>> {
@@ -383,7 +431,8 @@ fn choose_features_and_drivers(
             }
             continue;
         }
-        for name in choose(&format!("Drivers for {feature}"), &names)? {
+        let defaults: Vec<bool> = own.iter().map(|driver| driver.default).collect();
+        for name in choose_some(&format!("Drivers for {feature}"), &names, &defaults)? {
             selections.push(format!("{feature}={name}"));
         }
     }

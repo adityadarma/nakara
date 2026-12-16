@@ -24,18 +24,20 @@ The CLI reads declarations with `cargo metadata` and never runs package code. It
 [package.metadata.nakara.install]
 # Packages whose provider and config lines must come first when present.
 after = ["nakara-redis"]
-# Optional: driver choices, each listing the facade features it enables.
-# `default_driver` is added when the package is installed without any of
-# its drivers, for packages that cannot compile without one.
-# `exclusive = true` lets the CLI pick only one driver, for example a server.
+# Driver choices, each listing the facade features it enables. A package with
+# drivers must name a `default_driver`: it is used when none is chosen, so at
+# least one driver is always active. The CLI asks for at least one, and
+# `exclusive = true` lets it pick exactly one, for example a server.
 drivers = { smtp = { features = ["mail", "mail-smtp"] }, log = { features = ["mail"] } }
 default_driver = "log"
-# A driver can also bring a piece of the config file. The config stub then
-# holds `{drivers}` (the pieces of the chosen drivers, in name order) and
-# `{guard}` (the `guard` of `default_driver` when chosen, else the first
-# chosen driver). Without a choice, `default_driver` is used. A driver of
-# `nakara-authentication` looks like this:
-#   token = { features = ["authentication"], config = "drivers/token.rs", guard = "api" }
+# Each driver brings the piece of the config file that sets it up, and its
+# own `.env.example` lines. The config stub holds `{drivers}` (the pieces of
+# the chosen drivers, in name order) and `{default}` (the entry name of
+# `default_driver` when chosen, else of the first chosen driver). `entry`
+# names the driver's entry in the config when it differs from the driver
+# name, such as the `pgsql` connection of the `postgres` driver. `{default}`
+# also works in the package's `env` lines. A driver looks like this:
+#   postgres = { features = ["database", "database-postgres"], config = "drivers/postgres.rs", entry = "pgsql", env = ["DB_PGSQL_HOST=127.0.0.1"] }
 # stubs/config.rs -> src/config/mail.rs, plus the entry `mail::mail,` in
 # `nakara::core::configs![...]` of src/config/mod.rs. The stub defines
 # `pub fn mail()`, the loader named like the config.

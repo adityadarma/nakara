@@ -27,11 +27,12 @@ uuid.workspace=true
 # CLI reads it with `cargo metadata` and never runs code from this package.
 # Stub paths are relative to `stubs/`; see docs/packages.md.
 [package.metadata.nakara.install]
-drivers = { array = { features = ["cache"] }, database = { features = ["cache", "database"] }, file = { features = ["cache"] }, redis = { features = ["cache", "redis"], dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+drivers = { array = { features = ["cache"], config = "drivers/array.rs" }, database = { features = ["cache", "database"], config = "drivers/database.rs" }, file = { features = ["cache"], config = "drivers/file.rs" }, redis = { features = ["cache", "redis"], config = "drivers/redis.rs", dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+default_driver = "array"
 # Redis connections must exist before cache stores look them up. The CLI
 # also renders `{depends_on}` from this list, so `cache:*` commands start
 # `redis` when it is installed.
 after = ["nakara-redis"]
 config = { name = "cache", stub = "config.rs" }
 provider = { name = "cache", import = "use nakara::cache::CacheModule;", entry = "Box::new(CacheModule::new(){depends_on})," }
-env = ["CACHE_STORE=array"]
+env = ["CACHE_STORE={default}"]

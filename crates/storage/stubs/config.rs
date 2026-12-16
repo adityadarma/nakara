@@ -1,14 +1,10 @@
 use nakara::core::env::{self, EnvError};
-use nakara::storage::{LocalDiskConfig, StorageConfig};
+use nakara::storage::StorageConfig;
 
-/// Default named disk and local root.
+/// Default named disk and each chosen disk's settings.
+/// `STORAGE_DISK` picks the default.
 pub fn storage() -> Result<StorageConfig, EnvError> {
-    Ok(
-        StorageConfig::new(env::string("STORAGE_DISK").default("local")).disk(
-            "local",
-            LocalDiskConfig::new()
-                .root(env::string("STORAGE_LOCAL_ROOT"))
-                .url(env::string("STORAGE_LOCAL_URL")),
-        ),
-    )
+    let config = StorageConfig::new(env::string("STORAGE_DISK").default("{default}"));
+{drivers}
+    Ok(config)
 }

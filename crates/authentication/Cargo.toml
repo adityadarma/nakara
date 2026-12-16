@@ -35,6 +35,6 @@ nakara-http = { workspace = true, features = ["axum"] }
 # CLI reads it with `cargo metadata` and never runs code from this package.
 # Stub paths are relative to `stubs/`; see docs/packages.md.
 [package.metadata.nakara.install]
-drivers = { token = { features = ["authentication"], config = "drivers/token.rs", guard = "api" }, session = { features = ["authentication", "session"], config = "drivers/session.rs", guard = "web" }, basic = { features = ["authentication"], config = "drivers/basic.rs", guard = "basic" } }
+drivers = { token = { features = ["authentication"], config = "drivers/token.rs", entry = "api" }, session = { features = ["authentication", "session"], config = "drivers/session.rs", entry = "web" }, basic = { features = ["authentication"], config = "drivers/basic.rs", entry = "basic" } }
 default_driver = "token"
 config = { name = "auth", stub = "config.rs" }

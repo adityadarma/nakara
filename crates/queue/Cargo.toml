@@ -33,13 +33,14 @@ tracing-subscriber = { workspace = true }
 # CLI reads it with `cargo metadata` and never runs code from this package.
 # Stub paths are relative to `stubs/`; see docs/packages.md.
 [package.metadata.nakara.install]
-drivers = { sync = { features = ["queue"] }, database = { features = ["queue", "database"] }, redis = { features = ["queue", "redis"], dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+drivers = { sync = { features = ["queue"], config = "drivers/sync.rs" }, database = { features = ["queue", "database"], config = "drivers/database.rs" }, redis = { features = ["queue", "redis"], config = "drivers/redis.rs", dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+default_driver = "sync"
 after = ["nakara-database", "nakara-redis"]
 config = { name = "queue", stub = "config.rs" }
 provider = { name = "queue", import = "use nakara::queue::QueueModule;", entry = "Box::new(QueueModule::new(){depends_on}.source(crate::jobs::ApplicationJobs))," }
 module = "jobs"
 files = [{ stub = "jobs/mod.rs", path = "src/jobs/mod.rs" }]
-env = ["QUEUE_CONNECTION=sync"]
+env = ["QUEUE_CONNECTION={default}"]
 
 [package.metadata.nakara.install.profile]
 name = "worker"

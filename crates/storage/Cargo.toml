@@ -37,7 +37,8 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 
 # Files installed by `nakara new` / `nakara add`; package code is never run.
 [package.metadata.nakara.install]
-drivers = { local = { features = ["storage"] }, s3 = { features = ["storage", "storage-s3"] } }
+drivers = { local = { features = ["storage"], config = "drivers/local.rs", env = ["STORAGE_LOCAL_ROOT=storage/app"] }, s3 = { features = ["storage", "storage-s3"], config = "drivers/s3.rs", env = ["STORAGE_S3_BUCKET=", "STORAGE_S3_REGION=us-east-1"] } }
+default_driver = "local"
 config = { name = "storage", stub = "config.rs" }
 provider = { name = "storage", import = "use nakara::storage::StorageModule;", entry = "Box::new(StorageModule::new())," }
-env = ["STORAGE_DISK=local", "STORAGE_LOCAL_ROOT=storage/app"]
+env = ["STORAGE_DISK={default}"]

@@ -186,10 +186,12 @@ fn new_writes_package_stubs_and_build_limit() {
         read(project.join("src/database/migrations/mod.rs")),
         read(crates.join("database/stubs/migrations/mod.rs"))
     );
-    assert_eq!(
-        read(project.join("src/config/session.rs")),
-        read(crates.join("session/stubs/config.rs"))
-    );
+    // The session config holds the default driver's fragment only.
+    let session = read(project.join("src/config/session.rs"));
+    assert!(session.contains(".default(\"array\")"), "{session}");
+    assert!(session.contains(".driver(\"array\""), "{session}");
+    assert!(!session.contains("{drivers}") && !session.contains("{default}"));
+    assert!(!session.contains("FileDriverConfig"), "{session}");
     assert!(doctor(&project).unwrap().contains("status: ok"));
     fs::remove_dir_all(root).unwrap();
 }
@@ -816,5 +818,96 @@ fn auth_config_follows_the_chosen_drivers() {
     // `remove` deletes the generated file whichever drivers produced it.
     remove_features(&both, &strings(&["authentication"]), false).unwrap();
     assert!(!both.join("src/config/auth.rs").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn every_package_with_drivers_renders_a_config_for_each_driver() {
+    let root = scratch("driver-configs");
+    let project = new_project(
+        &root,
+        "app",
+        Profile::Http,
+        &[
+            "authentication",
+            "cache",
+            "database",
+            "hash",
+            "mail",
+            "queue",
+            "redis",
+            "schedule",
+            "session",
+            "storage",
+        ],
+    );
+    let graph = resolve(&read(project.join("Cargo.toml")), &project).unwrap();
+    let mut checked = 0;
+    for package in &graph.packages {
+        let install = &package.install;
+        if install.drivers.is_empty() {
+            continue;
+        }
+        let default = install.default_driver.as_deref();
+        assert!(
+            default.is_some_and(|name| install.drivers.contains_key(name)),
+            "{} has drivers but no valid default_driver",
+            package.name
+        );
+        if install.config.is_none() {
+            continue;
+        }
+        for (name, driver) in &install.drivers {
+            assert!(
+                driver.config.is_some(),
+                "{}: {name} has no config",
+                package.name
+            );
+            let config = package.config_stub(&[name]).unwrap();
+            let entry = driver.entry.as_deref().unwrap_or(name);
+            assert!(
+                config.contains(&format!("\"{entry}\"")),
+                "{}: {name}: {config}",
+                package.name
+            );
+            assert!(
+                !config.contains("{drivers}") && !config.contains("{default}"),
+                "{}: {name}: {config}",
+                package.name
+            );
+            for other in install.drivers.keys().filter(|other| *other != name) {
+                let other_entry = install.drivers[other].entry.as_deref().unwrap_or(other);
+                if other_entry != entry {
+                    assert!(
+                        !config.contains(&format!(".driver(\"{other_entry}\"")),
+                        "{}: {name} config holds {other}",
+                        package.name
+                    );
+                }
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked >= 20, "only {checked} drivers checked");
+
+    let session = graph.get("nakara-session").unwrap();
+    assert!(
+        session
+            .env_lines(&["redis"])
+            .contains(&"SESSION_DRIVER=redis".to_owned())
+    );
+    assert!(
+        session
+            .env_lines(&[])
+            .contains(&"SESSION_DRIVER=array".to_owned())
+    );
+    let database = graph.get("nakara-database").unwrap();
+    let lines = database.env_lines(&["postgres"]);
+    assert!(
+        lines.contains(&"DB_CONNECTION=pgsql".to_owned()),
+        "{lines:?}"
+    );
+    assert!(lines.iter().any(|line| line.starts_with("DB_PGSQL_HOST=")));
+    assert!(!lines.iter().any(|line| line.starts_with("DB_SQLITE_")));
     fs::remove_dir_all(root).unwrap();
 }

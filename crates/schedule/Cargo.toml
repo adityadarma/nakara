@@ -29,13 +29,14 @@ serde_json.workspace = true
 
 # Files installed by `nakara new` / `nakara add`; package code is never run.
 [package.metadata.nakara.install]
-drivers = { array = { features = ["schedule"] }, redis = { features = ["schedule", "redis"], dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+drivers = { array = { features = ["schedule"], config = "drivers/array.rs" }, redis = { features = ["schedule", "redis"], config = "drivers/redis.rs", dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+default_driver = "array"
 after = ["nakara-redis"]
 config = { name = "schedule", stub = "config.rs" }
 provider = { name = "schedule", import = "use nakara::schedule::ScheduleModule;", entry = "Box::new(ScheduleModule::new(){depends_on}.source(crate::schedules::ApplicationSchedules))," }
 module = "schedules"
 files = [{ stub = "schedules/mod.rs", path = "src/schedules/mod.rs" }]
-env = ["SCHEDULE_STORE=array", "SCHEDULE_TIMEZONE=UTC"]
+env = ["SCHEDULE_STORE={default}", "SCHEDULE_TIMEZONE=UTC"]
 
 [package.metadata.nakara.install.profile]
 name = "scheduler"

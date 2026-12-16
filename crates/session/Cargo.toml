@@ -35,8 +35,9 @@ tokio.workspace = true
 # CLI reads it with `cargo metadata` and never runs code from this package.
 # Stub paths are relative to `stubs/`; see docs/packages.md.
 [package.metadata.nakara.install]
-drivers = { array = { features = ["session"] }, file = { features = ["session"] }, cookie = { features = ["session"] }, database = { features = ["session", "database"] }, redis = { features = ["session", "redis"], dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+drivers = { array = { features = ["session"], config = "drivers/array.rs" }, file = { features = ["session"], config = "drivers/file.rs" }, cookie = { features = ["session"], config = "drivers/cookie.rs" }, database = { features = ["session", "database"], config = "drivers/database.rs" }, redis = { features = ["session", "redis"], config = "drivers/redis.rs", dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
+default_driver = "array"
 after = ["nakara-database", "nakara-redis"]
 config = { name = "session", stub = "config.rs" }
 provider = { name = "session", import = "use nakara::session::SessionModule;", entry = "Box::new(SessionModule::new(){depends_on})," }
-env = ["SESSION_DRIVER=array", "SESSION_COOKIE_SECURE=false"]
+env = ["SESSION_DRIVER={default}", "SESSION_COOKIE_SECURE=false"]

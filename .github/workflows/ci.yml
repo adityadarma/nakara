@@ -323,7 +323,9 @@ jobs:
           "$nakara" new jobs --profile worker --with database,cache --nakara-path "$framework"
           "$nakara" new tool --profile console --nakara-path "$framework"
           "$nakara" new clock --profile scheduler --nakara-path "$framework"
-          for project in web jobs tool clock; do
+          # Every driver at once: each driver's config fragment must compile.
+          "$nakara" new drivers --with database,session,cache,queue,schedule,storage,mail,hash,authentication,redis --driver database=sqlite,database=postgres,database=mysql,database=mariadb,session=array,session=file,session=cookie,session=database,session=redis,cache=array,cache=file,cache=database,cache=redis,queue=sync,queue=database,queue=redis,schedule=array,schedule=redis,storage=local,storage=s3,mail=log,mail=array,mail=fail,mail=smtp,mail=sendmail,hash=argon2id,hash=bcrypt,hash=scrypt,authentication=token,authentication=session,authentication=basic --nakara-path "$framework"
+          for project in web jobs tool clock drivers; do
             (cd "$project" && cargo fmt --check && "$nakara" doctor && RUSTFLAGS="-D warnings" cargo build)
           done
           # Domain generators read their crate's stubs; output must stay formatted.

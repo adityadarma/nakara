@@ -800,9 +800,10 @@ fn connect(
             changes.write(&file.path, package.stub(&file.stub).into());
         }
     }
-    if !install.env.is_empty() {
+    let env_lines = package.env_lines(&chosen_drivers(package, drivers));
+    if !env_lines.is_empty() {
         let mut env = changes.read(".env.example")?.unwrap_or_default();
-        for entry in &install.env {
+        for entry in &env_lines {
             let key = entry.split_once('=').map_or(entry.as_str(), |(key, _)| key);
             if !env.lines().any(|line| line.starts_with(&format!("{key}="))) {
                 env.push_str(entry);
@@ -867,17 +868,11 @@ fn disconnect(changes: &mut Changes, package: &Package) -> Result<()> {
     for file in install.files.iter().rev() {
         changes.delete_generated(&file.path, package.stub(&file.stub))?;
     }
-    if !install.env.is_empty()
+    let env_keys = package.env_keys();
+    if !env_keys.is_empty()
         && let Some(env) = changes.read(".env.example")?
     {
-        let keys: Vec<String> = install
-            .env
-            .iter()
-            .map(|entry| {
-                let key = entry.split_once('=').map_or(entry.as_str(), |(key, _)| key);
-                format!("{key}=")
-            })
-            .collect();
+        let keys: Vec<String> = env_keys.iter().map(|key| format!("{key}=")).collect();
         let updated: String = env
             .lines()
             .filter(|line| !keys.iter().any(|key| line.starts_with(key.as_str())))
