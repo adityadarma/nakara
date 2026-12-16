@@ -76,6 +76,10 @@ jobs:
   crate-tests:
     name: crate-${{ matrix.crate }}
     runs-on: ubuntu-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
     strategy:
       fail-fast: false
       matrix:
@@ -88,6 +92,7 @@ jobs:
           - nakara-hash
           - nakara-authorization
           - nakara-database
+          - nakara-database-macros
           - nakara-queue
           - nakara-schedule
           - nakara-storage
@@ -98,6 +103,7 @@ jobs:
           - nakara-session
           - nakara-redis
           - nakara-validation
+          - nakara-validation-macros
           - nakara
           - nakara-cli
     services:
@@ -135,19 +141,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup show
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: . -> target
+          cache-targets: false
       - name: Test crate independently
         run: cargo test -p ${{ matrix.crate }} --all-features
         env:
           NAKARA_TEST_REDIS_URL: redis://127.0.0.1:6379
           NAKARA_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
           NAKARA_TEST_MYSQL_URL: mysql://root:root@127.0.0.1:3306/mysql
+      - name: sccache statistics
+        if: always()
+        run: sccache --show-stats
 
   feature-matrix:
     name: feature-${{ matrix.name }}
     runs-on: ubuntu-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
     strategy:
       fail-fast: false
       matrix:
@@ -228,11 +243,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup show
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: . -> target
+          cache-targets: false
       - name: Check feature contract
         run: ${{ matrix.command }}
+      - name: sccache statistics
+        if: always()
+        run: sccache --show-stats
 
   # The `database` session driver lives in `nakara-database` (feature
   # `session`). Run it on SQLite, then against real Postgres and MariaDB.
