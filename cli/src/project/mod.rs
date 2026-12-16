@@ -32,6 +32,9 @@ const PROVIDER_IMPORTS: &str = "// nakara:imports:end";
 const PROVIDER_ITEMS: &str = "// nakara:providers:end";
 const LIBRARY_MODULES: &str = "// nakara:modules:end";
 
+/// Kept out of git in a new application: build output, local secrets, and the
+/// default SQLite and local storage data.
+const GITIGNORE: &str = "/target\n.env\n*.db\n*.db-shm\n*.db-wal\n/storage\n";
 /// `src/main.rs` initializes logging, so the skeleton needs this feature.
 const SKELETON_FEATURE: &str = "logging";
 /// Profile used when the package providing the current one is removed.
@@ -314,10 +317,7 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     graph.add_default_drivers(&mut features);
 
     let mut changes = Changes::new(&root);
-    changes.write(
-        ".cargo/config.toml",
-        "[build]\n# Keep builds responsive on shared machines.\njobs = 2\n".into(),
-    );
+    changes.write(".gitignore", GITIGNORE.into());
     changes.write("Cargo.toml", manifest(&features));
     let crate_name = options.name.replace('-', "_");
     changes.write(

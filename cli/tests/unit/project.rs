@@ -163,7 +163,7 @@ fn read(path: impl AsRef<Path>) -> String {
 }
 
 #[test]
-fn new_writes_package_stubs_and_build_limit() {
+fn new_writes_package_stubs_and_gitignore() {
     let root = scratch("new");
     let project = new_project(&root, "demo-api", Profile::Http, &["database", "session"]);
     let manifest = read(project.join("Cargo.toml"));
@@ -171,7 +171,11 @@ fn new_writes_package_stubs_and_build_limit() {
         "features = [\"database\", \"database-http\", \"database-sqlite\", \"http\", \"http-axum\", \"logging\", \"session\"]"
     ));
     assert!(manifest.contains("profile = \"http\""));
-    assert!(read(project.join(".cargo/config.toml")).contains("jobs = 2"));
+    assert!(!project.join(".cargo").exists());
+    let ignore = read(project.join(".gitignore"));
+    for line in ["/target", ".env"] {
+        assert!(ignore.lines().any(|found| found == line), "{ignore}");
+    }
     let providers = read(project.join("src/providers.rs"));
     let database = providers.find("DatabaseModule::new()").unwrap();
     let session = providers.find("SessionModule::new()").unwrap();
