@@ -124,3 +124,14 @@ fn http_server_is_picked_as_a_driver_not_as_a_feature() {
     assert_eq!(names, ["actix", "axum"]);
     fs::remove_dir_all(root).unwrap();
 }
+#[test]
+fn version_flag_accepts_short_and_long_forms() {
+    for flag in ["-v", "-V", "--version"] {
+        let error = Cli::try_parse_from(["nakara", flag]).err().unwrap();
+        assert_eq!(
+            error.kind(),
+            clap::error::ErrorKind::DisplayVersion,
+            "{flag}"
+        );
+    }
+}

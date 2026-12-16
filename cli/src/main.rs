@@ -15,8 +15,16 @@ use project::{GitReference, NakaraSource, NewProject, Profile};
 const FRAMEWORK_VERSION: &str = "0.1.0";
 
 #[derive(Parser)]
-#[command(name = "nakara", about = "Local development CLI", version)]
+#[command(
+    name = "nakara",
+    about = "Local development CLI",
+    version,
+    disable_version_flag = true
+)]
 struct Cli {
+    /// Print version
+    #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
+    version: Option<bool>,
     #[command(subcommand)]
     command: Commands,
 }
