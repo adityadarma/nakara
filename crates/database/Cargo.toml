@@ -29,7 +29,7 @@ http = ["dep:nakara-http"]
 authentication = ["dep:nakara-authentication", "dep:nakara-hash"]
 [dependencies]
 nakara-core = { workspace = true }
-nakara-database-macros = { path = "../../macros/database" }
+nakara-database-macros = { workspace = true }
 sea-query.workspace=true
 sqlx.workspace=true
 serde_json.workspace=true

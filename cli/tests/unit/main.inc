@@ -55,6 +55,8 @@ fn driver(package: &str, name: &str, features: &[&str]) -> project::DriverChoice
         name: name.into(),
         features: features.iter().map(|feature| feature.to_string()).collect(),
         dependencies: Default::default(),
+        exclusive: false,
+        default: false,
     }
 }
 

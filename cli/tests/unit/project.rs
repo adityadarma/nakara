@@ -56,6 +56,30 @@ fn driver_choices_enable_only_their_declared_facade_features() {
         ["http", "http-axum"]
     );
     assert!(driver_features_from_catalog(&drivers, &["session=missing".into()]).is_err());
+
+    let servers: Vec<_> = drivers.iter().filter(|d| d.package == "http").collect();
+    assert!(servers.iter().all(|d| d.exclusive), "{servers:?}");
+    assert!(servers.iter().any(|d| d.name == "axum" && d.default));
+    assert!(
+        drivers
+            .iter()
+            .filter(|d| d.package == "database")
+            .all(|d| !d.exclusive)
+    );
+    let error = driver_features_from_catalog(&drivers, &["http=axum".into(), "http=actix".into()])
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("takes one driver"), "{error}");
+    assert!(
+        driver_features_from_catalog(&drivers, &["http=axum".into(), "http=axum".into()]).is_ok()
+    );
+    assert!(
+        driver_features_from_catalog(
+            &drivers,
+            &["database=sqlite".into(), "database=postgres".into()]
+        )
+        .is_ok()
+    );
 }
 
 #[test]
@@ -203,6 +227,7 @@ fn add_matches_new_and_remove_restores_the_project() {
             "crypt",
             "database",
         ]),
+        &[],
         false,
     )
     .unwrap();
@@ -245,7 +270,7 @@ fn doctor_finds_missing_wiring_and_add_restores_it() {
     .unwrap();
     let report = doctor(&project).unwrap();
     assert!(report.contains("problem: missing for nakara-cache: CacheModule in src/providers.rs"));
-    add_features(&project, &strings(&["cache"]), false).unwrap();
+    add_features(&project, &strings(&["cache"]), &[], false).unwrap();
     assert_eq!(read(&providers), generated);
     assert!(doctor(&project).unwrap().contains("status: ok"));
     fs::remove_dir_all(root).unwrap();
@@ -261,7 +286,7 @@ fn config_registry_is_one_list_and_rejects_the_old_format() {
         "nakara::core::configs![\n    app::app,\n    redis::redis,\n    cache::cache,\n    // nakara:configs:end\n];\n"
     ));
     let before = read(&config);
-    add_features(&project, &strings(&["cache"]), false).unwrap();
+    add_features(&project, &strings(&["cache"]), &[], false).unwrap();
     assert_eq!(read(&config), before);
 
     fs::write(
@@ -269,7 +294,7 @@ fn config_registry_is_one_list_and_rejects_the_old_format() {
         "mod cache;\n// nakara:modules:end\npub fn register(builder: B) -> B {\n    // nakara:configs:end\n    builder\n}\n",
     )
     .unwrap();
-    let error = add_features(&project, &strings(&["database"]), false).unwrap_err();
+    let error = add_features(&project, &strings(&["database"]), &[], false).unwrap_err();
     assert!(error.to_string().contains("old format"), "{error}");
     fs::remove_dir_all(root).unwrap();
 }
@@ -303,12 +328,12 @@ fn providers_depend_on_installed_connection_modules() {
 
     // Adding redis updates the entries generated earlier; removing it
     // restores them.
-    add_features(&project, &strings(&["redis"]), false).unwrap();
+    add_features(&project, &strings(&["redis"]), &[], false).unwrap();
     let with_redis = read(&path);
     assert!(with_redis.contains(r#"Box::new(CacheModule::new().depends_on(&["redis"])),"#));
     assert!(with_redis.contains(r#"Box::new(SessionModule::new().depends_on(&["redis"])),"#));
     assert!(doctor(&project).unwrap().contains("status: ok"));
-    add_features(&project, &strings(&["database"]), false).unwrap();
+    add_features(&project, &strings(&["database"]), &[], false).unwrap();
     assert!(
         read(&path)
             .contains(r#"Box::new(SessionModule::new().depends_on(&["database", "redis"])),"#)
@@ -331,7 +356,7 @@ fn providers_depend_on_installed_connection_modules() {
             .unwrap()
             .contains(r#"but the enabled packages call for `Box::new(CacheModule::new()),`"#)
     );
-    add_features(&project, &strings(&["cache"]), false).unwrap();
+    add_features(&project, &strings(&["cache"]), &[], false).unwrap();
     assert_eq!(read(&path), plain);
 
     // A hand-edited entry is kept, with a note, when its dependencies
@@ -341,7 +366,7 @@ fn providers_depend_on_installed_connection_modules() {
         r#"Box::new(CacheModule::new().extend("memcached", memcached)),"#,
     );
     fs::write(&path, &edited).unwrap();
-    let report = add_features(&project, &strings(&["redis"]), false).unwrap();
+    let report = add_features(&project, &strings(&["redis"]), &[], false).unwrap();
     assert!(
         report
             .notes
@@ -366,7 +391,7 @@ fn providers_depend_on_installed_connection_modules() {
         "        Box::new(\n            CacheModule::new(),\n        ),\n",
     );
     fs::write(&path, &split).unwrap();
-    let report = add_features(&project, &strings(&["cache"]), false).unwrap();
+    let report = add_features(&project, &strings(&["cache"]), &[], false).unwrap();
     assert_eq!(read(&path).matches("CacheModule::new()").count(), 1);
     assert!(
         read(&path).contains("        Box::new(\n            CacheModule::new(),\n        ),\n")
@@ -409,7 +434,7 @@ fn dry_run_writes_nothing() {
     let root = scratch("dry");
     let project = new_project(&root, "dry", Profile::Http, &[]);
     let before = tree(&project);
-    let report = add_features(&project, &strings(&["cache"]), true).unwrap();
+    let report = add_features(&project, &strings(&["cache"]), &[], true).unwrap();
     assert!(
         report
             .changes
@@ -474,7 +499,7 @@ fn guards_dependents_profiles_and_unknown_features() {
     assert!(remove_features(&http, &strings(&["logging"]), false).is_err());
     let error = remove_features(&http, &strings(&["http"]), false).unwrap_err();
     assert!(error.to_string().contains("`session`"), "{error}");
-    let error = add_features(&http, &strings(&["mailer"]), false).unwrap_err();
+    let error = add_features(&http, &strings(&["mailer"]), &[], false).unwrap_err();
     assert!(
         error
             .to_string()
@@ -495,7 +520,7 @@ fn guards_dependents_profiles_and_unknown_features() {
     assert!(error.to_string().contains("`http` profile"), "{error}");
 
     let worker = new_project(&root, "jobs", Profile::Worker, &[]);
-    let report = add_features(&worker, &strings(&["validation-http"]), false).unwrap();
+    let report = add_features(&worker, &strings(&["validation-http"]), &[], false).unwrap();
     assert!(report.features.contains(&"http".to_owned()));
     assert!(
         report
@@ -678,7 +703,7 @@ fn bridges_follow_the_features_they_connect() {
     assert!(!enabled(&tool).contains("view-http"));
 
     // `add`: the connector appears when its last feature does.
-    let report = add_features(&tool, &strings(&["http"]), false).unwrap();
+    let report = add_features(&tool, &strings(&["http"]), &[], false).unwrap();
     assert!(enabled(&tool).contains("view-http"));
     assert!(
         report
@@ -722,7 +747,74 @@ fn a_connector_removed_by_hand_stays_off() {
     assert!(enabled(&project).contains("view-http"));
     remove_features(&project, &strings(&["view-http"]), false).unwrap();
     assert!(enabled(&project).contains("view"));
-    add_features(&project, &strings(&["cache"]), false).unwrap();
+    add_features(&project, &strings(&["cache"]), &[], false).unwrap();
     assert!(!enabled(&project).contains("view-http"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn auth_config(project: &Path) -> String {
+    read(project.join("src/config/auth.rs"))
+}
+
+#[test]
+fn auth_config_follows_the_chosen_drivers() {
+    let root = scratch("auth-drivers");
+    let (_, declared) = new_catalog(&root, &NakaraSource::Path(framework())).unwrap();
+    let create_with = |name: &str, drivers: &[&str]| {
+        let drivers = strings(drivers);
+        let mut features = strings(&["authentication"]);
+        features.extend(driver_features_from_catalog(&declared, &drivers).unwrap());
+        create(
+            &root,
+            NewProject {
+                name: name.into(),
+                profile: Profile::Http,
+                features,
+                drivers,
+                source: NakaraSource::Path(framework()),
+            },
+        )
+        .unwrap()
+    };
+
+    let token = create_with("token-app", &[]);
+    let config = auth_config(&token);
+    assert!(
+        config.contains(".guard(\"api\", \"token\", \"users\")"),
+        "{config}"
+    );
+    assert!(config.contains("default(\"api\")"), "{config}");
+    assert!(!config.contains("session"), "{config}");
+
+    let session = create_with("session-app", &["authentication=session"]);
+    let config = auth_config(&session);
+    assert!(
+        config.contains(".guard(\"web\", \"session\", \"users\")"),
+        "{config}"
+    );
+    assert!(config.contains("default(\"web\")"), "{config}");
+    assert!(!config.contains("TokenDriverConfig"), "{config}");
+    assert!(enabled(&session).contains("session"));
+
+    let both = create_with(
+        "both-app",
+        &[
+            "authentication=session",
+            "authentication=token",
+            "authentication=basic",
+        ],
+    );
+    let config = auth_config(&both);
+    for guard in ["api", "web", "basic"] {
+        assert!(
+            config.contains(&format!(".guard(\"{guard}\"")),
+            "{guard}: {config}"
+        );
+    }
+    assert!(config.contains("default(\"api\")"), "{config}");
+
+    // `remove` deletes the generated file whichever drivers produced it.
+    remove_features(&both, &strings(&["authentication"]), false).unwrap();
+    assert!(!both.join("src/config/auth.rs").exists());
     fs::remove_dir_all(root).unwrap();
 }

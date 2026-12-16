@@ -46,6 +46,10 @@ pub struct Install {
     /// Driver enabled when the package is installed but none of its drivers
     /// is. For packages that cannot compile without one, such as a database.
     pub default_driver: Option<String>,
+    /// Only one of `drivers` can be chosen, for example the HTTP server. The
+    /// CLI asks for a single choice and rejects a second.
+    #[serde(default)]
+    pub exclusive: bool,
     /// Packages whose provider and config lines come first when present.
     #[serde(default)]
     pub after: Vec<String>,
@@ -76,6 +80,12 @@ pub struct Driver {
     /// code. They are copied into the application's `[dependencies]` table.
     #[serde(default)]
     pub dependencies: BTreeMap<String, DriverDependency>,
+    /// Stub with the config lines of this driver. The package's config stub
+    /// holds `{drivers}`, which becomes the fragments of the chosen drivers.
+    pub config: Option<String>,
+    /// Guard this driver serves. The first chosen driver, or the package's
+    /// `default_driver`, names the `{guard}` default of the config stub.
+    pub guard: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -110,6 +120,9 @@ pub struct ProviderStub {
 
 /// Placeholder in `ProviderStub::entry`.
 pub const DEPENDS_ON: &str = "{depends_on}";
+/// Placeholders of a config stub whose drivers have `config` fragments.
+pub const DRIVERS: &str = "{drivers}";
+pub const GUARD: &str = "{guard}";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -208,6 +221,80 @@ impl Package {
         &self.stubs[path]
     }
 
+    /// Names of the drivers that have a config fragment.
+    fn fragment_drivers(&self) -> Vec<&str> {
+        self.install
+            .drivers
+            .iter()
+            .filter(|(_, driver)| driver.config.is_some())
+            .map(|(name, _)| name.as_str())
+            .collect()
+    }
+
+    /// The config file for `chosen` drivers. A config stub without `{drivers}`
+    /// is copied as is. Otherwise the fragments of the chosen drivers fill it,
+    /// in name order, and the `default_driver` (when chosen, else the first)
+    /// gives the default guard. With nothing chosen, `default_driver` is used.
+    pub fn config_stub(&self, chosen: &[&str]) -> Option<String> {
+        let config = self.install.config.as_ref()?;
+        let base = self.stub(&config.stub);
+        if !base.contains(DRIVERS) {
+            return Some(base.to_owned());
+        }
+        let mut names: Vec<&str> = self
+            .fragment_drivers()
+            .into_iter()
+            .filter(|name| chosen.contains(name))
+            .collect();
+        if names.is_empty() {
+            names.extend(self.install.default_driver.as_deref());
+        }
+        Some(self.render_config(base, &names))
+    }
+
+    fn render_config(&self, base: &str, names: &[&str]) -> String {
+        let default = self.install.default_driver.as_deref();
+        let main = names
+            .iter()
+            .find(|name| Some(**name) == default)
+            .or(names.first());
+        let guard = main
+            .and_then(|name| self.install.drivers.get(*name))
+            .and_then(|driver| driver.guard.as_deref())
+            .unwrap_or_default();
+        let fragments: Vec<&str> = names
+            .iter()
+            .filter_map(|name| self.install.drivers.get(*name)?.config.as_deref())
+            .map(|stub| self.stub(stub).trim_end())
+            .collect();
+        base.replace(GUARD, guard)
+            .replace(DRIVERS, &fragments.join("\n"))
+    }
+
+    /// Every file `config_stub` can produce, to recognise a generated config
+    /// that `remove` may delete.
+    pub fn config_stubs(&self) -> Vec<String> {
+        let Some(config) = &self.install.config else {
+            return Vec::new();
+        };
+        let base = self.stub(&config.stub);
+        if !base.contains(DRIVERS) {
+            return vec![base.to_owned()];
+        }
+        let names = self.fragment_drivers();
+        (1..1usize << names.len())
+            .map(|mask| {
+                let subset: Vec<&str> = names
+                    .iter()
+                    .enumerate()
+                    .filter(|(at, _)| mask & (1 << at) != 0)
+                    .map(|(_, name)| *name)
+                    .collect();
+                self.render_config(base, &subset)
+            })
+            .collect()
+    }
+
     /// Names a `use` line imports, for example `DatabaseModule`.
     pub fn imported_names(&self) -> Vec<String> {
         let Some(provider) = &self.install.provider else {
@@ -228,6 +315,16 @@ impl Package {
             .filter(|name| !name.is_empty() && name != "self" && name != "*")
             .collect()
     }
+}
+
+/// One driver of an install package, with the rules of its package.
+#[derive(Debug)]
+pub struct DriverEntry<'a> {
+    pub package: &'a str,
+    pub name: &'a str,
+    pub driver: &'a Driver,
+    pub exclusive: bool,
+    pub default: bool,
 }
 
 /// The resolved dependency graph of a manifest.
@@ -309,15 +406,21 @@ impl Graph {
     }
 
     /// Driver choices owned by enabled install packages.
-    pub fn drivers(&self) -> Vec<(&str, &str, &Driver)> {
+    pub fn drivers(&self) -> Vec<DriverEntry<'_>> {
         self.packages
             .iter()
             .flat_map(|package| {
-                package
-                    .install
+                let install = &package.install;
+                install
                     .drivers
                     .iter()
-                    .map(move |(name, driver)| (package.name.as_str(), name.as_str(), driver))
+                    .map(move |(name, driver)| DriverEntry {
+                        package: package.name.as_str(),
+                        name: name.as_str(),
+                        driver,
+                        exclusive: install.exclusive,
+                        default: install.default_driver.as_deref() == Some(name.as_str()),
+                    })
             })
             .collect()
     }
@@ -767,6 +870,25 @@ fn load(name: &str, install: &Install, directory: &Path) -> Result<BTreeMap<Stri
     if let Some(module) = &install.module {
         identifier(module, "module")?;
     }
+    for (driver_name, driver) in &install.drivers {
+        if let Some(stub) = &driver.config {
+            stubs.push(stub);
+        }
+        if let Some(guard) = &driver.guard
+            && (guard.is_empty()
+                || guard.len() > 16
+                || !guard
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+        {
+            bail!(
+                "driver `{driver_name}`: guard `{guard}` must be 1-16 characters of a-z, 0-9 or _"
+            );
+        }
+        if driver.config.is_some() && install.config.is_none() {
+            bail!("driver `{driver_name}` has a config fragment but the package has no `config`");
+        }
+    }
     for file in &install.files {
         target(&file.path)?;
         stubs.push(&file.stub);
@@ -825,6 +947,20 @@ fn load(name: &str, install: &Install, directory: &Path) -> Result<BTreeMap<Stri
         let text =
             fs::read_to_string(&path).with_context(|| format!("read stub {}", path.display()))?;
         contents.insert(stub.clone(), text);
+    }
+    if install
+        .drivers
+        .values()
+        .any(|driver| driver.config.is_some())
+        && let Some(config) = &install.config
+    {
+        let text = &contents[&config.stub];
+        if !text.contains(DRIVERS) || !text.contains(GUARD) {
+            bail!(
+                "config stub {} must contain `{DRIVERS}` and `{GUARD}` because drivers have config fragments",
+                config.stub
+            );
+        }
     }
     Ok(contents)
 }

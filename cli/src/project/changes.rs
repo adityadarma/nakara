@@ -58,8 +58,14 @@ impl Changes {
     /// Deletes `path` if it still equals `template`, the stub it came from;
     /// otherwise keeps it and adds a note.
     pub fn delete_generated(&mut self, path: &str, template: &str) -> Result<()> {
+        self.delete_generated_any(path, &[template.to_owned()])
+    }
+
+    /// Like `delete_generated`, for a file that can come from several
+    /// stubs, such as a config rendered for the chosen drivers.
+    pub fn delete_generated_any(&mut self, path: &str, templates: &[String]) -> Result<()> {
         match self.read(path)? {
-            Some(contents) if contents == template => {
+            Some(contents) if templates.contains(&contents) => {
                 self.files.insert(path.to_owned(), None);
             }
             Some(_) => self.notes.push(format!(

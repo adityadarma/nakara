@@ -193,7 +193,7 @@ fn main() -> Result<()> {
             if features.is_empty() {
                 bail!("no features or drivers selected");
             }
-            let mut report = project::add_features(&root, &features, dry_run)?;
+            let mut report = project::add_features(&root, &features, &drivers, dry_run)?;
             if !dry_run {
                 report
                     .changes
@@ -282,6 +282,28 @@ fn choose(title: &str, options: &[String]) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Pick one option. A terminal gets a single-choice list that starts on
+/// `default`; piped input uses numbered lines, where empty input picks none.
+fn choose_one(title: &str, options: &[String], default: usize) -> Result<Option<String>> {
+    if options.is_empty() {
+        return Ok(None);
+    }
+    if !(io::stdin().is_terminal() && io::stderr().is_terminal()) {
+        let mut picked = choose_numbered(title, options)?;
+        if picked.len() > 1 {
+            bail!("{title}: choose one of {}", options.join(", "));
+        }
+        return Ok(picked.pop());
+    }
+    let index = dialoguer::Select::new()
+        .with_prompt(format!("{title} (enter to confirm)"))
+        .items(options)
+        .default(default)
+        .interact_opt()?
+        .ok_or_else(|| anyhow::anyhow!("selection cancelled"))?;
+    Ok(Some(options[index].clone()))
+}
+
 /// Select zero or more numbered options. Empty input keeps the current set
 /// empty; this makes the prompt usable for crates that have no driver choice.
 fn choose_numbered(title: &str, options: &[String]) -> Result<Vec<String>> {
@@ -349,11 +371,18 @@ fn choose_features_and_drivers(
         .filter(|feature| !features.contains(feature));
     for feature in features.iter().cloned().chain(asked) {
         let feature = &feature;
-        let names: Vec<String> = drivers
+        let own: Vec<&project::DriverChoice> = drivers
             .iter()
             .filter(|driver| driver.package == *feature)
-            .map(|driver| driver.name.clone())
             .collect();
+        let names: Vec<String> = own.iter().map(|driver| driver.name.clone()).collect();
+        if own.iter().any(|driver| driver.exclusive) {
+            let default = own.iter().position(|driver| driver.default).unwrap_or(0);
+            if let Some(name) = choose_one(&format!("Driver for {feature}"), &names, default)? {
+                selections.push(format!("{feature}={name}"));
+            }
+            continue;
+        }
         for name in choose(&format!("Drivers for {feature}"), &names)? {
             selections.push(format!("{feature}={name}"));
         }

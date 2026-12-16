@@ -164,6 +164,7 @@ nakara-logging = { path = "crates/logging", version = "0.1.0" }
 nakara-cache = { path = "crates/cache", version = "0.1.0" }
 nakara-validation = { path = "crates/validation", version = "0.1.0" }
 nakara-authentication-macros = { path = "macros/authentication", version = "0.1.0" }
+nakara-database-macros = { path = "macros/database", version = "0.1.0" }
 nakara-validation-macros = { path = "macros/validation", version = "0.1.0" }
 nakara-session = { path = "crates/session", version = "0.1.0" }
 nakara-redis = { path = "crates/redis", version = "0.1.0" }

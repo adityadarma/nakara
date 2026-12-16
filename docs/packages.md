@@ -27,8 +27,15 @@ after = ["nakara-redis"]
 # Optional: driver choices, each listing the facade features it enables.
 # `default_driver` is added when the package is installed without any of
 # its drivers, for packages that cannot compile without one.
+# `exclusive = true` lets the CLI pick only one driver, for example a server.
 drivers = { smtp = { features = ["mail", "mail-smtp"] }, log = { features = ["mail"] } }
 default_driver = "log"
+# A driver can also bring a piece of the config file. The config stub then
+# holds `{drivers}` (the pieces of the chosen drivers, in name order) and
+# `{guard}` (the `guard` of `default_driver` when chosen, else the first
+# chosen driver). Without a choice, `default_driver` is used. A driver of
+# `nakara-authentication` looks like this:
+#   token = { features = ["authentication"], config = "drivers/token.rs", guard = "api" }
 # stubs/config.rs -> src/config/mail.rs, plus the entry `mail::mail,` in
 # `nakara::core::configs![...]` of src/config/mod.rs. The stub defines
 # `pub fn mail()`, the loader named like the config.

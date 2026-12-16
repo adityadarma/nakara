@@ -146,6 +146,10 @@ pub struct DriverChoice {
     pub name: String,
     pub features: Vec<String>,
     pub dependencies: std::collections::BTreeMap<String, packages::DriverDependency>,
+    /// Only one driver of this package can be chosen.
+    pub exclusive: bool,
+    /// The driver used when none is chosen.
+    pub default: bool,
 }
 
 /// Reads every facade feature and every declared driver from this application.
@@ -160,11 +164,13 @@ pub fn catalog(root: &Path) -> Result<(Vec<String>, Vec<DriverChoice>)> {
     let drivers = graph
         .drivers()
         .into_iter()
-        .map(|(package, name, driver)| DriverChoice {
-            package: package.trim_start_matches("nakara-").to_owned(),
-            name: name.to_owned(),
-            features: driver.features.clone(),
-            dependencies: driver.dependencies.clone(),
+        .map(|entry| DriverChoice {
+            package: entry.package.trim_start_matches("nakara-").to_owned(),
+            name: entry.name.to_owned(),
+            features: entry.driver.features.clone(),
+            dependencies: entry.driver.dependencies.clone(),
+            exclusive: entry.exclusive,
+            default: entry.default,
         })
         .collect();
     Ok((features, drivers))
@@ -240,11 +246,13 @@ pub fn new_catalog(base: &Path, source: &NakaraSource) -> Result<(Vec<String>, V
     let drivers = graph
         .drivers()
         .into_iter()
-        .map(|(package, name, driver)| DriverChoice {
-            package: package.trim_start_matches("nakara-").to_owned(),
-            name: name.to_owned(),
-            features: driver.features.clone(),
-            dependencies: driver.dependencies.clone(),
+        .map(|entry| DriverChoice {
+            package: entry.package.trim_start_matches("nakara-").to_owned(),
+            name: entry.name.to_owned(),
+            features: entry.driver.features.clone(),
+            dependencies: entry.driver.dependencies.clone(),
+            exclusive: entry.exclusive,
+            default: entry.default,
         })
         .collect();
     Ok((features, drivers))
@@ -257,6 +265,7 @@ pub fn driver_features_from_catalog(
     selections: &[String],
 ) -> Result<Vec<String>> {
     let mut features = BTreeSet::new();
+    let mut exclusive: std::collections::BTreeMap<&str, &str> = Default::default();
     for selection in selections {
         let (package, name) = selection
             .split_once('=')
@@ -265,6 +274,12 @@ pub fn driver_features_from_catalog(
             .iter()
             .find(|driver| driver.package == package && driver.name == name)
             .ok_or_else(|| anyhow::anyhow!("unknown driver `{selection}`"))?;
+        if driver.exclusive
+            && let Some(first) = exclusive.insert(package, name)
+            && first != name
+        {
+            bail!("`{package}` takes one driver; got `{first}` and `{name}`");
+        }
         features.extend(driver.features.iter().cloned());
     }
     Ok(features.into_iter().collect())
@@ -333,7 +348,7 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     changes.write("src/kernel.rs", package.stub(&profile.kernel).into());
     changes.write("src/modules/mod.rs", package.stub(&profile.modules).into());
     for package in &graph.packages {
-        connect(&mut changes, &graph, &[&graph], package)?;
+        connect(&mut changes, &graph, &[&graph], package, &options.drivers)?;
     }
     changes.commit()?;
     install_driver_dependencies(&root, &options.drivers)?;
@@ -348,7 +363,12 @@ pub fn is_http_profile(root: &Path) -> Result<bool> {
     Ok(read_profile(&manifest)?.as_deref() == Some("http"))
 }
 
-pub fn add_features(root: &Path, additions: &[String], dry_run: bool) -> Result<Report> {
+pub fn add_features(
+    root: &Path,
+    additions: &[String],
+    drivers: &[String],
+    dry_run: bool,
+) -> Result<Report> {
     let mut changes = Changes::new(root);
     let manifest = read_manifest(&changes)?;
     let mut features = read_features(&manifest)?;
@@ -387,7 +407,7 @@ pub fn add_features(root: &Path, additions: &[String], dry_run: bool) -> Result<
     for package in &after.packages {
         let added = !before.contains(&package.name);
         if added || requested.contains(package.name.as_str()) {
-            connect(&mut changes, &after, &known, package)?;
+            connect(&mut changes, &after, &known, package, drivers)?;
         }
         if let Some(provided) = &package.install.profile
             && added
@@ -582,7 +602,7 @@ pub fn add_package(
         let known = [&before, &after];
         for package in &after.packages {
             if !before.contains(&package.name) {
-                connect(&mut changes, &after, &known, package)?;
+                connect(&mut changes, &after, &known, package, &[])?;
             }
         }
         sync_providers(&mut changes, &after, &known)?;
@@ -715,6 +735,17 @@ fn finish(changes: Changes, features: BTreeSet<String>, dry_run: bool) -> Result
     Ok(report)
 }
 
+/// Names of the drivers of `package` among `crate=driver` selections.
+fn chosen_drivers<'a>(package: &Package, selections: &'a [String]) -> Vec<&'a str> {
+    let key = package.name.trim_start_matches("nakara-");
+    selections
+        .iter()
+        .filter_map(|selection| selection.split_once('='))
+        .filter(|(owner, _)| *owner == key)
+        .map(|(_, name)| name)
+        .collect()
+}
+
 /// Inserts a package's config, provider, library module, files, and env
 /// keys. Lines already present are left alone, so it is idempotent.
 /// `known` are the graphs whose packages may have shaped existing lines.
@@ -723,12 +754,15 @@ fn connect(
     graph: &Graph,
     known: &[&Graph],
     package: &Package,
+    drivers: &[String],
 ) -> Result<()> {
     let install = &package.install;
     if let Some(config) = &install.config {
         let path = format!("src/config/{}.rs", config.name);
-        if changes.read(&path)?.is_none() {
-            changes.write(&path, package.stub(&config.stub).into());
+        if changes.read(&path)?.is_none()
+            && let Some(contents) = package.config_stub(&chosen_drivers(package, drivers))
+        {
+            changes.write(&path, contents);
         }
         let later: Vec<_> = graph
             .after(&package.name)
@@ -797,7 +831,7 @@ fn disconnect(changes: &mut Changes, package: &Package) -> Result<()> {
             }
             changes.write(path, updated);
         }
-        changes.delete_generated(&format!("src/config/{name}.rs"), package.stub(&config.stub))?;
+        changes.delete_generated_any(&format!("src/config/{name}.rs"), &package.config_stubs())?;
     }
     if let Some(provider) = &install.provider {
         let path = "src/providers.rs";
