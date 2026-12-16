@@ -1,3 +1,4 @@
+mod progress;
 mod project;
 
 use std::{
@@ -8,6 +9,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
+use progress::with_progress;
 use project::{GitReference, NakaraSource, NewProject, Profile};
 
 /// Framework release that new projects depend on by default. It is separate
@@ -143,7 +145,10 @@ fn main() -> Result<()> {
                 },
             };
             let parent = std::env::current_dir()?;
-            let (available, declared_drivers) = project::new_catalog(&parent, &source)?;
+            let (available, declared_drivers) = with_progress(
+                "Resolving Nakara packages (the first run downloads them)",
+                || project::new_catalog(&parent, &source),
+            )?;
             if features.is_empty() && drivers.is_empty() && modules.is_empty() {
                 (features, drivers) = choose_features_and_drivers(
                     "Features to include",
@@ -156,20 +161,24 @@ fn main() -> Result<()> {
                 &declared_drivers,
                 &drivers,
             )?);
-            let root = project::create(
-                &parent,
-                NewProject {
-                    name,
-                    profile,
-                    features,
-                    drivers,
-                    source,
-                },
-            )?;
+            let has_database = features.iter().any(|feature| feature == "database");
+            let root = with_progress("Creating project", || {
+                project::create(
+                    &parent,
+                    NewProject {
+                        name,
+                        profile,
+                        features,
+                        drivers,
+                        source,
+                    },
+                )
+            })?;
             for module in modules {
                 make_module(&module, &root.join("src/modules"))?;
             }
             println!("Created {}", root.display());
+            print_next_steps(&root, profile, has_database);
             Ok(())
         }
         Commands::Add {
@@ -178,7 +187,8 @@ fn main() -> Result<()> {
             dry_run,
         } => {
             let root = application_root()?;
-            let (available, declared_drivers) = project::catalog(&root)?;
+            let (available, declared_drivers) =
+                with_progress("Resolving Nakara packages", || project::catalog(&root))?;
             let interactive = features.is_empty() && drivers.is_empty();
             let mut drivers = drivers;
             if interactive {
@@ -208,7 +218,8 @@ fn main() -> Result<()> {
         } => {
             let root = application_root()?;
             if features.is_empty() {
-                let (available, _) = project::catalog(&root)?;
+                let (available, _) =
+                    with_progress("Resolving Nakara packages", || project::catalog(&root))?;
                 features = choose("Features to remove", &available)?;
             }
             if features.is_empty() {
@@ -244,6 +255,28 @@ fn main() -> Result<()> {
             make_module(&name, &root.join("src/modules"))
         }
     }
+}
+
+/// What to run after `nakara new`: `cargo run` starts the profile's default
+/// command (`serve`, `queue:work`, `schedule:work`, or the command list).
+fn print_next_steps(root: &Path, profile: Profile, has_database: bool) {
+    let folder = root.file_name().map_or_else(
+        || root.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    println!("\nNext steps:");
+    println!("  cd {folder}");
+    println!("  cp .env.example .env");
+    if has_database {
+        println!("  cargo run -- migrate");
+    }
+    let what = match profile {
+        Profile::Http => "start the HTTP server",
+        Profile::Worker => "start the queue worker",
+        Profile::Scheduler => "start the scheduler",
+        Profile::Console => "list the available commands",
+    };
+    println!("  cargo run    # {what}");
 }
 
 fn print_report(report: &project::Report, dry_run: bool) {

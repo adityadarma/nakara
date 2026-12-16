@@ -34,7 +34,7 @@ const LIBRARY_MODULES: &str = "// nakara:modules:end";
 
 /// Kept out of git in a new application: build output, local secrets, and the
 /// default SQLite and local storage data.
-const GITIGNORE: &str = "/target\n.env\n*.db\n*.db-shm\n*.db-wal\n/storage\n";
+const GITIGNORE: &str = "/target\n.env\n*.db\n*.db-shm\n*.db-wal\n*.db.migrate.lock\n/storage\n";
 /// `src/main.rs` initializes logging, so the skeleton needs this feature.
 const SKELETON_FEATURE: &str = "logging";
 /// Profile used when the package providing the current one is removed.

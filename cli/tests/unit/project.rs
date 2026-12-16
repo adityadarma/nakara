@@ -173,7 +173,7 @@ fn new_writes_package_stubs_and_gitignore() {
     assert!(manifest.contains("profile = \"http\""));
     assert!(!project.join(".cargo").exists());
     let ignore = read(project.join(".gitignore"));
-    for line in ["/target", ".env"] {
+    for line in ["/target", ".env", "*.db.migrate.lock"] {
         assert!(ignore.lines().any(|found| found == line), "{ignore}");
     }
     let providers = read(project.join("src/providers.rs"));
