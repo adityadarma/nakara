@@ -3,8 +3,9 @@ use quote::format_ident;
 use quote::quote;
 use syn::{Attribute, Data, DeriveInput, Fields, Ident, LitStr, Path, parse_macro_input};
 
-/// Creates a scoped derive-generated input without fields managed by the ORM.
-/// The model must use `#[model(inputs = "scoped")]`.
+/// Creates a derive-generated `Create` input without fields managed by the ORM.
+/// The model must keep the default input names, so it cannot use
+/// `#[model(inputs = "prefixed")]`.
 ///
 /// ```ignore
 /// let user = nakara::database::create!(User {
@@ -48,6 +49,12 @@ impl syn::parse::Parse for CreateMacroInput {
 /// `#[model(primary_key_type = "numeric" | "uuid" | "ulid")]`, and
 /// `#[model(hooks)]`, which routes lifecycle events to the model's own
 /// `ModelHooks` implementation.
+///
+/// The derive also generates the `Create` and `Update` inputs used by
+/// `Model::create` and `Model::update`, so keep one model per module (the
+/// usual `users::Model`, `users::Create`). A module that holds several models
+/// adds `#[model(inputs = "prefixed")]` to each, which names them `UserCreate`
+/// and `UserUpdate` instead.
 ///
 /// Field attributes, all inside `#[column(...)]`:
 /// - `name = "column_name"`: database column name when it differs from the
@@ -194,7 +201,7 @@ struct TableAttributes {
     primary_key: Option<String>,
     primary_key_type: Option<String>,
     hooks: bool,
-    scoped_inputs: bool,
+    prefixed_inputs: bool,
 }
 
 #[derive(Default)]
@@ -653,18 +660,18 @@ fn expand_model(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         let ident = &column.ident;
         quote! { self.#ident = fresh.#ident; }
     });
-    // A module may contain several models. Preserve collision-free generated
-    // names by default, while feature modules with one model can opt into the
-    // concise `Create` / `Update` names.
-    let create_name = if table_attributes.scoped_inputs {
-        format_ident!("Create")
-    } else {
+    // One model per module is the convention, so the inputs are `Create` and
+    // `Update`. A module that holds several models opts into collision-free
+    // `<Model>Create` and `<Model>Update` names.
+    let create_name = if table_attributes.prefixed_inputs {
         format_ident!("{}Create", name)
-    };
-    let update_name = if table_attributes.scoped_inputs {
-        format_ident!("Update")
     } else {
+        format_ident!("Create")
+    };
+    let update_name = if table_attributes.prefixed_inputs {
         format_ident!("{}Update", name)
+    } else {
+        format_ident!("Update")
     };
     let create_fields = columns
         .iter()
@@ -904,10 +911,10 @@ fn table_attributes(attributes: &[Attribute]) -> syn::Result<TableAttributes> {
                 found.hooks = true;
             } else if meta.path.is_ident("inputs") {
                 let style = meta.value()?.parse::<LitStr>()?.value();
-                if style != "scoped" {
-                    return Err(meta.error("inputs must be \"scoped\""));
+                if style != "prefixed" {
+                    return Err(meta.error("inputs must be \"prefixed\""));
                 }
-                found.scoped_inputs = true;
+                found.prefixed_inputs = true;
             } else if meta.path.is_ident("relation") {
                 return Err(meta.error(
                     "relations are not declared in the macro; define a function on the model \
@@ -916,7 +923,7 @@ fn table_attributes(attributes: &[Attribute]) -> syn::Result<TableAttributes> {
                 ));
             } else {
                 return Err(meta.error(
-                    "unknown model attribute; expected `table`, `primary_key`, `primary_key_type`, `hooks`, or `inputs = \"scoped\"`",
+                    "unknown model attribute; expected `table`, `primary_key`, `primary_key_type`, `hooks`, or `inputs = \"prefixed\"`",
                 ));
             }
             Ok(())
