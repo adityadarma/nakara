@@ -19,6 +19,15 @@ pub enum AuthError {
     InvalidCredentials,
     /// 403: a state-changing session-auth request has no matching CSRF token.
     CsrfMismatch,
+    /// 403: the credential of `guard` lacks the abilities in `scope`.
+    /// `challenge` becomes `WWW-Authenticate: Bearer error="insufficient_scope"`.
+    InsufficientScope {
+        guard: String,
+        scope: Vec<String>,
+        challenge: Option<String>,
+    },
+    /// 429: too many failed logins. `retry_after` is in seconds.
+    TooManyAttempts { retry_after: u64 },
     /// 400: no guard with this name is configured.
     UnknownGuard(String),
     /// 400: the guard's driver cannot perform `action`, for example `logout` on basic.
@@ -34,6 +43,8 @@ impl AuthError {
             Self::Unauthorized { .. } => "E_UNAUTHORIZED_ACCESS",
             Self::InvalidCredentials => "E_INVALID_CREDENTIALS",
             Self::CsrfMismatch => "E_CSRF_TOKEN_MISMATCH",
+            Self::InsufficientScope { .. } => "E_INSUFFICIENT_SCOPE",
+            Self::TooManyAttempts { .. } => "E_TOO_MANY_ATTEMPTS",
             Self::UnknownGuard(_) => "E_UNKNOWN_GUARD",
             Self::Unsupported { .. } => "E_UNSUPPORTED_ACTION",
             Self::Internal(_) => "E_AUTH_INTERNAL",
@@ -47,6 +58,14 @@ impl fmt::Display for AuthError {
             Self::Unauthorized { guard, .. } => write!(f, "unauthorized for guard `{guard}`"),
             Self::InvalidCredentials => f.write_str("invalid credentials"),
             Self::CsrfMismatch => f.write_str("CSRF token mismatch"),
+            Self::InsufficientScope { guard, scope, .. } => write!(
+                f,
+                "guard `{guard}` credential lacks the abilities: {}",
+                scope.join(" ")
+            ),
+            Self::TooManyAttempts { retry_after } => {
+                write!(f, "too many attempts, retry in {retry_after} seconds")
+            }
             Self::UnknownGuard(guard) => write!(f, "unknown guard `{guard}`"),
             Self::Unsupported { guard, action } => {
                 write!(f, "guard `{guard}` does not support {action}")
@@ -89,6 +108,8 @@ impl From<AuthError> for HttpError {
             AuthError::Unauthorized { .. } => Self::Unauthorized("unauthorized".into()),
             AuthError::InvalidCredentials => Self::Unauthorized("invalid credentials".into()),
             AuthError::CsrfMismatch => Self::Forbidden("CSRF token mismatch".into()),
+            AuthError::InsufficientScope { .. } => Self::Forbidden("insufficient scope".into()),
+            AuthError::TooManyAttempts { .. } => Self::TooManyRequests("too many attempts".into()),
             AuthError::UnknownGuard(_) => Self::BadRequest("unknown guard".into()),
             error @ AuthError::Unsupported { .. } => Self::BadRequest(error.to_string()),
             AuthError::Internal(message) => Self::Internal(message),
@@ -97,11 +118,17 @@ impl From<AuthError> for HttpError {
 }
 
 /// The `HttpError` response for this failure, plus `WWW-Authenticate` when
-/// the guard sends a challenge (basic auth).
+/// the guard sends a challenge and `Retry-After` when throttled.
 impl IntoResponse for AuthError {
     fn into_response(self) -> HttpResponse {
         let challenge = match &self {
-            Self::Unauthorized { challenge, .. } => challenge.clone(),
+            Self::Unauthorized { challenge, .. } | Self::InsufficientScope { challenge, .. } => {
+                challenge.clone()
+            }
+            _ => None,
+        };
+        let retry_after = match &self {
+            Self::TooManyAttempts { retry_after } => Some(*retry_after),
             _ => None,
         };
         let mut response = HttpError::from(self).into_response();
@@ -109,6 +136,11 @@ impl IntoResponse for AuthError {
             response
                 .headers_mut()
                 .insert(header::WWW_AUTHENTICATE, value);
+        }
+        if let Some(seconds) = retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
         }
         response
     }

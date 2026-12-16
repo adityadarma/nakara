@@ -1,12 +1,17 @@
 use std::{fmt, sync::Arc};
 
+use chrono_tz::Tz;
+
 use crate::config::{Config, ConfigBuilder};
 use crate::{BoxError, Configuration, Result, Setting};
+
+const KEY_MIN_BYTES: usize = 32;
+const KEY_TOO_SHORT: &str = "application key must contain at least 32 bytes";
 
 /// Secret shared by framework services that need reversible encryption, such
 /// as `nakara-crypt` and encrypted cookie sessions. The application chooses
 /// how it is loaded (environment, secret manager, file, and so on).
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ApplicationKey(Setting<String>);
 
 impl ApplicationKey {
@@ -17,10 +22,19 @@ impl ApplicationKey {
     /// Never log or return this value in an HTTP response.
     pub fn secret(&self) -> std::result::Result<&str, String> {
         let secret = self.0.required("application key")?;
-        if secret.len() < 32 {
-            return Err("application key must contain at least 32 bytes".into());
+        if secret.len() < KEY_MIN_BYTES {
+            return Err(KEY_TOO_SHORT.into());
         }
         Ok(secret)
+    }
+
+    /// Like `secret`, but an unset key is accepted: only a service that needs
+    /// the key asks for it.
+    fn check(&self) -> std::result::Result<(), String> {
+        match self.0.get().map_err(|error| error.to_string())? {
+            Some(secret) if secret.len() < KEY_MIN_BYTES => Err(KEY_TOO_SHORT.into()),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -35,9 +49,70 @@ impl fmt::Debug for ApplicationKey {
     }
 }
 
-impl Configuration for ApplicationKey {
+/// Settings of the application as a whole, loaded once by
+/// `src/config/app.rs`: the key for reversible encryption and the timezone
+/// that services working in local time (the scheduler) inherit. Nothing here
+/// is specific to HTTP, so workers and schedulers read it too.
+///
+/// Neither value is required to load the config. An unset timezone means
+/// `UTC`. An unset key fails only the service that needs it (`nakara-crypt`,
+/// cookie sessions), so a scheduler without encryption runs without `APP_KEY`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ApplicationConfig {
+    key: ApplicationKey,
+    timezone: Setting<String>,
+}
+
+impl ApplicationConfig {
+    pub const DEFAULT_TIMEZONE: &'static str = "UTC";
+
+    /// Every value at the framework default.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// At least 32 random bytes. Never commit it.
+    pub fn key(mut self, key: impl Into<Setting<String>>) -> Self {
+        self.key = ApplicationKey::new(key);
+        self
+    }
+
+    /// IANA timezone name, for example `Asia/Jakarta`. Defaults to `UTC`.
+    /// Stored timestamps stay in UTC; this decides how services that work in
+    /// local time read and show them.
+    pub fn timezone(mut self, timezone: impl Into<Setting<String>>) -> Self {
+        self.timezone = timezone.into();
+        self
+    }
+
+    pub fn app_key(&self) -> &ApplicationKey {
+        &self.key
+    }
+
+    pub fn timezone_value(&self) -> std::result::Result<Tz, String> {
+        let name = self
+            .timezone
+            .resolve(Self::DEFAULT_TIMEZONE.into())
+            .map_err(|error| error.to_string())?;
+        name.parse::<Tz>()
+            .map_err(|_| format!("timezone `{name}` is not a valid IANA timezone"))
+    }
+
+    /// The IANA name of `timezone_value`.
+    pub fn timezone_name(&self) -> std::result::Result<&'static str, String> {
+        self.timezone_value().map(|timezone| timezone.name())
+    }
+}
+
+impl Configuration for ApplicationConfig {
     fn validate(&self) -> std::result::Result<(), String> {
-        self.secret().map(|_| ())
+        self.key.check()?;
+        self.timezone_value().map(|_| ())
+    }
+
+    /// No key and `UTC`.
+    fn fallback() -> Option<Self> {
+        Some(Self::default())
     }
 }
 

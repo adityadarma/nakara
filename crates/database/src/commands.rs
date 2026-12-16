@@ -46,6 +46,7 @@ pub fn database_commands(
         Box::new(MakeSessionTable),
         Box::new(MakeCacheTable),
         Box::new(MakeQueueTable),
+        Box::new(MakeAccessTokenTable),
     ]);
     commands
 }
@@ -385,6 +386,36 @@ impl Command for MakeCacheTable {
             let root = crate::scaffold::application_root()?;
             let file =
                 crate::scaffold::make_cache_table(table, &crate::scaffold::migration_path(&root)?)?;
+            println!("Created and registered {}.", file.display());
+            Ok(())
+        })
+    }
+}
+#[cfg(feature = "scaffold")]
+struct MakeAccessTokenTable;
+#[cfg(feature = "scaffold")]
+impl Command for MakeAccessTokenTable {
+    fn name(&self) -> &'static str {
+        "make:access-token-table"
+    }
+    fn description(&self) -> &'static str {
+        "Create and register the migration of the access token table: make:access-token-table [table]"
+    }
+    fn mode(&self) -> Option<ExecutionMode> {
+        None
+    }
+    fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
+        Box::pin(async move {
+            let table = match ctx.args() {
+                [] => None,
+                [table] => Some(table.as_str()),
+                _ => return Err("usage: make:access-token-table [table]".into()),
+            };
+            let root = crate::scaffold::application_root()?;
+            let file = crate::scaffold::make_access_token_table(
+                table,
+                &crate::scaffold::migration_path(&root)?,
+            )?;
             println!("Created and registered {}.", file.display());
             Ok(())
         })

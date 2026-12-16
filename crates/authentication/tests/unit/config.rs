@@ -44,18 +44,30 @@ fn guard_and_drivers_must_reference_defined_keys() {
 
 #[test]
 fn unset_driver_settings_use_framework_defaults() {
-    assert_eq!(
-        TokenDriverConfig::new().resolve().unwrap().ttl_seconds,
-        2592000
-    );
+    let token = TokenDriverConfig::new().resolve().unwrap();
+    assert_eq!(token.expiry, TokenExpiry::After(2592000));
+    assert_eq!(token.prefix, "nkt_");
     assert_eq!(BasicDriverConfig::new().resolve().unwrap().realm, "app");
     assert_eq!(
         TokenDriverConfig::new()
             .ttl_seconds(60)
             .resolve()
             .unwrap()
-            .ttl_seconds,
-        60
+            .expiry,
+        TokenExpiry::After(60)
+    );
+    let custom = TokenDriverConfig::new()
+        .prefix("")
+        .never_expires()
+        .resolve()
+        .unwrap();
+    assert_eq!(
+        (custom.prefix.as_str(), custom.expiry),
+        ("", TokenExpiry::Never)
+    );
+    assert!(
+        error(valid().driver("token", TokenDriverConfig::new().prefix("Bad-Prefix")))
+            .contains("prefix")
     );
 }
 

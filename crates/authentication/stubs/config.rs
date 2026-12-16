@@ -7,7 +7,9 @@ pub fn auth() -> Result<AuthConfig, EnvError> {
     Ok(AuthConfig::new(env::string("AUTH_GUARD").default("api"))
         .driver(
             "token",
-            TokenDriverConfig::new().ttl_seconds(env::parse("AUTH_TOKEN_TTL")),
+            TokenDriverConfig::new()
+                .prefix(env::string("AUTH_TOKEN_PREFIX"))
+                .expiry(env::parse("AUTH_TOKEN_EXPIRY")),
         )
         .guard("api", "token", "users"))
 }

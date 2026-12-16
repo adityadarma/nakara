@@ -3,7 +3,7 @@ use crate::{
     dispatch::{BoxFuture, Dispatch, Endpoint, IntoResponse, RouteParams},
 };
 use nakara_core::Container;
-use std::{future::Future, sync::Arc};
+use std::{collections::HashMap, future::Future, sync::Arc};
 
 #[derive(Clone)]
 pub struct Next {
@@ -11,6 +11,11 @@ pub struct Next {
     state: Container,
 }
 impl Next {
+    /// The application container, for middleware built with `HttpMiddleware::new`
+    /// that also carries its own settings.
+    pub fn container(&self) -> Container {
+        self.state.clone()
+    }
     pub fn run(self, request: HttpRequest) -> BoxFuture<HttpResponse> {
         (self.endpoint)(request, self.state)
     }
@@ -54,6 +59,28 @@ impl HttpMiddleware {
         })
     }
 }
+/// Named lists of middleware (`web`, `api`) that routes and route groups join
+/// with `middleware_group`. Names are resolved when the router is compiled, so
+/// a group can be extended after the routes that use it were declared.
+#[derive(Clone, Default)]
+pub(crate) struct MiddlewareGroups(HashMap<String, Vec<HttpMiddleware>>);
+impl MiddlewareGroups {
+    pub(crate) fn replace(&mut self, name: String, middleware: Vec<HttpMiddleware>) {
+        self.0.insert(name, middleware);
+    }
+    pub(crate) fn append(&mut self, name: String, middleware: HttpMiddleware) {
+        self.0.entry(name).or_default().push(middleware);
+    }
+    pub(crate) fn prepend(&mut self, name: String, middleware: HttpMiddleware) {
+        self.0.entry(name).or_default().insert(0, middleware);
+    }
+}
+/// One entry of a route's middleware stack, outermost first.
+#[derive(Clone)]
+enum Layer {
+    Middleware(HttpMiddleware),
+    Group(String),
+}
 #[derive(Clone, Default)]
 pub struct AppRouter {
     pub(crate) routes: Vec<RouteEntry>,
@@ -63,6 +90,7 @@ pub(crate) struct RouteEntry {
     method: Method,
     path: String,
     handler: Endpoint,
+    layers: Vec<Layer>,
 }
 #[derive(Clone)]
 pub struct CompiledRoutes {
@@ -119,6 +147,7 @@ impl AppRouter {
                 method,
                 path: path.into(),
                 handler: h.endpoint(),
+                layers: Vec::new(),
             }),
             middleware: Vec::new(),
         }
@@ -141,20 +170,26 @@ impl AppRouter {
 pub struct Route<'a> {
     parent: &'a mut AppRouter,
     entry: Option<RouteEntry>,
-    middleware: Vec<HttpMiddleware>,
+    middleware: Vec<Layer>,
 }
 impl Route<'_> {
+    /// Adds middleware. The first one added runs first.
     pub fn middleware(mut self, m: HttpMiddleware) -> Self {
-        self.middleware.push(m);
+        self.middleware.push(Layer::Middleware(m));
+        self
+    }
+    /// Adds every middleware of the group `name` (see
+    /// `HttpKernel::middleware_group`) at this position. An unknown name
+    /// fails startup.
+    pub fn middleware_group(mut self, name: impl Into<String>) -> Self {
+        self.middleware.push(Layer::Group(name.into()));
         self
     }
 }
 impl Drop for Route<'_> {
     fn drop(&mut self) {
         if let Some(mut entry) = self.entry.take() {
-            for m in self.middleware.iter().rev() {
-                entry.handler = m.apply(entry.handler)
-            }
+            entry.layers = std::mem::take(&mut self.middleware);
             self.parent.routes.push(entry)
         }
     }
@@ -163,11 +198,19 @@ pub struct Group<'a> {
     parent: &'a mut AppRouter,
     prefix: String,
     child: Option<AppRouter>,
-    middleware: Vec<HttpMiddleware>,
+    middleware: Vec<Layer>,
 }
 impl Group<'_> {
+    /// Adds middleware around every route of the group. The first one added
+    /// runs first, before the middleware of the routes inside.
     pub fn middleware(mut self, m: HttpMiddleware) -> Self {
-        self.middleware.push(m);
+        self.middleware.push(Layer::Middleware(m));
+        self
+    }
+    /// Adds every middleware of the group `name` around every route of this
+    /// group. An unknown name fails startup.
+    pub fn middleware_group(mut self, name: impl Into<String>) -> Self {
+        self.middleware.push(Layer::Group(name.into()));
         self
     }
 }
@@ -179,9 +222,7 @@ impl Drop for Group<'_> {
                 if route.path != "/" {
                     route.path = route.path.trim_end_matches('/').to_owned()
                 }
-                for m in self.middleware.iter().rev() {
-                    route.handler = m.apply(route.handler.clone())
-                }
+                route.layers.splice(0..0, self.middleware.iter().cloned());
             }
             self.parent.routes.extend(child.routes)
         }
@@ -191,8 +232,31 @@ pub trait RouteModule: Send + Sync + 'static {
     fn routes(&self, _: &mut AppRouter) {}
 }
 impl AppRouter {
-    pub(crate) fn compile(self) -> Result<CompiledRoutes, String> {
-        let routes = Arc::new(self.routes);
+    /// Wraps every handler in its middleware stack, resolving group names
+    /// against `groups`, then builds the matchers.
+    pub(crate) fn compile(self, groups: &MiddlewareGroups) -> Result<CompiledRoutes, String> {
+        let mut routes = self.routes;
+        for route in &mut routes {
+            let mut stack = Vec::new();
+            for layer in std::mem::take(&mut route.layers) {
+                match layer {
+                    Layer::Middleware(middleware) => stack.push(middleware),
+                    Layer::Group(name) => {
+                        let items = groups.0.get(&name).ok_or_else(|| {
+                            format!(
+                                "unknown middleware group \"{name}\" used by {} {}",
+                                route.method, route.path
+                            )
+                        })?;
+                        stack.extend(items.iter().cloned());
+                    }
+                }
+            }
+            for middleware in stack.iter().rev() {
+                route.handler = middleware.apply(route.handler.clone());
+            }
+        }
+        let routes = Arc::new(routes);
         let mut matchers: Vec<(Method, matchit::Router<usize>)> = Vec::new();
         for (index, route) in routes.iter().enumerate() {
             let matcher = match matchers

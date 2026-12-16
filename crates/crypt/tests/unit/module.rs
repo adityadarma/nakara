@@ -8,7 +8,7 @@ const KEY: &str = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY";
 async fn binds_crypt_in_worker_mode() {
     let app = Application::builder()
         .config(|| Ok::<_, String>(CryptConfig::new()))
-        .config(|| Ok::<_, String>(ApplicationKey::new(KEY)))
+        .config(|| Ok::<_, String>(ApplicationConfig::new().key(KEY)))
         .build()
         .await
         .unwrap();
@@ -26,5 +26,27 @@ async fn binds_crypt_in_worker_mode() {
             .decrypt_string(&crypt.encrypt_string("value").unwrap())
             .unwrap(),
         "value"
+    );
+}
+
+#[tokio::test]
+async fn refuses_to_start_without_an_application_key() {
+    let app = Application::builder()
+        .config(|| Ok::<_, String>(CryptConfig::new()))
+        .build()
+        .await
+        .unwrap();
+    let error = Lifecycle::start(
+        ExecutionMode::Worker,
+        app.configs().clone(),
+        Container::new(),
+        vec![Box::new(CryptModule::new()) as Box<dyn Module>],
+    )
+    .await
+    .err()
+    .unwrap();
+    assert!(
+        error.to_string().contains("crypt: invalid configuration"),
+        "{error}"
     );
 }

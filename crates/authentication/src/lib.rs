@@ -5,44 +5,56 @@
 //!   user in `nakara_session::Session`;
 //! - `UserProvider<U>` and `Authenticatable`: how guards find and verify users;
 //! - `AuthManager<U>`: named guards from `AuthConfig`, plus event listeners;
-//! - `Auth<U>`: per-request API (`check`, `user`, `attempt`, `login`, `logout`, ...).
+//! - `Auth<U>`: per-request API (`check`, `user`, `attempt`, `login`, `logout`, ...);
+//! - `auth`, `guest`, `abilities`, `ability`: route middleware;
+//! - `ThrottleConfig`: limits on failed logins.
 
 mod auth;
+mod commands;
 mod config;
 mod driver;
 mod error;
 mod event;
 mod extractor;
 mod manager;
+mod middleware;
 mod provider;
 mod store;
 #[cfg(test)]
 #[path = "../tests/unit/testing.rs"]
 mod testing;
+mod throttle;
 
 pub use auth::Auth;
+pub use commands::PruneTokens;
 pub use config::{
     AuthConfig, BasicDriverConfig, DatabaseProviderConfig, DriverConfig, GuardConfig,
-    ProviderConfig, SessionDriverConfig, TokenDriverConfig,
+    ProviderConfig, SessionDriverConfig, ThrottleConfig, TokenDriverConfig, TokenExpiry,
 };
 #[cfg(feature = "session")]
 pub use driver::SessionGuard;
-pub use driver::{AuthTicket, BasicGuard, Guard, TokenGuard};
+pub use driver::{
+    AccessTokens, AuthTicket, BasicGuard, Expires, Guard, IssuedToken, TokenGuard, TokenResponse,
+};
 pub use error::{AuthError, AuthFuture};
 pub use event::AuthEvent;
 pub use extractor::{CurrentUser, GuardName, GuardUser};
 pub use manager::{AuthManager, AuthManagerBuilder, GuardContext};
+pub use middleware::{AuthenticatedGuard, abilities, ability, auth, guest};
+pub use nakara_authentication_macros::Authenticatable;
 pub use provider::{Authenticatable, UserProvider};
-pub use store::{CredentialStore, StoreFuture};
+pub use store::{AccessToken, CredentialStore, NewAccessToken, StoreFuture};
+pub use throttle::{ClientAddress, MemoryThrottleStore, ThrottleStore, Throttler};
 
 pub mod prelude {
     #[cfg(feature = "session")]
     pub use crate::SessionGuard;
     pub use crate::{
-        Auth, AuthConfig, AuthError, AuthEvent, AuthFuture, AuthManager, AuthManagerBuilder,
-        AuthTicket, Authenticatable, BasicDriverConfig, BasicGuard, CredentialStore, CurrentUser,
-        DatabaseProviderConfig, DriverConfig, Guard, GuardConfig, GuardContext, GuardName,
-        GuardUser, ProviderConfig, SessionDriverConfig, TokenDriverConfig, TokenGuard,
-        UserProvider,
+        AccessToken, AccessTokens, Auth, AuthConfig, AuthError, AuthEvent, AuthFuture, AuthManager,
+        AuthManagerBuilder, AuthTicket, Authenticatable, BasicDriverConfig, BasicGuard,
+        CredentialStore, CurrentUser, DatabaseProviderConfig, DriverConfig, Guard, GuardConfig,
+        GuardContext, GuardName, GuardUser, IssuedToken, ProviderConfig, SessionDriverConfig,
+        TokenDriverConfig, TokenGuard, UserProvider,
     };
+    pub use crate::{ThrottleConfig, TokenExpiry, TokenResponse};
 }

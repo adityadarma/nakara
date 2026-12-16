@@ -5,6 +5,7 @@ use nakara_core::{
 };
 
 use crate::contract::{HttpRequest, HttpResponse};
+use crate::module::MiddlewareGroups;
 use crate::{AppRouter, HttpMiddleware, HttpServerAdapter, HttpService, RouteModule};
 
 /// Address `serve` listens on. Unset values use `DEFAULT_HOST` and
@@ -125,6 +126,7 @@ pub struct HttpKernel {
     providers: Vec<Box<dyn Module>>,
     routes: Vec<Box<dyn RouteModule>>,
     middleware: Vec<HttpMiddleware>,
+    groups: MiddlewareGroups,
     adapter: Option<Arc<dyn HttpServerAdapter>>,
 }
 
@@ -137,6 +139,7 @@ impl HttpKernel {
             providers: Vec::new(),
             routes: Vec::new(),
             middleware: Vec::new(),
+            groups: MiddlewareGroups::default(),
             adapter: default_adapter(),
         }
     }
@@ -198,6 +201,34 @@ impl HttpKernel {
         self
     }
 
+    /// Defines the middleware group `name` (`web`, `api`), replacing any
+    /// earlier definition. Routes and route groups join it with
+    /// `middleware_group(name)`. Items run in the order listed, and run after
+    /// the global middleware of `middleware`.
+    pub fn middleware_group(
+        mut self,
+        name: impl Into<String>,
+        items: impl IntoIterator<Item = HttpMiddleware>,
+    ) -> Self {
+        self.groups
+            .replace(name.into(), items.into_iter().collect());
+        self
+    }
+
+    /// Adds `middleware` at the end of the group `name`, creating the group
+    /// when it does not exist yet.
+    pub fn append_to_group(mut self, name: impl Into<String>, middleware: HttpMiddleware) -> Self {
+        self.groups.append(name.into(), middleware);
+        self
+    }
+
+    /// Adds `middleware` at the start of the group `name`, creating the group
+    /// when it does not exist yet.
+    pub fn prepend_to_group(mut self, name: impl Into<String>, middleware: HttpMiddleware) -> Self {
+        self.groups.prepend(name.into(), middleware);
+        self
+    }
+
     /// Starts every provider and returns the application with its owning
     /// lifecycle, without opening a port. Useful for tests and embedding.
     pub async fn into_application(self) -> Result<HttpApplication> {
@@ -240,6 +271,7 @@ impl HttpKernel {
             providers,
             routes,
             middleware,
+            groups,
             ..
         } = self;
         if !container.contains::<Application>() {
@@ -250,7 +282,9 @@ impl HttpKernel {
         for module in &routes {
             module.routes(&mut router);
         }
-        let routes = router.compile().map_err(FrameworkError::Configuration)?;
+        let routes = router
+            .compile(&groups)
+            .map_err(FrameworkError::Configuration)?;
 
         let lifecycle = Lifecycle::start(
             ExecutionMode::Http,

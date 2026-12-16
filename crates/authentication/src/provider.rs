@@ -8,6 +8,16 @@ pub trait Authenticatable: Clone + Send + Sync + 'static {
 
     /// Primary key stored with tokens and sessions.
     fn auth_id(&self) -> Self::Id;
+
+    /// A value that changes when every session of this user must end, for
+    /// example a digest of the password hash or a `session_version` column.
+    /// The session guard stores it at login and treats a request whose stored
+    /// value differs from the current one as a guest. `None` (the default)
+    /// turns the check off. It works with every session driver, including
+    /// `cookie`, which keeps nothing on the server.
+    fn session_version(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Loads users for the configured guards.

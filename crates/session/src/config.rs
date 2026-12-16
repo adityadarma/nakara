@@ -23,11 +23,16 @@ use nakara_core::Setting;
 /// registered with `SessionModule::extend`. Unset values use
 /// the `DEFAULT_*` constants of their config type. The cookie is always
 /// `HttpOnly`. Validated when loaded; there is no fallback.
+///
+/// A session ends when it has been idle for `lifetime_seconds` or has existed
+/// for `absolute_lifetime_seconds`, whichever comes first (OWASP idle and
+/// absolute timeouts). Login starts the absolute lifetime over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionConfig {
     pub driver: Setting<String>,
     pub drivers: BTreeMap<String, SessionDriverConfig>,
     lifetime_seconds: Setting<u64>,
+    absolute_lifetime_seconds: Setting<u64>,
     cookie: Setting<String>,
     secure: Setting<bool>,
     same_site: Setting<SameSite>,
@@ -374,6 +379,7 @@ impl FromStr for SameSite {
 #[derive(Clone, Debug)]
 pub(crate) struct Resolved {
     pub lifetime_seconds: u64,
+    pub absolute_lifetime_seconds: u64,
     pub cookie: String,
     pub secure: bool,
     pub same_site: SameSite,
@@ -384,6 +390,13 @@ pub(crate) struct Resolved {
 impl SessionConfig {
     /// 2 hours by default.
     pub const DEFAULT_LIFETIME_SECONDS: u64 = 2 * 3600;
+    /// 7 days by default.
+    pub const DEFAULT_ABSOLUTE_LIFETIME_SECONDS: u64 = 7 * 24 * 3600;
+    /// Used when `secure` is on, `path` is `/`, and no `domain` is set, the
+    /// conditions of the `__Host-` prefix (RFC 6265bis §4.1.3): the browser
+    /// then refuses to let another host or path overwrite the cookie.
+    pub const DEFAULT_HOST_COOKIE: &'static str = "__Host-nakara_session";
+    /// Used when the cookie cannot carry the `__Host-` prefix.
     pub const DEFAULT_COOKIE: &'static str = "nakara_session";
     pub const DEFAULT_SECURE: bool = true;
     pub const DEFAULT_PATH: &'static str = "/";
@@ -394,6 +407,7 @@ impl SessionConfig {
             driver: driver.into(),
             drivers: BTreeMap::new(),
             lifetime_seconds: Setting::Unset,
+            absolute_lifetime_seconds: Setting::Unset,
             cookie: Setting::Unset,
             secure: Setting::Unset,
             same_site: Setting::Unset,
@@ -420,7 +434,18 @@ impl SessionConfig {
         self
     }
 
-    /// Cookie name: letters, digits, `_`, `-`, or `.`.
+    /// Absolute lifetime: a session ends this long after login (or after its
+    /// first write, for a guest) however active it is. Greater than
+    /// `lifetime_seconds`, at most 400 days. Defaults to 7 days.
+    pub fn absolute_lifetime_seconds(mut self, seconds: impl Into<Setting<u64>>) -> Self {
+        self.absolute_lifetime_seconds = seconds.into();
+        self
+    }
+
+    /// Cookie name: letters, digits, `_`, `-`, or `.`. Unset gives
+    /// `__Host-nakara_session` when `secure` is on, `path` is `/`, and no
+    /// `domain` is set, otherwise `nakara_session`. A name that starts with
+    /// `__Host-` needs those same three conditions.
     pub fn cookie(mut self, cookie: impl Into<Setting<String>>) -> Self {
         self.cookie = cookie.into();
         self
@@ -461,19 +486,28 @@ impl SessionConfig {
     }
 
     pub(crate) fn resolve(&self) -> Result<Resolved, String> {
+        let secure = self.secure.resolve(Self::DEFAULT_SECURE).map_err(env)?;
+        let path = self.path.resolve(Self::DEFAULT_PATH.into()).map_err(env)?;
+        let domain = self.domain.get().map_err(env)?.cloned();
+        let cookie = match self.cookie.get().map_err(env)? {
+            Some(name) => name.clone(),
+            None if secure && path == "/" && domain.is_none() => Self::DEFAULT_HOST_COOKIE.into(),
+            None => Self::DEFAULT_COOKIE.into(),
+        };
         let config = Resolved {
             lifetime_seconds: self
                 .lifetime_seconds
                 .resolve(Self::DEFAULT_LIFETIME_SECONDS)
                 .map_err(env)?,
-            cookie: self
-                .cookie
-                .resolve(Self::DEFAULT_COOKIE.into())
+            absolute_lifetime_seconds: self
+                .absolute_lifetime_seconds
+                .resolve(Self::DEFAULT_ABSOLUTE_LIFETIME_SECONDS)
                 .map_err(env)?,
-            secure: self.secure.resolve(Self::DEFAULT_SECURE).map_err(env)?,
+            cookie,
+            secure,
             same_site: self.same_site.resolve(SameSite::Lax).map_err(env)?,
-            path: self.path.resolve(Self::DEFAULT_PATH.into()).map_err(env)?,
-            domain: self.domain.get().map_err(env)?.cloned(),
+            path,
+            domain,
         };
         if config.lifetime_seconds == 0 {
             return Err("lifetime_seconds must be greater than zero".into());
@@ -481,6 +515,15 @@ impl SessionConfig {
         // Max-Age is sent as seconds; keep expiry arithmetic far from overflow.
         if config.lifetime_seconds > 400 * 24 * 3600 {
             return Err("lifetime_seconds must be at most 400 days".into());
+        }
+        if config.absolute_lifetime_seconds > 400 * 24 * 3600 {
+            return Err("absolute_lifetime_seconds must be at most 400 days".into());
+        }
+        if config.absolute_lifetime_seconds <= config.lifetime_seconds {
+            return Err(
+                "absolute_lifetime_seconds must be greater than lifetime_seconds; raise it or lower lifetime_seconds"
+                    .into(),
+            );
         }
         if !is_token(&config.cookie, |b| matches!(b, b'_' | b'-' | b'.')) {
             return Err("cookie must contain only letters, digits, _, -, or .".into());
@@ -500,6 +543,14 @@ impl SessionConfig {
             && !is_token(domain, |b| matches!(b, b'.' | b'-'))
         {
             return Err("domain must contain only letters, digits, ., or -".into());
+        }
+        if config.cookie.starts_with("__Host-")
+            && !(config.secure && config.path == "/" && config.domain.is_none())
+        {
+            return Err(
+                "a cookie named __Host-* needs secure on, path / and no domain; browsers reject it otherwise"
+                    .into(),
+            );
         }
         Ok(config)
     }

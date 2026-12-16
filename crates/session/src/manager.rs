@@ -125,6 +125,18 @@ impl SessionManager {
         self.config.lifetime_seconds
     }
 
+    pub fn absolute_lifetime_seconds(&self) -> u64 {
+        self.config.absolute_lifetime_seconds
+    }
+
+    /// Whether the absolute lifetime of a stored session has run out.
+    fn past_absolute(&self, payload: &Payload) -> bool {
+        let limit = i64::try_from(self.config.absolute_lifetime_seconds).unwrap_or(i64::MAX);
+        payload
+            .created_at
+            .is_some_and(|created| now() >= created.saturating_add(limit))
+    }
+
     /// Value of the session cookie in a request's `Cookie` headers.
     pub fn cookie_value<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
         headers
@@ -159,7 +171,11 @@ impl SessionManager {
         match &self.backend {
             Backend::Store(store) if is_id(value) => {
                 if let Some(stored) = store.read(&digest(value)).await? {
-                    match serde_json::from_str(&stored.payload) {
+                    match serde_json::from_str::<Payload>(&stored.payload) {
+                        // Destroyed on save, which also clears the cookie.
+                        Ok(payload) if self.past_absolute(&payload) => {
+                            state.replaced.push(value.to_owned());
+                        }
                         Ok(payload) => {
                             state.id = value.to_owned();
                             state.loaded = true;
@@ -176,7 +192,9 @@ impl SessionManager {
             }
             Backend::Store(_) => {}
             Backend::Cookie(driver) => {
-                if let Some(body) = driver.open(value) {
+                if let Some(body) = driver.open(value)
+                    && !self.past_absolute(&body.payload)
+                {
                     state.loaded = true;
                     state.expires_at = Some(body.expires_at);
                     state.payload = body.payload;
@@ -196,6 +214,9 @@ impl SessionManager {
             let aged = state.payload.age_flash();
             let dirty = state.dirty || aged;
             state.dirty = false;
+            if !state.payload.data.is_empty() {
+                state.payload.created_at.get_or_insert_with(now);
+            }
             (
                 state.id.clone(),
                 state.loaded,
@@ -219,11 +240,17 @@ impl SessionManager {
             return Ok((presented || loaded).then(|| self.set_cookie("", 0)));
         }
         let lifetime = self.config.lifetime_seconds;
-        let refresh = expires_at.is_none_or(|at| at - now() < (lifetime / 2) as i64);
+        let at = now();
+        // Idle expiry, capped by the absolute lifetime.
+        let ceiling = payload.created_at.unwrap_or(at).saturating_add(
+            i64::try_from(self.config.absolute_lifetime_seconds).unwrap_or(i64::MAX),
+        );
+        let target = at.saturating_add(lifetime as i64).min(ceiling);
+        let refresh = expires_at.is_none_or(|stored| target - stored > (lifetime / 2) as i64);
         if !dirty && loaded && !refresh {
             return Ok(None);
         }
-        let expires_at = now() + lifetime as i64;
+        let expires_at = target;
         let value = match &self.backend {
             Backend::Store(store) => {
                 let json = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
@@ -240,7 +267,8 @@ impl SessionManager {
             state.loaded = true;
             state.expires_at = Some(expires_at);
         }
-        Ok(Some(self.set_cookie(&value, lifetime)))
+        let max_age = u64::try_from(expires_at - at).unwrap_or(0);
+        Ok(Some(self.set_cookie(&value, max_age)))
     }
 
     fn set_cookie(&self, value: &str, max_age: u64) -> String {

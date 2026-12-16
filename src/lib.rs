@@ -46,9 +46,9 @@ pub mod prelude {
     pub use crate::authentication::AuthConfig;
     pub use crate::core::{
         Application, ApplicationBuilder, ApplicationConfig, ApplicationKey, Command,
-        CommandContext, CommandFuture, CommandResult, Config, ConsoleKernel, Container, CorrelationId, ExecutionMode,
-        FrameworkError, InitContext, Lifecycle, Module, ModuleContext, ModuleFuture,
-        ModuleSelection, RegisterContext, Result,
+        CommandContext, CommandFuture, CommandResult, Config, ConsoleKernel, Container,
+        CorrelationId, ExecutionMode, FrameworkError, InitContext, Lifecycle, Module,
+        ModuleContext, ModuleFuture, ModuleSelection, RegisterContext, Result,
     };
     #[cfg(feature = "crypt")]
     pub use crate::crypt::{Crypt, CryptConfig, CryptModule};

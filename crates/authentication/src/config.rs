@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, str::FromStr};
 
 use nakara_core::Setting;
 
@@ -12,7 +12,9 @@ use nakara_core::Setting;
 /// ```ignore
 /// AuthConfig::new(env::string("AUTH_GUARD").default("web"))
 ///     .driver("session", SessionDriverConfig::new())
-///     .driver("token", TokenDriverConfig::new().ttl_seconds(env::parse("AUTH_TOKEN_TTL")))
+///     .driver("token", TokenDriverConfig::new()
+///         .prefix(env::string("AUTH_TOKEN_PREFIX"))
+///         .expiry(env::parse("AUTH_TOKEN_EXPIRY")))
 ///     .guard("web", "session", "users")
 ///     .guard("api", "token", "users")
 /// ```
@@ -33,6 +35,8 @@ pub struct AuthConfig {
     /// Named providers declared by the application. Implementations are bound
     /// at runtime through `AuthManagerBuilder::provider`.
     pub providers: BTreeMap<String, ProviderConfig>,
+    /// Limits on failed `Auth::attempt` and basic credential checks.
+    pub throttle: ThrottleConfig,
 }
 
 impl AuthConfig {
@@ -43,7 +47,14 @@ impl AuthConfig {
             guards: BTreeMap::new(),
             drivers: BTreeMap::new(),
             providers: BTreeMap::new(),
+            throttle: ThrottleConfig::new(),
         }
+    }
+
+    /// Replaces the login throttling settings (enabled by default).
+    pub fn throttle(mut self, throttle: ThrottleConfig) -> Self {
+        self.throttle = throttle;
+        self
     }
 
     /// Adds guard `name` served by `driver` and backed by named `provider`.
@@ -206,11 +217,13 @@ fn env(error: nakara_core::env::EnvError) -> String {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BasicDriverConfig {
     realm: Setting<String>,
+    token_guard: Setting<String>,
 }
 
 /// `BasicDriverConfig` with defaults filled in and checked.
 pub(crate) struct Basic {
     pub realm: String,
+    pub token_guard: Option<String>,
 }
 
 impl BasicDriverConfig {
@@ -228,63 +241,265 @@ impl BasicDriverConfig {
         self
     }
 
+    /// Name of a `token` guard. When the password part of the credentials
+    /// has the token format of that guard, the guard authenticates the token
+    /// (the user name is ignored) instead of checking a password, so scripts
+    /// can use `curl -u x:<token>`. Such a request counts as a token request:
+    /// its abilities apply. Unset means passwords only.
+    pub fn token_guard(mut self, guard: impl Into<Setting<String>>) -> Self {
+        self.token_guard = guard.into();
+        self
+    }
+
     pub(crate) fn resolve(&self) -> Result<Basic, String> {
         let realm = self
             .realm
             .resolve(Self::DEFAULT_REALM.into())
             .map_err(env)?;
-        if realm.is_empty()
-            || !realm
-                .chars()
-                .all(|c| c.is_ascii_graphic() && c != '"' && c != '\\' || c == ' ')
-        {
-            return Err("realm must be printable ASCII without quotes or backslashes".into());
+        check_realm(&realm)?;
+        Ok(Basic {
+            realm,
+            token_guard: self.token_guard.get().map_err(env)?.cloned(),
+        })
+    }
+}
+
+fn check_realm(realm: &str) -> Result<(), String> {
+    if realm.is_empty()
+        || !realm
+            .chars()
+            .all(|c| c.is_ascii_graphic() && c != '"' && c != '\\' || c == ' ')
+    {
+        return Err("realm must be printable ASCII without quotes or backslashes".into());
+    }
+    Ok(())
+}
+
+/// How long a token lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenExpiry {
+    /// This many seconds after it is issued. Greater than zero.
+    After(u64),
+    /// Until it is revoked. Such tokens are never pruned.
+    Never,
+}
+
+/// Parses `never` (any case) or a number of seconds, so it can be read with
+/// `env::parse("AUTH_TOKEN_EXPIRY")`.
+impl FromStr for TokenExpiry {
+    type Err = &'static str;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let value = value.trim();
+        if value.eq_ignore_ascii_case("never") {
+            return Ok(Self::Never);
         }
-        Ok(Basic { realm })
+        value
+            .parse()
+            .map(Self::After)
+            .map_err(|_| "must be `never` or a number of seconds")
     }
 }
 
 /// Settings of a `token` driver. Unset values use the `DEFAULT_*` constants.
+///
+/// A token is `<prefix><64 hex characters><8 hex checksum>`. Changing the
+/// prefix makes every token issued before it invalid.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TokenDriverConfig {
-    ttl_seconds: Setting<u64>,
+    prefix: Setting<String>,
+    expiry: Setting<TokenExpiry>,
+    realm: Setting<String>,
 }
 
 /// `TokenDriverConfig` with defaults filled in and checked.
 pub(crate) struct Token {
-    pub ttl_seconds: u64,
+    pub prefix: String,
+    pub expiry: TokenExpiry,
+    pub realm: String,
 }
 
 impl TokenDriverConfig {
     /// 30 days.
     pub const DEFAULT_TTL_SECONDS: u64 = 30 * 24 * 3600;
+    /// Lets secret scanners recognise a leaked token.
+    pub const DEFAULT_PREFIX: &'static str = "nkt_";
+    pub const DEFAULT_REALM: &'static str = "app";
 
     /// Every value at the framework default.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Greater than zero.
+    /// Text in front of every token: at most 16 characters of a-z, 0-9, or
+    /// `_`. An empty prefix turns the prefix off. Defaults to `nkt_`.
+    pub fn prefix(mut self, prefix: impl Into<Setting<String>>) -> Self {
+        self.prefix = prefix.into();
+        self
+    }
+
+    /// How long tokens issued without an explicit expiry live. Defaults to
+    /// 30 days.
+    pub fn expiry(mut self, expiry: impl Into<Setting<TokenExpiry>>) -> Self {
+        self.expiry = expiry.into();
+        self
+    }
+
+    /// Shorthand for `expiry(TokenExpiry::After(ttl))`. Greater than zero.
     pub fn ttl_seconds(mut self, ttl: impl Into<Setting<u64>>) -> Self {
-        self.ttl_seconds = ttl.into();
+        self.expiry = ttl.into().map(TokenExpiry::After);
+        self
+    }
+
+    /// Shorthand for `expiry(TokenExpiry::Never)`.
+    pub fn never_expires(mut self) -> Self {
+        self.expiry = Setting::Value(TokenExpiry::Never);
+        self
+    }
+
+    /// Realm of the `WWW-Authenticate: Bearer` challenge. Printable ASCII
+    /// without quotes or backslashes. Defaults to `app`.
+    pub fn realm(mut self, realm: impl Into<Setting<String>>) -> Self {
+        self.realm = realm.into();
         self
     }
 
     pub(crate) fn resolve(&self) -> Result<Token, String> {
-        let ttl_seconds = self
-            .ttl_seconds
-            .resolve(Self::DEFAULT_TTL_SECONDS)
+        let prefix = self
+            .prefix
+            .resolve(Self::DEFAULT_PREFIX.into())
             .map_err(env)?;
-        positive(ttl_seconds)?;
-        Ok(Token { ttl_seconds })
+        if prefix.len() > 16
+            || !prefix
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        {
+            return Err("prefix must be at most 16 characters of a-z, 0-9, or _".into());
+        }
+        let expiry = self
+            .expiry
+            .resolve(TokenExpiry::After(Self::DEFAULT_TTL_SECONDS))
+            .map_err(env)?;
+        if expiry == TokenExpiry::After(0) {
+            return Err("ttl_seconds must be greater than zero".into());
+        }
+        let realm = self
+            .realm
+            .resolve(Self::DEFAULT_REALM.into())
+            .map_err(env)?;
+        check_realm(&realm)?;
+        Ok(Token {
+            prefix,
+            expiry,
+            realm,
+        })
     }
 }
 
-fn positive(ttl_seconds: u64) -> Result<(), String> {
-    if ttl_seconds == 0 {
-        return Err("ttl_seconds must be greater than zero".into());
+/// Limits on failed logins (`Auth::attempt`, `Auth::validate`, and basic
+/// credential checks). Two counters apply, both reset by their decay time:
+///
+/// - per guard, user and client address: `max_attempts` in `decay_seconds`;
+///   a successful login clears it. It applies only when something put a
+///   `ClientAddress` in the request extensions (an application middleware
+///   that trusts its own proxy);
+/// - per guard and user: `account_max_attempts` in `account_decay_seconds`
+///   (NIST SP 800-63B-3 §5.2.2 allows at most 100 consecutive failures).
+///
+/// A user over a limit gets `AuthError::TooManyAttempts` (429 with
+/// `Retry-After`) even with the right password. Enabled by default.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ThrottleConfig {
+    disabled: bool,
+    max_attempts: Setting<u32>,
+    decay_seconds: Setting<u64>,
+    account_max_attempts: Setting<u32>,
+    account_decay_seconds: Setting<u64>,
+}
+
+/// `ThrottleConfig` with defaults filled in and checked; `None` when off.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Throttling {
+    pub max_attempts: u32,
+    pub decay_seconds: u64,
+    pub account_max_attempts: u32,
+    pub account_decay_seconds: u64,
+}
+
+impl ThrottleConfig {
+    pub const DEFAULT_MAX_ATTEMPTS: u32 = 5;
+    pub const DEFAULT_DECAY_SECONDS: u64 = 60;
+    pub const DEFAULT_ACCOUNT_MAX_ATTEMPTS: u32 = 100;
+    pub const DEFAULT_ACCOUNT_DECAY_SECONDS: u64 = 3600;
+
+    /// Every value at the framework default.
+    pub fn new() -> Self {
+        Self::default()
     }
-    Ok(())
+
+    /// No throttling at all.
+    pub fn disabled() -> Self {
+        Self {
+            disabled: true,
+            ..Self::default()
+        }
+    }
+
+    /// Greater than zero. Defaults to 5.
+    pub fn max_attempts(mut self, value: impl Into<Setting<u32>>) -> Self {
+        self.max_attempts = value.into();
+        self
+    }
+
+    /// Greater than zero. Defaults to 60.
+    pub fn decay_seconds(mut self, value: impl Into<Setting<u64>>) -> Self {
+        self.decay_seconds = value.into();
+        self
+    }
+
+    /// Greater than zero. Defaults to 100.
+    pub fn account_max_attempts(mut self, value: impl Into<Setting<u32>>) -> Self {
+        self.account_max_attempts = value.into();
+        self
+    }
+
+    /// Greater than zero. Defaults to 3600.
+    pub fn account_decay_seconds(mut self, value: impl Into<Setting<u64>>) -> Self {
+        self.account_decay_seconds = value.into();
+        self
+    }
+
+    pub(crate) fn resolve(&self) -> Result<Option<Throttling>, String> {
+        let throttling = Throttling {
+            max_attempts: self
+                .max_attempts
+                .resolve(Self::DEFAULT_MAX_ATTEMPTS)
+                .map_err(env)?,
+            decay_seconds: self
+                .decay_seconds
+                .resolve(Self::DEFAULT_DECAY_SECONDS)
+                .map_err(env)?,
+            account_max_attempts: self
+                .account_max_attempts
+                .resolve(Self::DEFAULT_ACCOUNT_MAX_ATTEMPTS)
+                .map_err(env)?,
+            account_decay_seconds: self
+                .account_decay_seconds
+                .resolve(Self::DEFAULT_ACCOUNT_DECAY_SECONDS)
+                .map_err(env)?,
+        };
+        if self.disabled {
+            return Ok(None);
+        }
+        if throttling.max_attempts == 0
+            || throttling.decay_seconds == 0
+            || throttling.account_max_attempts == 0
+            || throttling.account_decay_seconds == 0
+        {
+            return Err("throttle limits and decay times must be greater than zero".into());
+        }
+        Ok(Some(throttling))
+    }
 }
 
 /// Settings of a `session` driver. Where and how long sessions live is set
@@ -360,6 +575,24 @@ impl nakara_core::Configuration for AuthConfig {
                 ));
             }
         }
+        for (name, guard) in &self.guards {
+            if let DriverConfig::Basic(basic) = &self.drivers[&guard.driver]
+                && let Some(target) = basic.resolve()?.token_guard
+            {
+                let uses_token = self
+                    .guards
+                    .get(&target)
+                    .is_some_and(|other| self.drivers[&other.driver].kind() == "token");
+                if !uses_token {
+                    return Err(format!(
+                        "guard `{name}`: token_guard `{target}` must be a guard that uses a token driver"
+                    ));
+                }
+            }
+        }
+        self.throttle
+            .resolve()
+            .map_err(|error| format!("throttle: {error}"))?;
         let guard = self.default_guard()?;
         if !self.guards.contains_key(guard) {
             return Err(format!("default guard `{guard}` is not defined in guards"));

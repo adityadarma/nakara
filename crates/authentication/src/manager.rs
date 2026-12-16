@@ -6,8 +6,8 @@ use nakara_session::SessionManager;
 
 use crate::event::Listener;
 use crate::{
-    AuthConfig, AuthEvent, Authenticatable, BasicGuard, CredentialStore, DriverConfig, Guard,
-    TokenGuard, UserProvider,
+    AccessTokens, AuthConfig, AuthEvent, Authenticatable, BasicGuard, CredentialStore,
+    DriverConfig, Guard, MemoryThrottleStore, ThrottleStore, Throttler, TokenGuard, UserProvider,
 };
 
 type GuardFactory<U> =
@@ -24,6 +24,8 @@ pub struct AuthManager<U: Authenticatable> {
     guards: HashMap<String, Arc<dyn Guard<U>>>,
     providers: HashMap<String, Arc<dyn UserProvider<U>>>,
     guard_providers: HashMap<String, String>,
+    tokens: HashMap<String, AccessTokens<U::Id>>,
+    throttler: Option<Arc<Throttler>>,
     listeners: Vec<Listener<U>>,
 }
 
@@ -36,6 +38,7 @@ impl<U: Authenticatable> AuthManager<U> {
             config,
             providers: HashMap::new(),
             credentials: None,
+            throttle_store: None,
             #[cfg(feature = "session")]
             sessions: None,
             drivers: HashMap::new(),
@@ -49,7 +52,15 @@ impl<U: Authenticatable> AuthManager<U> {
             _ => Err("expected a token driver config".into()),
         })
         .extend("basic", |ctx| match ctx.config() {
-            DriverConfig::Basic(config) => BasicGuard::new(config, ctx.provider()),
+            DriverConfig::Basic(config) => {
+                let tokens = match config.resolve()?.token_guard {
+                    Some(guard) => Some(ctx.tokens_of(&guard).ok_or_else(|| {
+                        format!("token_guard `{guard}` has no access tokens; call AuthManagerBuilder::credentials")
+                    })?),
+                    None => None,
+                };
+                BasicGuard::new(ctx.name(), config, ctx.provider(), tokens, ctx.throttler())
+            }
             _ => Err("expected a basic driver config".into()),
         })
         .with_session_driver()
@@ -61,6 +72,12 @@ impl<U: Authenticatable> AuthManager<U> {
 
     pub fn guard(&self, name: &str) -> Option<&dyn Guard<U>> {
         self.guards.get(name).map(|guard| guard.as_ref())
+    }
+
+    /// Issues, lists, and revokes the access tokens of `guard`. `None`
+    /// unless `guard` uses the `token` driver.
+    pub fn tokens(&self, guard: &str) -> Option<&AccessTokens<U::Id>> {
+        self.tokens.get(guard)
     }
 
     pub fn guard_names(&self) -> impl Iterator<Item = &str> {
@@ -83,6 +100,11 @@ impl<U: Authenticatable> AuthManager<U> {
             .expect("guard provider configured")
     }
 
+    /// Counters behind login throttling; `None` when it is disabled.
+    pub fn throttler(&self) -> Option<&Throttler> {
+        self.throttler.as_deref()
+    }
+
     pub(crate) fn emit(&self, event: &AuthEvent<'_, U>) {
         for listener in &self.listeners {
             listener(event);
@@ -94,6 +116,7 @@ pub struct AuthManagerBuilder<U: Authenticatable> {
     config: AuthConfig,
     providers: HashMap<String, Arc<dyn UserProvider<U>>>,
     credentials: Option<Arc<dyn CredentialStore<U::Id>>>,
+    throttle_store: Option<Arc<dyn ThrottleStore>>,
     #[cfg(feature = "session")]
     sessions: Option<Arc<SessionManager>>,
     drivers: HashMap<String, GuardFactory<U>>,
@@ -134,6 +157,13 @@ impl<U: Authenticatable> AuthManagerBuilder<U> {
     /// Access-token storage for the `token` driver.
     pub fn credentials(mut self, store: Arc<dyn CredentialStore<U::Id>>) -> Self {
         self.credentials = Some(store);
+        self
+    }
+
+    /// Where failed-login counters live. Defaults to `MemoryThrottleStore`,
+    /// which is per process; use a shared store when several servers run.
+    pub fn throttle_store(mut self, store: Arc<dyn ThrottleStore>) -> Self {
+        self.throttle_store = Some(store);
         self
     }
 
@@ -186,6 +216,23 @@ impl<U: Authenticatable> AuthManagerBuilder<U> {
         }
         let mut guards = HashMap::new();
         let mut guard_providers = HashMap::new();
+        let mut tokens = HashMap::new();
+        if let Some(store) = &self.credentials {
+            for (name, guard) in &self.config.guards {
+                if let DriverConfig::Token(config) = &self.config.drivers[&guard.driver] {
+                    let access = AccessTokens::new(name.clone(), store.clone(), config)
+                        .map_err(|error| format!("guard `{name}`: {error}"))?;
+                    tokens.insert(name.clone(), access);
+                }
+            }
+        }
+        let throttler = self.config.throttle.resolve()?.map(|limits| {
+            let store = self
+                .throttle_store
+                .clone()
+                .unwrap_or_else(|| Arc::new(MemoryThrottleStore::new()));
+            Arc::new(Throttler::new(limits, store))
+        });
         for (name, guard) in &self.config.guards {
             // `validate` guarantees the driver exists.
             let config = &self.config.drivers[&guard.driver];
@@ -198,6 +245,8 @@ impl<U: Authenticatable> AuthManagerBuilder<U> {
                 driver: &guard.driver,
                 config,
                 credentials: self.credentials.as_ref(),
+                tokens: &tokens,
+                throttler: throttler.as_ref(),
                 #[cfg(feature = "session")]
                 sessions: self.sessions.as_ref(),
                 provider: self
@@ -214,6 +263,8 @@ impl<U: Authenticatable> AuthManagerBuilder<U> {
             guards,
             providers: self.providers,
             guard_providers,
+            tokens,
+            throttler,
             listeners: self.listeners,
         })
     }
@@ -225,6 +276,8 @@ pub struct GuardContext<'a, U: Authenticatable> {
     driver: &'a str,
     config: &'a DriverConfig,
     credentials: Option<&'a Arc<dyn CredentialStore<U::Id>>>,
+    tokens: &'a HashMap<String, AccessTokens<U::Id>>,
+    throttler: Option<&'a Arc<Throttler>>,
     #[cfg(feature = "session")]
     sessions: Option<&'a Arc<SessionManager>>,
     provider: &'a Arc<dyn UserProvider<U>>,
@@ -253,6 +306,17 @@ impl<'a, U: Authenticatable> GuardContext<'a, U> {
         self.credentials.cloned().ok_or_else(|| {
             "requires a CredentialStore; call AuthManagerBuilder::credentials".into()
         })
+    }
+
+    /// The access tokens of the `token` guard named `guard`; `None` when
+    /// there is no such guard or no credential store.
+    pub fn tokens_of(&self, guard: &str) -> Option<AccessTokens<U::Id>> {
+        self.tokens.get(guard).cloned()
+    }
+
+    /// Login throttling shared by every guard; `None` when it is disabled.
+    pub fn throttler(&self) -> Option<Arc<Throttler>> {
+        self.throttler.cloned()
     }
 
     #[cfg(feature = "session")]

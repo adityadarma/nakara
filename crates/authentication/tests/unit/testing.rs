@@ -58,7 +58,7 @@ impl CredentialStore<i64> for Credentials {
         hash: &'a str,
         user_id: i64,
         kind: &'a str,
-        _expires: i64,
+        _expires: Option<i64>,
     ) -> StoreFuture<'a, ()> {
         let mut entries = self.0.lock().unwrap();
         entries.insert((hash.to_owned(), kind.to_owned()), user_id);
@@ -129,7 +129,7 @@ impl CredentialStore<uuid::Uuid> for UuidCredentials {
         hash: &'a str,
         user_id: uuid::Uuid,
         kind: &'a str,
-        _expires: i64,
+        _expires: Option<i64>,
     ) -> StoreFuture<'a, ()> {
         self.0
             .lock()

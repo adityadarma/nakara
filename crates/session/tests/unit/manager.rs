@@ -222,3 +222,94 @@ fn database_kind_needs_a_session_database() {
         .unwrap();
     assert!(error.contains("SessionDatabaseService"), "{error}");
 }
+
+fn short_lived() -> SessionConfig {
+    SessionConfig::new("x")
+        .lifetime_seconds(100)
+        .absolute_lifetime_seconds(1000)
+}
+
+#[tokio::test]
+async fn a_session_past_its_absolute_lifetime_is_destroyed_however_active_it_is() {
+    for kind in ["store", "cookie"] {
+        let store = Arc::new(MemoryStore::new());
+        let manager = if kind == "store" {
+            SessionManager::with_store(&short_lived(), store.clone()).unwrap()
+        } else {
+            self::manager(cookie())
+        };
+        let session = manager.load(None).await.unwrap();
+        session.put("a", 1).unwrap();
+        let cookie_value = value(&manager.save(&session).await.unwrap().unwrap()).to_owned();
+
+        // Age the session: created 2000 seconds ago, still idle-fresh.
+        let aged = manager.load(Some(&cookie_value)).await.unwrap();
+        aged.state().payload.created_at = Some(now() - 2000);
+        aged.state().dirty = true;
+        let aged_value = value(&manager.save(&aged).await.unwrap().unwrap()).to_owned();
+        let limit = if kind == "store" { 1000 } else { 7 * 24 * 3600 };
+        if kind == "cookie" {
+            // The default absolute lifetime is 7 days; age past it.
+            let again = manager.load(Some(&aged_value)).await.unwrap();
+            again.state().payload.created_at = Some(now() - limit - 1);
+            again.state().dirty = true;
+            let stale = value(&manager.save(&again).await.unwrap().unwrap()).to_owned();
+            let expired = manager.load(Some(&stale)).await.unwrap();
+            assert!(!expired.is_loaded(), "{kind}: past the absolute lifetime");
+        } else {
+            let expired = manager.load(Some(&aged_value)).await.unwrap();
+            assert!(!expired.is_loaded(), "{kind}: past the absolute lifetime");
+            let cleared = manager.save(&expired).await.unwrap().unwrap();
+            assert!(cleared.contains("Max-Age=0"), "cookie cleared: {cleared}");
+            assert!(
+                store.read(&digest(&aged_value)).await.unwrap().is_none(),
+                "expired session removed from the store"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_stored_expiry_never_passes_the_absolute_lifetime() {
+    let store = Arc::new(MemoryStore::new());
+    let manager = SessionManager::with_store(&short_lived(), store.clone()).unwrap();
+    let session = manager.load(None).await.unwrap();
+    session.put("a", 1).unwrap();
+    session.state().payload.created_at = Some(now() - 950);
+    let cookie = manager.save(&session).await.unwrap().unwrap();
+    let id = value(&cookie).to_owned();
+    let expires = store.read(&digest(&id)).await.unwrap().unwrap().expires_at;
+    assert!(
+        (expires - (now() + 50)).abs() <= 2,
+        "capped at created_at + 1000, not now + 100: {}",
+        expires - now()
+    );
+    assert!(
+        cookie.contains("Max-Age=49") || cookie.contains("Max-Age=50"),
+        "{cookie}"
+    );
+}
+
+#[tokio::test]
+async fn restart_lifetime_gives_a_login_a_fresh_absolute_lifetime() {
+    let store = Arc::new(MemoryStore::new());
+    let manager = SessionManager::with_store(&short_lived(), store.clone()).unwrap();
+    let guest = manager.load(None).await.unwrap();
+    guest.put("a", 1).unwrap();
+    guest.state().payload.created_at = Some(now() - 900);
+    let id = value(&manager.save(&guest).await.unwrap().unwrap()).to_owned();
+
+    let session = manager.load(Some(&id)).await.unwrap();
+    session.regenerate();
+    assert_eq!(
+        session.state().payload.created_at,
+        Some(now() - 900),
+        "regenerate does not extend the lifetime"
+    );
+    session.restart_lifetime();
+    let id = value(&manager.save(&session).await.unwrap().unwrap()).to_owned();
+    let expires = store.read(&digest(&id)).await.unwrap().unwrap().expires_at;
+    assert!((expires - (now() + 100)).abs() <= 2);
+    let loaded = manager.load(Some(&id)).await.unwrap();
+    assert!(loaded.is_loaded());
+}

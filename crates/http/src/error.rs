@@ -8,6 +8,8 @@ pub enum HttpError {
     Conflict(String),
     NotFound(String),
     UnsupportedMediaType(String),
+    /// 429: the client sent too many requests or attempts.
+    TooManyRequests(String),
     Validation(Value),
     Internal(String),
 }
@@ -52,6 +54,10 @@ impl std::fmt::Debug for HttpError {
                 .finish(),
             Self::UnsupportedMediaType(value) => f
                 .debug_tuple("UnsupportedMediaType")
+                .field(&nakara_core::telemetry::redact_text(value))
+                .finish(),
+            Self::TooManyRequests(value) => f
+                .debug_tuple("TooManyRequests")
                 .field(&nakara_core::telemetry::redact_text(value))
                 .finish(),
             Self::Validation(value) => f

@@ -464,3 +464,99 @@ async fn route_params_keep_names_and_path_rejects_ambiguous_routes() {
     assert_eq!(response.parts.status, StatusCode::INTERNAL_SERVER_ERROR);
     application.shutdown();
 }
+
+mod groups {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::{HttpMiddleware, Next, contract::HttpResponse};
+
+    type Log = Arc<Mutex<Vec<&'static str>>>;
+
+    async fn record(entry: (Log, &'static str), request: HttpRequest, next: Next) -> HttpResponse {
+        entry.0.lock().unwrap().push(entry.1);
+        next.run(request).await
+    }
+
+    fn tag(log: &Log, name: &'static str) -> HttpMiddleware {
+        HttpMiddleware::state((log.clone(), name), record)
+    }
+
+    struct Routes(Log);
+    impl RouteModule for Routes {
+        fn routes(&self, router: &mut AppRouter) {
+            router
+                .group("/api", |api| {
+                    api.get("/x", || async { "x" })
+                        .middleware(tag(&self.0, "route"));
+                })
+                .middleware(tag(&self.0, "outer1"))
+                .middleware_group("web")
+                .middleware(tag(&self.0, "outer2"));
+        }
+    }
+
+    #[tokio::test]
+    async fn groups_run_in_listed_order_between_global_and_route_middleware() {
+        let log = Log::default();
+        let app = Application::builder().build().await.unwrap();
+        let application = HttpKernel::new(app)
+            .route(Routes(log.clone()))
+            .middleware(tag(&log, "global"))
+            .middleware_group("web", [tag(&log, "web1"), tag(&log, "web2")])
+            .append_to_group("web", tag(&log, "web3"))
+            .prepend_to_group("web", tag(&log, "web0"))
+            .into_application()
+            .await
+            .unwrap();
+        let response = application.handle(get("/api/x")).await;
+        assert_eq!(response.parts.status, StatusCode::OK);
+        assert_eq!(
+            *log.lock().unwrap(),
+            [
+                "global", "outer1", "web0", "web1", "web2", "web3", "outer2", "route"
+            ]
+        );
+        application.shutdown();
+    }
+
+    #[tokio::test]
+    async fn append_creates_a_group_that_does_not_exist_yet() {
+        struct One;
+        impl RouteModule for One {
+            fn routes(&self, router: &mut AppRouter) {
+                router
+                    .get("/one", || async { "one" })
+                    .middleware_group("api");
+            }
+        }
+        let log = Log::default();
+        let app = Application::builder().build().await.unwrap();
+        let application = HttpKernel::new(app)
+            .route(One)
+            .append_to_group("api", tag(&log, "throttle"))
+            .into_application()
+            .await
+            .unwrap();
+        application.handle(get("/one")).await;
+        assert_eq!(*log.lock().unwrap(), ["throttle"]);
+        application.shutdown();
+    }
+
+    #[tokio::test]
+    async fn unknown_group_fails_startup_and_names_the_route() {
+        struct Unknown;
+        impl RouteModule for Unknown {
+            fn routes(&self, router: &mut AppRouter) {
+                router.get("/y", || async { "y" }).middleware_group("nope");
+            }
+        }
+        let app = Application::builder().build().await.unwrap();
+        let result = HttpKernel::new(app).route(Unknown).into_application().await;
+        let error = result.err().expect("startup must fail").to_string();
+        assert!(
+            error.contains("unknown middleware group \"nope\"") && error.contains("GET /y"),
+            "{error}"
+        );
+    }
+}

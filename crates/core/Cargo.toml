@@ -21,6 +21,7 @@ logging = ["dep:nakara-logging"]
 tracing.workspace=true
 # Correlation context and centralized telemetry redaction.
 tokio.workspace=true
+chrono-tz.workspace=true
 uuid.workspace=true
 rand.workspace=true
 serde.workspace=true

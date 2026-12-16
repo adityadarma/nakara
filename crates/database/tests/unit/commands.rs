@@ -251,6 +251,7 @@ fn provides_database_commands_without_lifecycle() {
         "make:session-table",
         "make:cache-table",
         "make:queue-table",
+        "make:access-token-table",
     ]);
     assert_eq!(names, expected);
     assert!(commands.iter().all(|command| command.mode().is_none()));

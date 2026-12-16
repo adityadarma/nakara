@@ -1,0 +1,34 @@
+use nakara::database::migration::{Migration, SchemaBlueprint, SchemaOperation};
+
+/// Table of `SqlCredentialStore`, the access tokens of the `token` guards:
+/// `hash` is the SHA-256 hex digest of the token, `guard` the guard name,
+/// `abilities` a JSON array of names, and `last_used_at` and `expires_at` are
+/// Unix seconds. `expires_at` is `NULL` for a token that never expires.
+/// `user_id` assumes an auto-increment `id` on the users table; add a foreign
+/// key to it if you want tokens removed with their user.
+pub struct {{ struct }};
+
+impl Migration for {{ struct }} {
+    fn name(&self) -> &'static str {
+        "{{ migration }}"
+    }
+
+    fn up(&self, schema: &SchemaBlueprint) -> Vec<SchemaOperation> {
+        schema.create("{{ table }}", |table| {
+            table.id();
+            table.fixed_string("hash", 64).not_null().unique_key();
+            table.foreign_id("user_id");
+            table.fixed_string("guard", 16).not_null();
+            table.string("name", 255).not_null();
+            table.text("abilities").not_null();
+            table.epoch_time("last_used_at").null();
+            table.epoch_time("expires_at").null();
+            table.index("idx_{{ table }}_user_id", "user_id");
+            table.index("idx_{{ table }}_expires_at", "expires_at");
+        })
+    }
+
+    fn down(&self, schema: &SchemaBlueprint) -> Vec<SchemaOperation> {
+        schema.drop_table("{{ table }}")
+    }
+}

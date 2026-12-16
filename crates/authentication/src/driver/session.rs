@@ -18,6 +18,7 @@ use crate::{AuthError, AuthFuture, Authenticatable, SessionDriverConfig, UserPro
 /// session lifetime; `remember` is not supported yet.
 pub struct SessionGuard<U: Authenticatable> {
     key: String,
+    version_key: String,
     sessions: Arc<SessionManager>,
     provider: Arc<dyn UserProvider<U>>,
 }
@@ -33,6 +34,7 @@ impl<U: Authenticatable> SessionGuard<U> {
     ) -> Result<Self, String> {
         Ok(Self {
             key: format!("login_{guard}"),
+            version_key: format!("login_{guard}_v"),
             sessions,
             provider,
         })
@@ -41,6 +43,21 @@ impl<U: Authenticatable> SessionGuard<U> {
     /// Session key holding the user id, `login_<guard>`.
     pub fn key(&self) -> &str {
         &self.key
+    }
+
+    fn remember_user(
+        &self,
+        session: &Session,
+        user: &U,
+    ) -> Result<(), nakara_session::SessionError> {
+        session.put(self.key.clone(), user.auth_id())?;
+        match user.session_version() {
+            Some(version) => session.put(self.version_key.clone(), version),
+            None => {
+                session.forget(&self.version_key);
+                Ok(())
+            }
+        }
     }
 }
 
@@ -75,7 +92,12 @@ impl<U: Authenticatable> Guard<U> for SessionGuard<U> {
             {
                 return Ok(None);
             }
-            self.provider.find_by_id(id).await
+            let Some(user) = self.provider.find_by_id(id).await? else {
+                return Ok(None);
+            };
+            // A changed `session_version` ends every session of the user.
+            let stored = session.get::<String>(&self.version_key);
+            Ok((stored == user.session_version()).then_some(user))
         })
     }
 
@@ -98,8 +120,8 @@ impl<U: Authenticatable> Guard<U> for SessionGuard<U> {
         Box::pin(async move {
             let session = session(parts)?;
             session.regenerate();
-            session
-                .put(self.key.clone(), user.auth_id())
+            session.restart_lifetime();
+            self.remember_user(session, user)
                 .map_err(|error| AuthError::Internal(error.to_string()))?;
             Ok(AuthTicket {
                 csrf: Some(session.regenerate_token()),
@@ -116,6 +138,7 @@ impl<U: Authenticatable> Guard<U> for SessionGuard<U> {
         Box::pin(async move {
             let session = session(parts)?;
             session.forget(&self.key);
+            session.forget(&self.version_key);
             session.regenerate();
             session.regenerate_token();
             Ok(AuthTicket::default())
@@ -128,9 +151,7 @@ impl<U: Authenticatable> Guard<U> for SessionGuard<U> {
             let internal =
                 |error: nakara_session::SessionError| AuthError::Internal(error.to_string());
             let session = self.sessions.load(None).await.map_err(internal)?;
-            session
-                .put(self.key.clone(), user.auth_id())
-                .map_err(internal)?;
+            self.remember_user(&session, user).map_err(internal)?;
             let csrf = session.token();
             let set_cookie = self
                 .sessions

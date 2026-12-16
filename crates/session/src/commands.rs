@@ -39,8 +39,11 @@ impl Command for Prune {
                 return Err("usage: session:prune".into());
             }
             let config = (*ctx.app().config::<SessionConfig>()?).clone();
-            let app_key = ctx.app().config::<nakara_core::ApplicationKey>().ok();
-            let manager = build(config, &self.0, ctx.container(), app_key.as_deref()).map_err(|error| -> BoxError {
+            let application = ctx.app().config::<nakara_core::ApplicationConfig>().ok();
+            let app_key = application
+                .as_deref()
+                .map(nakara_core::ApplicationConfig::app_key);
+            let manager = build(config, &self.0, ctx.container(), app_key).map_err(|error| -> BoxError {
                 format!(
                     "session: {error}. session:prune starts only `session` and the modules it depends on; declare them with SessionModule::new().depends_on(&[\"database\"]) (or \"redis\") in providers.rs"
                 )

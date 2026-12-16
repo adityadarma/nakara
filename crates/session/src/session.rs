@@ -27,6 +27,10 @@ pub(crate) struct Payload {
     /// Keys flashed during the previous request, removed after this one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flash_old: Vec<String>,
+    /// Unix seconds when the absolute lifetime started: set on the first
+    /// write and again by `Session::restart_lifetime`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<i64>,
 }
 
 impl Payload {
@@ -158,7 +162,10 @@ impl Session {
     /// Removes every value, including the CSRF token. Keeps the id.
     pub fn clear(&self) {
         let mut state = self.state();
-        state.payload = Payload::default();
+        state.payload = Payload {
+            created_at: state.payload.created_at,
+            ..Payload::default()
+        };
         state.dirty = true;
     }
 
@@ -179,6 +186,18 @@ impl Session {
     pub fn invalidate(&self) {
         self.clear();
         self.regenerate();
+        self.state().payload.created_at = None;
+    }
+
+    /// Starts the absolute lifetime (`SessionConfig::absolute_lifetime_seconds`)
+    /// over from now. Authentication calls it at login, so time spent as a
+    /// guest does not shorten a login. `regenerate` leaves the lifetime alone,
+    /// otherwise code that renews the id on a timer would keep a stolen
+    /// cookie alive forever.
+    pub fn restart_lifetime(&self) {
+        let mut state = self.state();
+        state.payload.created_at = Some(crate::driver::now());
+        state.dirty = true;
     }
 
     /// The CSRF token, created on first use. Clients send it back in the

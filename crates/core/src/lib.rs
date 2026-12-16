@@ -11,8 +11,8 @@ pub mod scaffold;
 pub mod scope;
 pub mod setting;
 pub mod telemetry;
-pub use application::ApplicationKey;
-pub use application::{Application, ApplicationBuilder};
+pub use application::{Application, ApplicationBuilder, ApplicationConfig, ApplicationKey};
+pub use chrono_tz::Tz;
 pub use command::{
     BoxError, Command, CommandContext, CommandFuture, CommandResult, ModuleSelection,
 };
@@ -59,9 +59,9 @@ macro_rules! configs {
 }
 pub mod prelude {
     pub use crate::{
-        Application, ApplicationBuilder, ApplicationKey, Command, CommandContext, CommandFuture,
-        Config, Configuration, ConsoleKernel, Container, CorrelationId, ExecutionMode,
-        FrameworkError, InitContext, Lifecycle, Module, ModuleContext, ModuleFuture,
-        ModuleSelection, RegisterContext, Result, Setting,
+        Application, ApplicationBuilder, ApplicationConfig, ApplicationKey, Command,
+        CommandContext, CommandFuture, Config, Configuration, ConsoleKernel, Container,
+        CorrelationId, ExecutionMode, FrameworkError, InitContext, Lifecycle, Module,
+        ModuleContext, ModuleFuture, ModuleSelection, RegisterContext, Result, Setting,
     };
 }

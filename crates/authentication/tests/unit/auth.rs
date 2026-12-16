@@ -138,13 +138,13 @@ async fn attempt_caches_user_per_request_and_logout_revokes() {
     auth.logout().await.unwrap();
     assert!(!handler.check().await.unwrap());
     let later = Auth::new(manager, &mut parts(ticket.client_headers()));
-    assert!(matches!(
-        later.authenticate().await,
+    match later.authenticate().await {
         Err(AuthError::Unauthorized {
-            challenge: None,
+            challenge: Some(challenge),
             ..
-        })
-    ));
+        }) => assert_eq!(challenge, "Bearer realm=\"app\", error=\"invalid_token\""),
+        _ => panic!("a revoked token must give a 401 with a Bearer challenge"),
+    }
     assert_eq!(
         *log.lock().unwrap(),
         [

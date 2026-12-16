@@ -43,6 +43,8 @@ pub use session::SqlSessionDatabase;
 #[cfg(feature = "authentication")]
 mod authentication;
 #[cfg(feature = "authentication")]
+mod credentials;
+#[cfg(feature = "authentication")]
 pub use authentication::{DatabaseAuthBuilderExt, DatabaseAuthModule, DatabaseUserProvider};
 pub use builder::{
     Aggregate, Comparison, Cond, ConditionBuilder, Conditions, DeleteBuilder, DynExecutor,
@@ -55,6 +57,8 @@ pub use commands::database_commands;
 pub use connection::{
     Database, DatabaseTransaction, Pool, Pools, TransactionFuture, connect_pool, open_pools,
 };
+#[cfg(feature = "authentication")]
+pub use credentials::{SqlAuthId, SqlCredentialStore};
 pub use db::{Db, scoped};
 pub use error::{DatabaseError, Result as DatabaseResult};
 pub use nakara_database_macros::{FromQueryResult, Model, create};
@@ -492,11 +496,6 @@ impl ConnectionConfig {
             idle_timeout: optional(&self.idle_timeout, Self::DEFAULT_IDLE_TIMEOUT)?,
             max_lifetime: optional(&self.max_lifetime, Self::DEFAULT_MAX_LIFETIME)?,
         })
-    }
-
-    #[cfg(test)]
-    fn pool_size(&self) -> Result<u32, String> {
-        Ok(self.pool_settings()?.max_connections)
     }
 
     /// The SQLx URL, built from `url` or the separate fields.

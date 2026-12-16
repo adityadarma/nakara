@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use nakara_authentication::{
     AuthConfig, AuthError, AuthFuture, AuthManager, AuthManagerBuilder, Authenticatable,
-    CredentialStore, DatabaseProviderConfig, ProviderConfig, UserProvider,
+    CredentialStore, DatabaseProviderConfig, ProviderConfig, PruneTokens, UserProvider,
 };
 use nakara_core::{ExecutionMode, FrameworkError, Module, RegisterContext, Result as CoreResult};
 use nakara_hash::{Hash, HashConfig};
+#[cfg(feature = "session")]
 use nakara_session::SessionManager;
 
 use crate::{Conditions, Model, QueryValue};
@@ -14,6 +15,9 @@ use crate::{Conditions, Model, QueryValue};
 pub struct DatabaseUserProvider<U> {
     config: DatabaseProviderConfig,
     hash: Hash,
+    /// Hash of a throwaway password made with the configured driver, checked
+    /// when the user does not exist so both outcomes cost the same time.
+    dummy: tokio::sync::OnceCell<String>,
     marker: std::marker::PhantomData<U>,
 }
 
@@ -22,6 +26,7 @@ impl<U> DatabaseUserProvider<U> {
         Self {
             config,
             hash,
+            dummy: tokio::sync::OnceCell::new(),
             marker: std::marker::PhantomData,
         }
     }
@@ -69,6 +74,12 @@ where
                 .await
                 .map_err(internal)?
             else {
+                let dummy = self
+                    .dummy
+                    .get_or_try_init(|| self.hash.make("nakara-dummy-password"))
+                    .await
+                    .map_err(internal)?;
+                self.hash.check(password, dummy.clone()).await;
                 return Ok(None);
             };
             let hash = user
@@ -149,7 +160,14 @@ where
     }
 
     fn dependencies(&self) -> &'static [&'static str] {
-        &["session", "database"]
+        #[cfg(feature = "session")]
+        {
+            &["session", "database"]
+        }
+        #[cfg(not(feature = "session"))]
+        {
+            &["database"]
+        }
     }
 
     fn modes(&self) -> &'static [ExecutionMode] {
@@ -161,14 +179,21 @@ where
         let hasher = Hash::from_config(&*ctx.config::<HashConfig>()?)
             .map_err(|error| FrameworkError::Configuration(error.to_string()))?;
         ctx.bind(hasher.clone());
-        let manager = AuthManager::<U>::builder(config)
+        let builder = AuthManager::<U>::builder(config)
             .database_provider(&self.provider, hasher)
             .map_err(FrameworkError::Configuration)?
-            .credentials(self.credentials.clone())
-            .sessions(ctx.resolve::<SessionManager>()?)
-            .build()
-            .map_err(FrameworkError::Configuration)?;
+            .credentials(self.credentials.clone());
+        #[cfg(feature = "session")]
+        let builder = builder.sessions(ctx.resolve::<SessionManager>()?);
+        let manager = builder.build().map_err(FrameworkError::Configuration)?;
         ctx.bind(manager);
         Ok(())
+    }
+
+    fn commands(&self) -> Vec<Box<dyn nakara_core::Command>> {
+        vec![Box::new(PruneTokens::new(
+            self.credentials.clone(),
+            &["database"],
+        ))]
     }
 }

@@ -14,13 +14,16 @@ use crate::{AuthFuture, Authenticatable};
 pub use basic::BasicGuard;
 #[cfg(feature = "session")]
 pub use session::SessionGuard;
-pub use token::TokenGuard;
+pub use token::{AccessTokens, Expires, IssuedToken, TokenGuard};
 
 /// What a guard hands back after `login` or `logout`.
 #[derive(Debug, Default)]
 pub struct AuthTicket {
     /// Credential for the response body; `None` for cookie-based guards.
     pub token: Option<String>,
+    /// Seconds until `token` expires; `None` when it never expires or the
+    /// guard issues no token.
+    pub expires_in: Option<u64>,
     /// CSRF token the client sends with non-GET requests.
     pub csrf: Option<String>,
     /// `Set-Cookie` values to send with the response, for custom guards.
@@ -29,6 +32,16 @@ pub struct AuthTicket {
 }
 
 impl AuthTicket {
+    /// The RFC 6749 §5.1 body for a token ticket, or `None` for guards that
+    /// issue no token.
+    pub fn token_response(&self) -> Option<TokenResponse> {
+        Some(TokenResponse {
+            access_token: self.token.clone()?,
+            token_type: "Bearer",
+            expires_in: self.expires_in,
+        })
+    }
+
     /// Request headers that present this ticket: `Authorization: Bearer`,
     /// `Cookie`, and `X-CSRF-Token`. Used by `Guard::authenticate_as_client`.
     pub fn client_headers(&self) -> HeaderMap {
@@ -59,6 +72,28 @@ impl AuthTicket {
             headers.insert("x-csrf-token", value);
         }
         headers
+    }
+}
+
+/// Login response body for token guards (RFC 6749 §5.1). As a response it
+/// carries `Cache-Control: no-store` and `Pragma: no-cache`, as the RFC
+/// requires for responses that contain a token.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct TokenResponse {
+    pub access_token: String,
+    pub token_type: &'static str,
+    /// Omitted for tokens that never expire.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_in: Option<u64>,
+}
+
+impl nakara_http::IntoResponse for TokenResponse {
+    fn into_response(self) -> nakara_http::contract::HttpResponse {
+        let mut response = nakara_http::Json(self).into_response();
+        let headers = response.headers_mut();
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+        response
     }
 }
 
@@ -116,6 +151,28 @@ pub trait Guard<U: Authenticatable>: Send + Sync {
         None
     }
 
+    /// The challenge for a 401 on this request. Defaults to `challenge`; the
+    /// token guard adds `error="invalid_token"` when the request did present
+    /// a credential (RFC 6750 §3.1).
+    fn challenge_for(&self, _parts: &Parts) -> Option<String> {
+        self.challenge()
+    }
+
+    /// Abilities the request's credential is limited to. `None` when the
+    /// credential is not limited: session and basic password logins are
+    /// first-party and may do anything the user may. A token guard that finds
+    /// no token returns an empty list, so a credential revoked meanwhile
+    /// holds no ability.
+    fn abilities<'a>(&'a self, _parts: &'a Parts) -> AuthFuture<'a, Option<Vec<String>>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    /// The challenge for a 403 when the credential lacks the abilities in
+    /// `scope`. Only bearer-token guards send one (RFC 6750 §3.1).
+    fn insufficient_scope_challenge(&self, _scope: &[String]) -> Option<String> {
+        None
+    }
+
     /// Request headers that authenticate as `user`, for tests. Defaults to
     /// the headers of a `login` on an empty request.
     fn authenticate_as_client<'a>(&'a self, user: &'a U) -> AuthFuture<'a, HeaderMap> {
@@ -140,8 +197,52 @@ pub(crate) fn digest(value: &str) -> String {
     format!("{:x}", Sha256::digest(value.as_bytes()))
 }
 
-pub(crate) fn random_secret() -> String {
+fn random_secret() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
+/// CRC-32 (IEEE) of `data`. Only guards the token format against typos and
+/// lets scanners recognise a token; it is not a security control.
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for byte in data {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+/// Hex length of the secret and of the checksum in a token.
+const SECRET_LEN: usize = 64;
+const CHECKSUM_LEN: usize = 8;
+
+/// `<prefix><secret><checksum>`: 64 lowercase hex characters from two random
+/// UUIDs, then the CRC-32 of the secret as 8 hex characters.
+pub(crate) fn make_token(prefix: &str) -> String {
+    let secret = random_secret();
+    let checksum = crc32(secret.as_bytes());
+    format!("{prefix}{secret}{checksum:08x}")
+}
+
+/// Whether `value` has the shape `make_token(prefix)` produces, so junk is
+/// rejected before any store lookup.
+pub(crate) fn well_formed(prefix: &str, value: &str) -> bool {
+    let Some(rest) = value.strip_prefix(prefix) else {
+        return false;
+    };
+    if rest.len() != SECRET_LEN + CHECKSUM_LEN
+        || !rest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return false;
+    }
+    let (secret, checksum) = rest.split_at(SECRET_LEN);
+    format!("{:08x}", crc32(secret.as_bytes())) == checksum
 }
 
 pub(crate) fn now() -> i64 {
@@ -154,3 +255,7 @@ pub(crate) fn now() -> i64 {
 pub(crate) fn expires_at(ttl_seconds: u64) -> i64 {
     now().saturating_add(i64::try_from(ttl_seconds).unwrap_or(i64::MAX))
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/driver/format.rs"]
+mod tests;

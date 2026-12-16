@@ -8,5 +8,5 @@ fn validates_key_ids_without_storing_application_secrets() {
     assert_eq!(config.primary_id(), Ok("main"));
     assert!(CryptConfig::new().primary("invalid-id").validate().is_err());
     let app_key = nakara_core::ApplicationKey::new("a".repeat(32));
-    assert!(app_key.validate().is_ok());
+    assert!(app_key.secret().is_ok());
 }

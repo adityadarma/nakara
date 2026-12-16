@@ -49,7 +49,10 @@ fn builds_urls_from_separate_fields() {
         sqlite().database("data.sqlite").connection_url().unwrap(),
         "sqlite://data.sqlite?mode=rwc"
     );
-    assert_eq!(sqlite().pool_size(), Ok(10));
+    assert_eq!(
+        sqlite().pool_settings().map(|pool| pool.max_connections),
+        Ok(10)
+    );
     // Env readers for unset variables leave every field unset.
     let missing = "NAKARA_DATABASE_TEST_SURELY_UNSET_VARIABLE";
     let from_env = sqlite()

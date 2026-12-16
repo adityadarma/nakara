@@ -164,3 +164,97 @@ async fn requires_the_session_middleware() {
         .unwrap_err();
     assert!(error.to_string().contains("nakara::session::start"));
 }
+
+#[derive(Clone, Debug, PartialEq)]
+struct Versioned {
+    id: i64,
+    version: String,
+}
+
+impl Authenticatable for Versioned {
+    type Id = i64;
+
+    fn auth_id(&self) -> i64 {
+        self.id
+    }
+
+    fn session_version(&self) -> Option<String> {
+        Some(self.version.clone())
+    }
+}
+
+/// Serves user 1 with whatever version is set, like a column the
+/// application changes after a password reset.
+struct Directory(std::sync::Mutex<String>);
+
+impl Directory {
+    fn user(&self) -> Versioned {
+        Versioned {
+            id: 1,
+            version: self.0.lock().unwrap().clone(),
+        }
+    }
+}
+
+impl UserProvider<Versioned> for Directory {
+    fn find_by_id(&self, id: i64) -> AuthFuture<'_, Option<Versioned>> {
+        let user = (id == 1).then(|| self.user());
+        Box::pin(async move { Ok(user) })
+    }
+
+    fn verify_credentials<'a>(
+        &'a self,
+        _uid: &'a str,
+        _password: &'a str,
+    ) -> AuthFuture<'a, Option<Versioned>> {
+        Box::pin(async { Ok(None) })
+    }
+}
+
+#[tokio::test]
+async fn changing_the_session_version_ends_every_session_of_the_user() {
+    let sessions = manager();
+    let directory = Arc::new(Directory(std::sync::Mutex::new("v1".into())));
+    let web = SessionGuard::<Versioned>::new(
+        "web",
+        sessions.clone(),
+        &AuthSessionDriverConfig::new(),
+        directory.clone(),
+    )
+    .unwrap();
+
+    let (parts, session) = request(&sessions, Method::POST, &HeaderMap::new()).await;
+    let csrf = web
+        .login(&parts, &directory.user(), false)
+        .await
+        .unwrap()
+        .csrf
+        .unwrap();
+    let headers = next_headers(&sessions, &session, &csrf).await;
+
+    let (parts, _) = request(&sessions, Method::GET, &headers).await;
+    assert_eq!(web.authenticate(&parts).await.unwrap().unwrap().id, 1);
+
+    *directory.0.lock().unwrap() = "v2".into();
+    let (parts, _) = request(&sessions, Method::GET, &headers).await;
+    assert_eq!(
+        web.authenticate(&parts).await.unwrap(),
+        None,
+        "the session was created under version v1"
+    );
+
+    // Logging in again stores the new version.
+    let (parts, session) = request(&sessions, Method::POST, &HeaderMap::new()).await;
+    let csrf = web
+        .login(&parts, &directory.user(), false)
+        .await
+        .unwrap()
+        .csrf
+        .unwrap();
+    let headers = next_headers(&sessions, &session, &csrf).await;
+    let (parts, _) = request(&sessions, Method::GET, &headers).await;
+    assert_eq!(
+        web.authenticate(&parts).await.unwrap().unwrap().version,
+        "v2"
+    );
+}

@@ -127,6 +127,10 @@ impl IntoResponse for HttpError {
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
                 serde_json::json!({"error":{"message":message}}),
             ),
+            HttpError::TooManyRequests(message) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                serde_json::json!({"error":{"message":message}}),
+            ),
             HttpError::Validation(errors) => {
                 return response(
                     StatusCode::UNPROCESSABLE_ENTITY,

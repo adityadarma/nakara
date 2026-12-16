@@ -67,8 +67,11 @@ impl Module for SessionModule {
 
     fn register(&self, ctx: &mut RegisterContext<'_>) -> Result<()> {
         let config = (*ctx.config::<SessionConfig>()?).clone();
-        let app_key = ctx.config::<ApplicationKey>().ok();
-        let manager = build(config, &self.factories, ctx.container(), app_key.as_deref())
+        let application = ctx.config::<nakara_core::ApplicationConfig>().ok();
+        let app_key = application
+            .as_deref()
+            .map(nakara_core::ApplicationConfig::app_key);
+        let manager = build(config, &self.factories, ctx.container(), app_key)
             .map_err(|error| FrameworkError::Configuration(format!("session: {error}")))?;
         ctx.bind(manager);
         Ok(())

@@ -115,6 +115,16 @@ pub fn make_queue_table(table: Option<&str>, directory: &Path) -> Result<PathBuf
     )
 }
 
+/// Migration for the table of `SqlCredentialStore`. `table` defaults to
+/// `auth_access_tokens`.
+pub fn make_access_token_table(table: Option<&str>, directory: &Path) -> Result<PathBuf> {
+    make_store_table(
+        table.unwrap_or("auth_access_tokens"),
+        include_str!("../stubs/make/access_token_table.stub"),
+        directory,
+    )
+}
+
 fn make_store_table(table: &str, stub: &str, directory: &Path) -> Result<PathBuf> {
     validate_name(table)?;
     write_migration(&format!("create_{table}_table"), table, stub, directory)

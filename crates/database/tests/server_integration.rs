@@ -12,7 +12,7 @@ use nakara_database::{
 };
 
 #[derive(Clone, Debug, PartialEq, Model)]
-#[model(table = "it_authors")]
+#[model(table = "it_authors", inputs = "prefixed")]
 struct Author {
     id: i64,
     name: String,
@@ -38,7 +38,7 @@ impl Author {
 }
 
 #[derive(Clone, Debug, PartialEq, Model)]
-#[model(table = "it_books")]
+#[model(table = "it_books", inputs = "prefixed")]
 struct Book {
     id: i64,
     author_id: i64,
@@ -83,7 +83,7 @@ impl Book {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "it_docs")]
+#[model(table = "it_docs", inputs = "prefixed")]
 struct Doc {
     id: i64,
     title: String,
@@ -104,7 +104,7 @@ struct AuthorBooks {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "it_settings")]
+#[model(table = "it_settings", inputs = "prefixed")]
 struct Setting {
     #[column(primary, name = "k")]
     key: String,
@@ -113,7 +113,7 @@ struct Setting {
 }
 
 #[derive(Clone, Debug, PartialEq, Model)]
-#[model(table = "it_tags")]
+#[model(table = "it_tags", inputs = "prefixed")]
 struct Tag {
     id: i64,
     label: String,

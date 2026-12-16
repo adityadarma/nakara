@@ -1,14 +1,14 @@
 use nakara_core::Container;
 use nakara_http::HttpError;
 use nakara_http::contract::header;
-use nakara_http::contract::{HeaderValue, Method};
+use nakara_http::contract::{HeaderValue, HttpRequest, Method};
 
 use crate::{Session, SessionManager, supplied_csrf_token};
 
 /// Backend-neutral session persistence middleware.
 pub async fn start_http(
     container: Container,
-    mut request: nakara_http::contract::HttpRequest,
+    mut request: HttpRequest,
     next: nakara_http::Next,
 ) -> nakara_http::Response {
     let Some(manager) = container.get::<SessionManager>() else {
@@ -44,7 +44,7 @@ pub async fn start_http(
 
 /// Backend-neutral CSRF verification. It must run inside [`start_http`].
 pub async fn verify_csrf_http(
-    request: nakara_http::contract::HttpRequest,
+    request: HttpRequest,
     next: nakara_http::Next,
 ) -> nakara_http::Response {
     if matches!(

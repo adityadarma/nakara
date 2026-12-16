@@ -23,7 +23,8 @@ fn unset_values_use_framework_defaults() {
     assert_eq!(from_env, memory());
     let config = from_env.resolve().unwrap();
     assert_eq!(config.lifetime_seconds, 7200);
-    assert_eq!(config.cookie, "nakara_session");
+    assert_eq!(config.absolute_lifetime_seconds, 7 * 24 * 3600);
+    assert_eq!(config.cookie, "__Host-nakara_session");
     assert!(config.secure);
     assert_eq!(config.same_site, SameSite::Lax);
     assert_eq!(config.path, "/");
@@ -115,4 +116,32 @@ fn rejects_invalid_cookie_settings() {
     );
     assert_eq!("STRICT".parse(), Ok(SameSite::Strict));
     assert!("sometimes".parse::<SameSite>().is_err());
+}
+
+#[test]
+fn cookie_name_gets_the_host_prefix_only_when_the_browser_would_accept_it() {
+    let name = |config: SessionConfig| config.resolve().unwrap().cookie;
+    assert_eq!(name(memory()), "__Host-nakara_session");
+    assert_eq!(name(memory().secure(false)), "nakara_session");
+    assert_eq!(name(memory().domain("example.com")), "nakara_session");
+    assert_eq!(name(memory().path("/app")), "nakara_session");
+    assert_eq!(name(memory().cookie("custom")), "custom");
+
+    assert!(error(memory().cookie("__Host-x").secure(false)).contains("__Host-"));
+    assert!(error(memory().cookie("__Host-x").path("/app")).contains("__Host-"));
+    assert!(error(memory().cookie("__Host-x").domain("example.com")).contains("__Host-"));
+    assert!(memory().cookie("__Host-x").validate().is_ok());
+}
+
+#[test]
+fn absolute_lifetime_must_exceed_the_idle_lifetime() {
+    let config = memory().lifetime_seconds(3600);
+    assert!(error(config.clone().absolute_lifetime_seconds(3600)).contains("greater than"));
+    assert!(error(config.clone().absolute_lifetime_seconds(60)).contains("greater than"));
+    assert!(error(config.clone().absolute_lifetime_seconds(401 * 24 * 3600)).contains("400 days"));
+    assert!(config.absolute_lifetime_seconds(3601).validate().is_ok());
+    assert!(
+        error(memory().lifetime_seconds(8 * 24 * 3600)).contains("greater than"),
+        "an idle lifetime above the 7 day default needs a larger absolute lifetime"
+    );
 }

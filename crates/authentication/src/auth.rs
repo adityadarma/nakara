@@ -8,7 +8,10 @@ use nakara_http::contract::{
     FromRequestParts as ContractFromRequestParts, HeaderMap, RequestParts,
 };
 
-use crate::{AuthError, AuthEvent, AuthManager, AuthTicket, Authenticatable, Guard};
+use crate::{
+    AccessToken, AccessTokens, AuthError, AuthEvent, AuthManager, AuthTicket, Authenticatable,
+    ClientAddress, Guard,
+};
 
 type Cache<U> = Arc<Mutex<HashMap<String, Option<U>>>>;
 
@@ -100,7 +103,16 @@ impl<U: Authenticatable> Auth<U> {
     fn unauthorized(&self) -> AuthError {
         AuthError::Unauthorized {
             guard: self.guard.clone(),
-            challenge: self.driver().challenge(),
+            challenge: self.driver().challenge_for(&self.parts),
+        }
+    }
+
+    fn missing(&self, scope: &[&str]) -> AuthError {
+        let scope: Vec<String> = scope.iter().map(|name| (*name).to_owned()).collect();
+        AuthError::InsufficientScope {
+            guard: self.guard.clone(),
+            challenge: self.driver().insufficient_scope_challenge(&scope),
+            scope,
         }
     }
 
@@ -112,6 +124,22 @@ impl<U: Authenticatable> Auth<U> {
                 guard: self.guard.clone(),
                 action,
             })
+        }
+    }
+
+    /// The access tokens of this guard, for issuing, listing, and revoking.
+    /// `None` unless the guard uses the `token` driver.
+    pub fn tokens(&self) -> Option<&AccessTokens<U::Id>> {
+        self.manager.tokens(&self.guard)
+    }
+
+    /// The access token this request presents, for its name and abilities.
+    /// `None` for a guest and for guards other than `token`. It reads the
+    /// store again, so call it after `authenticate` and not before.
+    pub async fn token(&self) -> Result<Option<AccessToken<U::Id>>, AuthError> {
+        match self.tokens() {
+            Some(tokens) => tokens.current(&self.parts).await,
+            None => Ok(None),
         }
     }
 
@@ -168,6 +196,66 @@ impl<U: Authenticatable> Auth<U> {
         Err(last.as_ref().unwrap_or(self).unauthorized())
     }
 
+    /// Whether the request's credential holds `ability`. Session and basic
+    /// password credentials are first-party and hold every ability; an
+    /// access token holds the abilities it was issued with (`*` for all).
+    /// Does not check that the request is authenticated; see
+    /// `require_abilities`.
+    pub async fn can(&self, ability: &str) -> Result<bool, AuthError> {
+        Ok(match self.driver().abilities(&self.parts).await? {
+            None => true,
+            Some(granted) => granted.iter().any(|name| name == "*" || name == ability),
+        })
+    }
+
+    /// `Unauthorized` unless the request is authenticated, then
+    /// `InsufficientScope` (403) unless the credential holds every ability
+    /// in `needed`.
+    pub async fn require_abilities(&self, needed: &[&str]) -> Result<(), AuthError> {
+        self.authenticate().await?;
+        for ability in needed {
+            if !self.can(ability).await? {
+                return Err(self.missing(needed));
+            }
+        }
+        Ok(())
+    }
+
+    /// Like `require_abilities`, but at least one ability of `needed` is
+    /// enough.
+    pub async fn require_any_ability(&self, needed: &[&str]) -> Result<(), AuthError> {
+        self.authenticate().await?;
+        for ability in needed {
+            if self.can(ability).await? {
+                return Ok(());
+            }
+        }
+        Err(self.missing(needed))
+    }
+
+    /// Checks `uid` and `password` with the guard's provider, counting
+    /// failures towards login throttling. `TooManyAttempts` while a limit is
+    /// exceeded, even when the password is right.
+    async fn verify(&self, uid: &str, password: &str) -> Result<Option<U>, AuthError> {
+        let throttler = self.manager.throttler();
+        let client = self.parts.extensions.get::<ClientAddress>();
+        if let Some(throttler) = throttler {
+            throttler.ensure(&self.guard, uid, client).await?;
+        }
+        let user = self
+            .manager
+            .provider_for_guard(&self.guard)
+            .verify_credentials(uid, password)
+            .await?;
+        if let Some(throttler) = throttler {
+            match &user {
+                Some(_) => throttler.succeeded(&self.guard, uid, client).await?,
+                None => throttler.failed(&self.guard, uid, client).await?,
+            }
+        }
+        Ok(user)
+    }
+
     /// Validates request state required before credentials are checked or a
     /// user is created. Session guards require a matching CSRF token even
     /// for a guest's first login/register request; stateless guards do not.
@@ -176,18 +264,14 @@ impl<U: Authenticatable> Auth<U> {
         self.driver().validate_login_request(&self.parts).await
     }
 
-    /// Checks credentials without logging in.
+    /// Checks credentials without logging in. Counts towards throttling.
     pub async fn validate(&self, uid: &str, password: &str) -> Result<bool, AuthError> {
-        Ok(self
-            .manager
-            .provider_for_guard(&self.guard)
-            .verify_credentials(uid, password)
-            .await?
-            .is_some())
+        Ok(self.verify(uid, password).await?.is_some())
     }
 
     /// Checks credentials and logs in. Emits
-    /// `Attempting`, then `Failed` or `Login`.
+    /// `Attempting`, then `Failed` or `Login`. Fails with `TooManyAttempts`
+    /// while the user or the client is throttled (`AuthConfig::throttle`).
     pub async fn attempt(
         &self,
         uid: &str,
@@ -200,12 +284,7 @@ impl<U: Authenticatable> Auth<U> {
             uid,
             remember,
         });
-        let Some(user) = self
-            .manager
-            .provider_for_guard(&self.guard)
-            .verify_credentials(uid, password)
-            .await?
-        else {
+        let Some(user) = self.verify(uid, password).await? else {
             self.manager.emit(&AuthEvent::Failed {
                 guard: &self.guard,
                 uid,

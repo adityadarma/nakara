@@ -7,7 +7,7 @@ use nakara_database::{
 };
 
 #[derive(Clone, Debug, PartialEq, Model)]
-#[model(table = "users")]
+#[model(table = "users", inputs = "prefixed")]
 struct User {
     id: i64,
     name: String,
@@ -38,7 +38,7 @@ impl User {
 }
 
 #[derive(Clone, Debug, PartialEq, Model)]
-#[model(table = "posts")]
+#[model(table = "posts", inputs = "prefixed")]
 struct Post {
     id: i64,
     user_id: i64,
@@ -48,7 +48,7 @@ struct Post {
 }
 
 #[derive(Clone, Debug, PartialEq, Model)]
-#[model(table = "comments")]
+#[model(table = "comments", inputs = "prefixed")]
 struct Comment {
     id: i64,
     post_id: i64,
@@ -57,7 +57,7 @@ struct Comment {
 
 /// The same `posts` table with its author, to exercise `BelongsTo`.
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "posts")]
+#[model(table = "posts", inputs = "prefixed")]
 struct Authored {
     id: i64,
     user_id: i64,
@@ -67,14 +67,14 @@ struct Authored {
 }
 
 #[derive(Clone, Debug, PartialEq, Model)]
-#[model(table = "roles")]
+#[model(table = "roles", inputs = "prefixed")]
 struct Role {
     id: i64,
     name: String,
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "typed_values")]
+#[model(table = "typed_values", inputs = "prefixed")]
 struct TypedValue {
     id: i64,
     token: uuid::Uuid,
@@ -83,7 +83,7 @@ struct TypedValue {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "ulid_records")]
+#[model(table = "ulid_records", inputs = "prefixed")]
 struct UlidRecord {
     id: ulid::Ulid,
     name: String,
@@ -96,21 +96,29 @@ struct UlidRecord {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "generated_uuid_records", primary_key_type = "uuid")]
+#[model(
+    table = "generated_uuid_records",
+    primary_key_type = "uuid",
+    inputs = "prefixed"
+)]
 struct GeneratedUuidRecord {
     id: uuid::Uuid,
     name: String,
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "generated_ulid_records", primary_key_type = "ulid")]
+#[model(
+    table = "generated_ulid_records",
+    primary_key_type = "ulid",
+    inputs = "prefixed"
+)]
 struct GeneratedUlidRecord {
     id: ulid::Ulid,
     name: String,
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "articles")]
+#[model(table = "articles", inputs = "prefixed")]
 struct Article {
     id: i64,
     title: String,
@@ -121,7 +129,7 @@ struct Article {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "notes")]
+#[model(table = "notes", inputs = "prefixed")]
 struct Note {
     id: i64,
     body: String,
@@ -132,7 +140,7 @@ struct Note {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "docs")]
+#[model(table = "docs", inputs = "prefixed")]
 struct Doc {
     id: i64,
     title: String,
@@ -141,7 +149,7 @@ struct Doc {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "soft_relation_parents")]
+#[model(table = "soft_relation_parents", inputs = "prefixed")]
 struct SoftRelationParent {
     id: i64,
     #[has_many(SoftRelationPost, foreign_key = "parent_id")]
@@ -149,7 +157,7 @@ struct SoftRelationParent {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "soft_relation_posts")]
+#[model(table = "soft_relation_posts", inputs = "prefixed")]
 struct SoftRelationPost {
     id: i64,
     parent_id: i64,
@@ -159,7 +167,7 @@ struct SoftRelationPost {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "tags")]
+#[model(table = "tags", inputs = "prefixed")]
 struct Tag {
     #[column(primary, name = "tag_id")]
     key: i64,
@@ -1566,7 +1574,7 @@ async fn scoped_uses_the_database_bound_in_a_container() {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "members", hooks)]
+#[model(table = "members", hooks, inputs = "prefixed")]
 struct Member {
     id: i64,
     email: String,
@@ -2151,7 +2159,7 @@ async fn insert_many_writes_one_statement_and_splits_huge_batches() {
 }
 
 #[derive(Debug, PartialEq, Model)]
-#[model(table = "settings")]
+#[model(table = "settings", inputs = "prefixed")]
 struct Setting {
     #[column(primary, name = "k")]
     key: String,

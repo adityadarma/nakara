@@ -1,4 +1,4 @@
-use nakara_core::{ApplicationKey, FrameworkError, Module, RegisterContext, Result};
+use nakara_core::{ApplicationConfig, FrameworkError, Module, RegisterContext, Result};
 
 use crate::{Crypt, CryptConfig};
 
@@ -27,8 +27,8 @@ impl Module for CryptModule {
     }
     fn register(&self, context: &mut RegisterContext<'_>) -> Result<()> {
         let config = context.config::<CryptConfig>()?;
-        let app_key = context.config::<ApplicationKey>()?;
-        let crypt = Crypt::from_config(&config, &app_key)
+        let application = context.config::<ApplicationConfig>()?;
+        let crypt = Crypt::from_config(&config, application.app_key())
             .map_err(|_| FrameworkError::Configuration("crypt: invalid configuration".into()))?;
         context.bind(crypt);
         Ok(())

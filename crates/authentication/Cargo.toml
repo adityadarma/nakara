@@ -16,6 +16,7 @@ default = ["session"]
 session = ["dep:nakara-session"]
 [dependencies]
 nakara-core = { workspace = true }
+nakara-authentication-macros = { workspace = true }
 serde.workspace=true
 http.workspace=true
 nakara-http = { workspace = true }

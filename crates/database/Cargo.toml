@@ -17,17 +17,19 @@ postgres = ["sqlx/postgres"]
 mysql = ["sqlx/mysql"]
 scaffold = ["dep:anyhow", "dep:toml", "nakara-core/scaffold"]
 validation = ["dep:nakara-validation", "dep:async-trait"]
-session = ["dep:nakara-session"]
+session = ["dep:nakara-session", "nakara-authentication?/session"]
 # SQL `CacheDatabase` for the cache `database` store.
 cache = ["dep:nakara-cache", "dep:base64", "dep:anyhow"]
 # SQL `QueueDatabase` for the queue `database` driver.
 queue = ["dep:nakara-queue", "dep:anyhow"]
 # `observe_queries_http`: per-request repeated-query (N+1) warnings.
 http = ["dep:nakara-http"]
-authentication = ["dep:nakara-authentication", "nakara-authentication/session", "dep:nakara-hash", "dep:nakara-session"]
+# `DatabaseUserProvider` and `DatabaseAuthModule`. The `session` guard is wired
+# only when `session` is on too, so token and basic guards work without it.
+authentication = ["dep:nakara-authentication", "dep:nakara-hash"]
 [dependencies]
 nakara-core = { workspace = true }
-nakara-database-macros = { path = "../database-macros" }
+nakara-database-macros = { path = "../../macros/database" }
 sea-query.workspace=true
 sqlx.workspace=true
 serde_json.workspace=true
