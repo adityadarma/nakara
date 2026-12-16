@@ -5,7 +5,7 @@
 #   curl -fsSL https://github.com/adityadarma/nakara/releases/latest/download/install.sh | bash
 #
 # Environment:
-#   NAKARA_VERSION       release tag to install, for example v0.1.0 (default: latest)
+#   NAKARA_VERSION       CLI version to install, for example 0.1.0 (default: latest)
 #   NAKARA_INSTALL_DIR   directory for the binary (default: ${CARGO_HOME:-$HOME/.cargo}/bin)
 #   NAKARA_REPO          GitHub repository as owner/name
 #   NAKARA_DOWNLOAD_URL  base URL of the releases (default: https://github.com/$NAKARA_REPO/releases)
@@ -14,6 +14,11 @@ set -euo pipefail
 
 repo=${NAKARA_REPO:-adityadarma/nakara}
 version=${NAKARA_VERSION:-latest}
+# Accepts 0.1.0, v0.1.0, or cli-v0.1.0; CLI releases are tagged cli-v<version>.
+if [ "$version" != latest ]; then
+  version=${version#cli-}
+  version=cli-v${version#v}
+fi
 base=${NAKARA_DOWNLOAD_URL:-https://github.com/$repo/releases}
 install_dir=${NAKARA_INSTALL_DIR:-${CARGO_HOME:-$HOME/.cargo}/bin}
 

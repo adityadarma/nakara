@@ -1,0 +1,105 @@
+name: Release CLI
+
+# Manual. Releases the `nakara` binary on its own version (`version` in
+# `cli/Cargo.toml`), separate from the framework version. Bump that version
+# (and `Cargo.lock`), merge to main, then run this workflow from main. The
+# release stays a draft until every platform is built, so `install.sh` never
+# sees a partial release. The tag `cli-v<version>` is created on publish.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-cli
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  release:
+    name: create draft release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create the draft for this version
+        id: version
+        run: |
+          set -eu
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' cli/Cargo.toml | head -n 1)
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "cli/Cargo.toml version '$version' is not X.Y.Z" >&2
+            exit 1
+          fi
+          tag="cli-v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$draft" = false ]; then
+            echo "$tag is already released; bump version in cli/Cargo.toml first." >&2
+            exit 1
+          fi
+          # A draft left by a failed run is rebuilt from this commit.
+          if [ "$draft" = true ]; then
+            gh release delete "$tag" --yes
+          fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "nakara CLI $version" --generate-notes
+          gh release upload "$tag" install.sh
+
+  build:
+    name: build ${{ matrix.target }}
+    needs: release
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, musl: true }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, musl: true }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, exe: .exe }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the toolchain and target
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+      - name: Install musl tools
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build
+        run: cargo build --release --locked -p nakara-cli --target ${{ matrix.target }}
+      - name: Package and upload
+        run: |
+          set -eu
+          name=nakara-${{ matrix.target }}
+          mkdir dist
+          tar -C target/${{ matrix.target }}/release -czf dist/$name.tar.gz nakara${{ matrix.exe }}
+          cd dist
+          if command -v sha256sum >/dev/null; then
+            sha256sum $name.tar.gz > $name.tar.gz.sha256
+          else
+            shasum -a 256 $name.tar.gz > $name.tar.gz.sha256
+          fi
+          gh release upload "$TAG" $name.tar.gz $name.tar.gz.sha256 --clobber
+
+  publish:
+    name: publish release
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - run: gh release edit "$TAG" --draft=false --latest

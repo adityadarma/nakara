@@ -1,6 +1,108 @@
+[package]
+name="nakara"
+version.workspace=true
+edition.workspace=true
+rust-version.workspace=true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "A modular Rust web framework with independently configurable components."
+keywords = ["framework", "web", "modular", "rust", "axum"]
+categories = ["web-programming", "web-programming::http-server"]
+readme = "README.md"
+
+[package.metadata.docs.rs]
+all-features = true
+
+# Connector features. `nakara new` and `nakara add` turn each one on once every
+# facade feature its definition below enables is on, and `nakara remove` turns
+# it off again when one of them goes. The interactive pickers do not list them;
+# `--with` still accepts them. Data only: the CLI reads it with `cargo metadata`.
+[package.metadata.nakara]
+bridges = ["view-http", "validation-http", "validation-multipart", "validation-database", "authentication-database"]
+
+# Features a connector also waits for, although its definition does not enable
+# them. `validation-database` works with another ORM, so it does not enable
+# `database`, but the SQL adapter is wanted as soon as `database` is on.
+[package.metadata.nakara.bridge-requires]
+validation-database = ["database"]
+
+[features]
+default = ["logging"]
+full = ["logging", "http", "view", "view-http", "database", "hash-argon2id", "hash-bcrypt", "hash-scrypt", "database-sqlite", "database-postgres", "database-mysql", "crypt", "authorization", "session", "authentication", "validation-database", "queue", "schedule", "storage", "storage-s3", "mail-smtp", "mail-sendmail", "cache", "redis"]
+logging = ["nakara-core/logging", "dep:nakara-logging"]
+# HTTP with the built-in Axum adapter; also enables the Axum bridges of the
+# authentication, session, and validation crates when those are selected.
+http = ["dep:nakara-http", "nakara-http/axum"]
+# Adds the Actix Web adapter (`nakara::http::ActixAdapter`). Axum stays the
+# default; select Actix with `HttpKernel::adapter(ActixAdapter)`.
+http-actix = ["http", "nakara-http/actix"]
+# `database` alone has no SQL driver; enable at least one `database-*` driver.
+database = ["dep:nakara-database", "nakara-database/scaffold"]
+database-http = ["database", "http", "nakara-database/http"]
+database-sqlite = ["database", "nakara-database/sqlite"]
+database-postgres = ["database", "nakara-database/postgres"]
+database-mysql = ["database", "nakara-database/mysql"]
+# `hash` alone has no algorithm; enable at least one `hash-*` driver.
+hash = ["dep:nakara-hash"]
+hash-argon2id = ["hash", "nakara-hash/argon2id"]
+hash-bcrypt = ["hash", "nakara-hash/bcrypt"]
+hash-scrypt = ["hash", "nakara-hash/scrypt"]
+crypt = ["dep:nakara-crypt"]
+authorization = ["dep:nakara-authorization"]
+# With `authentication`, also enables its `session` guard.
+# With `database`, also binds the SQL `SessionDatabase` for the `database` driver.
+session = ["http", "dep:nakara-session", "nakara-authentication?/session", "nakara-database?/session"]
+authentication = ["http", "dep:nakara-authentication"]
+# SQL user provider for the guards. The `session` guard also needs `session`;
+# `token` and `basic` guards do not.
+authentication-database = ["authentication", "database", "hash", "nakara-database/authentication"]
+validation = ["dep:nakara-validation"]
+validation-http = ["validation", "http", "nakara-validation/http"]
+validation-multipart = ["validation-http", "nakara-validation/multipart"]
+# `unique` and `exists` rules. With `database`, also binds the SQL adapter; with
+# another ORM, bind your own `ValidationDatabaseService`.
+validation-database = ["validation-http", "nakara-validation/database-rules", "nakara-database?/validation"]
+queue = ["dep:nakara-queue", "nakara-database?/queue"]
+schedule = ["dep:nakara-schedule"]
+storage = ["dep:nakara-storage"]
+# `mail` alone has only the `log`, `array`, and `fail` transports.
+mail = ["dep:nakara-mail"]
+# MiniJinja templates. `view-http` adds the `Html` response for HTTP handlers.
+view = ["dep:nakara-view"]
+view-http = ["view", "http", "nakara-view/http"]
+mail-smtp = ["mail", "nakara-mail/smtp"]
+mail-sendmail = ["mail", "nakara-mail/sendmail"]
+storage-s3 = ["storage", "nakara-storage/s3"]
+cache = ["dep:nakara-cache", "nakara-database?/cache"]
+# Named Redis connections. With `session` or `cache`, also enables their
+# built-in `redis` drivers.
+redis = ["dep:nakara-redis", "nakara-session?/redis", "nakara-cache?/redis", "nakara-queue?/redis", "nakara-schedule?/redis"]
+[dependencies]
+nakara-core = { workspace = true }
+nakara-http = { workspace = true, optional = true }
+nakara-authentication = { workspace = true, optional = true, default-features = false }
+nakara-hash = { workspace = true, optional = true }
+nakara-crypt = { workspace = true, optional = true }
+nakara-authorization = { workspace = true, optional = true }
+nakara-database = { workspace = true, optional = true }
+nakara-queue = { workspace = true, optional = true }
+nakara-schedule = { workspace = true, optional = true }
+nakara-storage = { workspace = true, optional = true }
+nakara-mail = { workspace = true, optional = true }
+nakara-view = { workspace = true, optional = true }
+nakara-logging = { workspace = true, optional = true }
+nakara-cache = { workspace = true, optional = true }
+nakara-validation = { workspace = true, optional = true }
+nakara-session = { workspace = true, optional = true }
+nakara-redis = { workspace = true, optional = true }
+[dev-dependencies]
+tokio.workspace=true
+
+
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/http", "crates/authentication", "crates/hash", "crates/crypt", "crates/authorization", "crates/database", "crates/database-macros", "crates/validation-macros", "crates/queue", "crates/schedule", "crates/storage", "crates/mail", "crates/view", "crates/logging", "crates/cache", "crates/session", "crates/redis", "crates/validation", "crates/nakara", "crates/cli"]
+members = ["crates/core", "crates/http", "crates/authentication", "macros/authentication", "crates/hash", "crates/crypt", "crates/authorization", "crates/database", "macros/database", "macros/validation", "crates/queue", "crates/schedule", "crates/storage", "crates/mail", "crates/view", "crates/logging", "crates/cache", "crates/session", "crates/redis", "crates/validation", "cli"]
 
 [workspace.package]
 edition = "2024"
@@ -59,6 +161,7 @@ nakara-view = { path = "crates/view", version = "0.1.0", default-features = fals
 nakara-logging = { path = "crates/logging", version = "0.1.0" }
 nakara-cache = { path = "crates/cache", version = "0.1.0" }
 nakara-validation = { path = "crates/validation", version = "0.1.0" }
-nakara-validation-macros = { path = "crates/validation-macros", version = "0.1.0" }
+nakara-authentication-macros = { path = "macros/authentication", version = "0.1.0" }
+nakara-validation-macros = { path = "macros/validation", version = "0.1.0" }
 nakara-session = { path = "crates/session", version = "0.1.0" }
 nakara-redis = { path = "crates/redis", version = "0.1.0" }

@@ -48,3 +48,56 @@ fn module_generator_requires_route_registry_marker() {
     assert!(error.contains("nakara:routes:end"), "{error}");
     fs::remove_dir_all(root).unwrap();
 }
+
+fn driver(package: &str, name: &str, features: &[&str]) -> project::DriverChoice {
+    project::DriverChoice {
+        package: package.into(),
+        name: name.into(),
+        features: features.iter().map(|feature| feature.to_string()).collect(),
+        dependencies: Default::default(),
+    }
+}
+
+#[test]
+fn feature_picker_hides_features_that_only_select_a_driver() {
+    let available: Vec<String> = [
+        "database",
+        "database-http",
+        "database-sqlite",
+        "hash",
+        "hash-argon2id",
+        "redis",
+        "session",
+        "storage",
+        "storage-s3",
+    ]
+    .map(String::from)
+    .to_vec();
+    let drivers = [
+        driver("database", "sqlite", &["database", "database-sqlite"]),
+        driver("hash", "argon2id", &["hash", "hash-argon2id"]),
+        driver("session", "redis", &["session", "redis"]),
+        driver("storage", "s3", &["storage", "storage-s3"]),
+    ];
+    assert_eq!(
+        pickable_features(&available, &drivers),
+        [
+            "database",
+            "database-http",
+            "hash",
+            "redis",
+            "session",
+            "storage"
+        ]
+    );
+}
+#[test]
+fn framework_version_matches_workspace_version() {
+    let manifest =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../Cargo.toml")).unwrap();
+    let manifest: toml_edit::DocumentMut = manifest.parse().unwrap();
+    assert_eq!(
+        manifest["workspace"]["package"]["version"].as_str(),
+        Some(FRAMEWORK_VERSION)
+    );
+}

@@ -4,7 +4,7 @@ use super::*;
 
 fn framework() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../nakara")
+        .join("..")
         .canonicalize()
         .unwrap()
 }
@@ -145,7 +145,7 @@ fn new_writes_package_stubs_and_build_limit() {
     let session = providers.find("SessionModule::new()").unwrap();
     assert!(database < session);
     // Files come from the stubs of the crates that own them.
-    let crates = framework().join("..");
+    let crates = framework().join("crates");
     assert_eq!(
         read(project.join("src/kernel.rs")),
         read(crates.join("http/stubs/kernel.rs"))
@@ -381,7 +381,7 @@ fn scheduler_profile_comes_from_schedule_package_without_http() {
     assert!(manifest.contains("profile = \"scheduler\""));
     assert_eq!(
         read(project.join("src/kernel.rs")),
-        read(framework().join("../schedule/stubs/kernel.rs"))
+        read(framework().join("crates/schedule/stubs/kernel.rs"))
     );
     assert!(project.join("src/schedules/mod.rs").is_file());
     assert!(read(project.join("src/providers.rs")).contains("ScheduleModule::new()"));
@@ -442,7 +442,7 @@ fn remove_keeps_edited_files_and_refuses_hand_written_references() {
     // to the console profile of nakara-core.
     assert_eq!(
         read(project.join("src/kernel.rs")),
-        read(framework().join("../core/stubs/kernel.rs"))
+        read(framework().join("crates/core/stubs/kernel.rs"))
     );
     assert!(read(project.join("Cargo.toml")).contains("profile = \"console\""));
     assert!(!read(project.join("src/lib.rs")).contains("pub mod database;"));
@@ -624,4 +624,95 @@ fn git_source_manifest_keeps_features_editable() {
     .unwrap();
     assert!(updated.contains("tag = \"v0.1.0\""), "{updated}");
     assert_eq!(read_features(&updated).unwrap().len(), 2);
+}
+
+fn enabled(project: &Path) -> BTreeSet<String> {
+    read_features(&read(project.join("Cargo.toml"))).unwrap()
+}
+
+#[test]
+fn bridges_follow_the_features_they_connect() {
+    let root = scratch("bridges");
+    let (offered, _) = new_catalog(&root, &NakaraSource::Path(framework())).unwrap();
+    assert!(offered.contains(&"view".to_owned()));
+    for bridge in [
+        "view-http",
+        "validation-http",
+        "validation-multipart",
+        "validation-database",
+        "authentication-database",
+    ] {
+        assert!(!offered.contains(&bridge.to_owned()), "{bridge} is offered");
+    }
+
+    // `new`: the HTTP profile brings `http`, so `view` connects to it.
+    let web = new_project(
+        &root,
+        "web",
+        Profile::Http,
+        &["view", "validation", "database"],
+    );
+    let features = enabled(&web);
+    for bridge in [
+        "view-http",
+        "validation-http",
+        "validation-multipart",
+        "validation-database",
+    ] {
+        assert!(features.contains(bridge), "{bridge} missing: {features:?}");
+    }
+    assert!(!features.contains("authentication-database"));
+
+    // Without `http` nothing connects to it.
+    let tool = new_project(&root, "tool", Profile::Console, &["view"]);
+    assert!(!enabled(&tool).contains("view-http"));
+
+    // `add`: the connector appears when its last feature does.
+    let report = add_features(&tool, &strings(&["http"]), false).unwrap();
+    assert!(enabled(&tool).contains("view-http"));
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("enabled `view-http`")),
+        "{:?}",
+        report.notes
+    );
+
+    // `remove`: it leaves with any feature it connects.
+    let report = remove_features(&web, &strings(&["view"]), false).unwrap();
+    let features = enabled(&web);
+    assert!(!features.contains("view-http"));
+    assert!(features.contains("validation-http"));
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.contains("disabled `view-http`")),
+        "{:?}",
+        report.notes
+    );
+    remove_features(&web, &strings(&["validation"]), false).unwrap();
+    let features = enabled(&web);
+    for bridge in [
+        "validation-http",
+        "validation-multipart",
+        "validation-database",
+    ] {
+        assert!(!features.contains(bridge), "{bridge} stayed: {features:?}");
+    }
+    assert!(features.contains("database") && features.contains("http"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_connector_removed_by_hand_stays_off() {
+    let root = scratch("declined-bridge");
+    let project = new_project(&root, "app", Profile::Http, &["view"]);
+    assert!(enabled(&project).contains("view-http"));
+    remove_features(&project, &strings(&["view-http"]), false).unwrap();
+    assert!(enabled(&project).contains("view"));
+    add_features(&project, &strings(&["cache"]), false).unwrap();
+    assert!(!enabled(&project).contains("view-http"));
+    fs::remove_dir_all(root).unwrap();
 }

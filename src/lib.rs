@@ -45,8 +45,8 @@ pub mod prelude {
     #[cfg(feature = "authentication")]
     pub use crate::authentication::AuthConfig;
     pub use crate::core::{
-        Application, ApplicationBuilder, ApplicationKey, Command, CommandContext, CommandFuture,
-        CommandResult, Config, ConsoleKernel, Container, CorrelationId, ExecutionMode,
+        Application, ApplicationBuilder, ApplicationConfig, ApplicationKey, Command,
+        CommandContext, CommandFuture, CommandResult, Config, ConsoleKernel, Container, CorrelationId, ExecutionMode,
         FrameworkError, InitContext, Lifecycle, Module, ModuleContext, ModuleFuture,
         ModuleSelection, RegisterContext, Result,
     };

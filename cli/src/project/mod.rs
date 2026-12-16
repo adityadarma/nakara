@@ -72,7 +72,7 @@ pub enum NakaraSource {
     Registry {
         version: String,
     },
-    /// A local checkout of `crates/nakara`, relative to the current directory.
+    /// A local checkout of the `nakara` repository root, relative to the current directory.
     Path(PathBuf),
     Git {
         url: String,
@@ -156,7 +156,7 @@ pub fn catalog(root: &Path) -> Result<(Vec<String>, Vec<DriverChoice>)> {
     let graph = resolve(&manifest, root)?;
     let all: BTreeSet<String> = graph.available().into_iter().map(str::to_owned).collect();
     let graph = resolve(&write_features(&manifest, &all)?, root)?;
-    let features = graph.available().into_iter().map(str::to_owned).collect();
+    let features = pickable(&graph);
     let drivers = graph
         .drivers()
         .into_iter()
@@ -216,6 +216,17 @@ pub fn install_driver_dependencies(root: &Path, selections: &[String]) -> Result
     Ok(changed)
 }
 
+/// Features a person chooses between. Connector features are left out: the
+/// CLI turns them on once the features they connect are on.
+fn pickable(graph: &Graph) -> Vec<String> {
+    graph
+        .available()
+        .into_iter()
+        .filter(|feature| !graph.is_bridge(feature))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Catalog used before `new` has created a manifest. `source` has the same
 /// meaning as `NewProject::source`.
 pub fn new_catalog(base: &Path, source: &NakaraSource) -> Result<(Vec<String>, Vec<DriverChoice>)> {
@@ -225,7 +236,7 @@ pub fn new_catalog(base: &Path, source: &NakaraSource) -> Result<(Vec<String>, V
     let graph = resolve(&manifest, base)?;
     let all: BTreeSet<String> = graph.available().into_iter().map(str::to_owned).collect();
     let graph = resolve(&write_features(&manifest, &all)?, base)?;
-    let features = graph.available().into_iter().map(str::to_owned).collect();
+    let features = pickable(&graph);
     let drivers = graph
         .drivers()
         .into_iter()
@@ -284,6 +295,7 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
         graph.validate_feature(feature)?;
     }
     graph.add_implied(&mut features);
+    graph.add_bridges(&mut features, &BTreeSet::new());
     graph.add_default_drivers(&mut features);
 
     let mut changes = Changes::new(&root);
@@ -307,7 +319,7 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     );
     changes.write(
         "src/config/app.rs",
-        include_str!("../../../core/stubs/config/app.rs").into(),
+        include_str!("../../../crates/core/stubs/config/app.rs").into(),
     );
     changes.write(
         "src/providers.rs",
@@ -315,7 +327,7 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     );
     changes.write(
         ".env.example",
-        "RUST_LOG=info\n# Generate with: openssl rand -base64 48 | tr -d '\\n'\nAPP_KEY=replace-with-a-random-secret-at-least-32-bytes\n".into(),
+        "RUST_LOG=info\n# Generate with: openssl rand -base64 48 | tr -d '\\n'\nAPP_KEY=replace-with-a-random-secret-at-least-32-bytes\n# IANA timezone name, for example Asia/Jakarta. Defaults to UTC.\nAPP_TIMEZONE=UTC\n".into(),
     );
     let (package, profile) = graph.profile(options.profile.name())?;
     changes.write("src/kernel.rs", package.stub(&profile.kernel).into());
@@ -344,8 +356,15 @@ pub fn add_features(root: &Path, additions: &[String], dry_run: bool) -> Result<
     for feature in additions {
         before.validate_feature(feature)?;
     }
+    // A connector that was already possible and is off was turned off on
+    // purpose; only connectors this command makes possible are enabled.
+    let declined = before.pending_bridges(&features);
     features.extend(additions.iter().cloned());
     before.add_implied(&mut features);
+    let connected = before.add_bridges(&mut features, &declined);
+    for bridge in &connected {
+        changes.notes.push(bridge_note("enabled", &before, bridge));
+    }
     let manifest = write_features(&manifest, &features)?;
     let after = resolve(&manifest, root)?;
     let mut with_defaults = features.clone();
@@ -399,6 +418,7 @@ pub fn remove_features(root: &Path, removals: &[String], dry_run: bool) -> Resul
     let mut with_removed = features.clone();
     with_removed.extend(removals.iter().cloned());
     let before = resolve(&write_features(&manifest, &with_removed)?, root)?;
+    let original = features.clone();
     for feature in removals {
         before.validate_feature(feature)?;
         features.remove(feature);
@@ -406,6 +426,15 @@ pub fn remove_features(root: &Path, removals: &[String], dry_run: bool) -> Resul
         // owner, so they leave with it.
         let prefix = format!("{feature}-");
         features.retain(|name| !name.starts_with(&prefix) || removals.contains(name));
+    }
+    // Connectors leave with any feature they connect.
+    let mut gone: BTreeSet<String> = original.difference(&features).cloned().collect();
+    gone.extend(removals.iter().cloned());
+    before.drop_bridges(&mut features, &gone);
+    for bridge in original.iter().filter(|name| {
+        before.is_bridge(name) && !features.contains(*name) && !removals.contains(name)
+    }) {
+        changes.notes.push(bridge_note("disabled", &before, bridge));
     }
     for feature in removals {
         let dependents = before.dependents(feature, &features);
@@ -993,6 +1022,13 @@ fn validate_project_name(name: &str) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn bridge_note(action: &str, graph: &Graph, bridge: &str) -> String {
+    format!(
+        "{action} `{bridge}` (connects {})",
+        join_quoted(&graph.bridge_needs(bridge))
+    )
 }
 
 fn join_quoted(items: &[&str]) -> String {

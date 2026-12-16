@@ -83,6 +83,7 @@ jobs:
           - nakara-core
           - nakara-http
           - nakara-authentication
+          - nakara-authentication-macros
           - nakara-crypt
           - nakara-hash
           - nakara-authorization
@@ -179,6 +180,16 @@ jobs:
             command: cargo check -p nakara --no-default-features --features view
           - name: facade-view-http
             command: cargo check -p nakara --no-default-features --features view-http
+          # Database rules must work with another ORM: no `nakara-database`.
+          - name: facade-validation-database-own-orm
+            command: cargo check -p nakara --no-default-features --features validation-database
+          - name: facade-validation-database-sqlite
+            command: cargo check -p nakara --no-default-features --features validation-database,database-sqlite
+          # Token and basic guards over the SQL user provider need no session.
+          - name: facade-authentication-database-no-session
+            command: cargo check -p nakara --no-default-features --features authentication-database,database-sqlite,hash-argon2id
+          - name: facade-authentication-database-session
+            command: cargo check -p nakara --no-default-features --features authentication-database,session,database-sqlite,hash-argon2id
           - name: crypt
             command: cargo test -p nakara-crypt
           - name: facade-crypt
@@ -280,7 +291,7 @@ jobs:
         run: |
           set -eu
           nakara="$GITHUB_WORKSPACE/target/debug/nakara"
-          framework="$GITHUB_WORKSPACE/crates/nakara"
+          framework="$GITHUB_WORKSPACE"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/generated-target"
           cd "$RUNNER_TEMP"
           "$nakara" new web --with database,session,cache,storage,redis,queue,authentication,validation,hash,authorization --nakara-path "$framework"

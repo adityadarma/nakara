@@ -235,6 +235,9 @@ impl Package {
 pub struct Graph {
     /// Features of the facade, as in its Cargo.toml.
     pub features: BTreeMap<String, Vec<String>>,
+    /// Connector features the CLI manages itself, each with the features it
+    /// waits for (`[package.metadata.nakara]` of the facade).
+    pub bridges: BTreeMap<String, Vec<String>>,
     /// Packages with an install declaration, in install order: every
     /// package comes after the present packages in its `after` list, ties
     /// broken by name.
@@ -354,6 +357,88 @@ impl Graph {
             })
             .map(String::as_str)
             .collect()
+    }
+
+    /// Whether `feature` is a connector the CLI turns on and off itself.
+    pub fn is_bridge(&self, feature: &str) -> bool {
+        self.bridges.contains_key(feature)
+    }
+
+    /// The features a bridge connects.
+    pub fn bridge_needs(&self, bridge: &str) -> Vec<&str> {
+        self.bridges
+            .get(bridge)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// Bridges that are off although every feature they connect is on.
+    pub fn pending_bridges(&self, features: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut probe = features.clone();
+        self.add_bridges(&mut probe, &BTreeSet::new())
+            .into_iter()
+            .collect()
+    }
+
+    /// Turns on every bridge whose features are all on, except those in
+    /// `skip`, and returns them. A bridge can connect other bridges and
+    /// enable more features, so this repeats until nothing changes.
+    pub fn add_bridges(
+        &self,
+        features: &mut BTreeSet<String>,
+        skip: &BTreeSet<String>,
+    ) -> Vec<String> {
+        let mut enabled = Vec::new();
+        loop {
+            self.add_implied(features);
+            let ready: Vec<String> = self
+                .bridges
+                .iter()
+                .filter(|(bridge, needs)| {
+                    !features.contains(*bridge)
+                        && !skip.contains(*bridge)
+                        && needs.iter().all(|need| features.contains(need))
+                })
+                .map(|(bridge, _)| bridge.clone())
+                .collect();
+            if ready.is_empty() {
+                return enabled;
+            }
+            features.extend(ready.iter().cloned());
+            enabled.extend(ready);
+        }
+    }
+
+    /// Turns off every enabled bridge that connects a feature in `gone`, and
+    /// returns them. Only bridges that lose a feature are touched, so a
+    /// bridge enabled by hand for other reasons stays.
+    pub fn drop_bridges(
+        &self,
+        features: &mut BTreeSet<String>,
+        gone: &BTreeSet<String>,
+    ) -> Vec<String> {
+        let mut gone = gone.clone();
+        let mut dropped = Vec::new();
+        loop {
+            let next: Vec<String> = self
+                .bridges
+                .iter()
+                .filter(|(bridge, needs)| {
+                    features.contains(*bridge) && needs.iter().any(|need| gone.contains(need))
+                })
+                .map(|(bridge, _)| bridge.clone())
+                .collect();
+            if next.is_empty() {
+                return dropped;
+            }
+            for bridge in next {
+                features.remove(&bridge);
+                gone.insert(bridge.clone());
+                dropped.push(bridge);
+            }
+        }
     }
 
     /// Adds every facade feature that the selected features enable, so
@@ -539,9 +624,64 @@ fn turned_on(
     })
 }
 
+/// Reads the connector features of the facade: `bridges` in
+/// `[package.metadata.nakara]` names them, each one waits for the facade
+/// features its own definition enables, and `bridge-requires` adds more.
+fn read_bridges(
+    metadata: Option<&serde_json::Value>,
+    features: &BTreeMap<String, Vec<String>>,
+) -> Result<BTreeMap<String, Vec<String>>> {
+    let Some(nakara) = metadata.and_then(|metadata| metadata.get("nakara")) else {
+        return Ok(BTreeMap::new());
+    };
+    let names: Vec<String> = match nakara.get("bridges") {
+        Some(value) => serde_json::from_value(value.clone())
+            .with_context(|| format!("`bridges` in `{FACADE}` must be a list of feature names"))?,
+        None => return Ok(BTreeMap::new()),
+    };
+    let extra: BTreeMap<String, Vec<String>> = match nakara.get("bridge-requires") {
+        Some(value) => serde_json::from_value(value.clone()).with_context(|| {
+            format!("`bridge-requires` in `{FACADE}` must map features to feature lists")
+        })?,
+        None => BTreeMap::new(),
+    };
+    let known = |name: &str| -> Result<()> {
+        if !features.contains_key(name) {
+            bail!("[package.metadata.nakara]: `{name}` is not a feature of `{FACADE}`");
+        }
+        Ok(())
+    };
+    for name in extra.keys() {
+        if !names.contains(name) {
+            bail!("`bridge-requires` names `{name}`, which is not listed in `bridges`");
+        }
+    }
+    let mut bridges = BTreeMap::new();
+    for bridge in &names {
+        known(bridge)?;
+        let mut needs: Vec<String> = features[bridge]
+            .iter()
+            .filter(|entry| entry.as_str() != bridge && features.contains_key(*entry))
+            .cloned()
+            .collect();
+        for name in extra.get(bridge).into_iter().flatten() {
+            known(name)?;
+            if !needs.contains(name) {
+                needs.push(name.clone());
+            }
+        }
+        if needs.is_empty() {
+            bail!("bridge `{bridge}` does not enable any other feature of `{FACADE}`");
+        }
+        bridges.insert(bridge.clone(), needs);
+    }
+    Ok(bridges)
+}
+
 fn graph(metadata: Metadata) -> Result<Graph> {
     let active = active(&metadata)?;
     let mut features = BTreeMap::new();
+    let mut bridges = BTreeMap::new();
     let mut packages = Vec::new();
     for package in metadata.packages {
         if !active.contains(&package.id) {
@@ -549,6 +689,7 @@ fn graph(metadata: Metadata) -> Result<Graph> {
         }
         if package.name == FACADE {
             features = package.features;
+            bridges = read_bridges(package.metadata.as_ref(), &features)?;
         }
         let Some(install) = package
             .metadata
@@ -589,6 +730,7 @@ fn graph(metadata: Metadata) -> Result<Graph> {
     check_conflicts(&packages)?;
     Ok(Graph {
         features,
+        bridges,
         packages: order(packages)?,
     })
 }

@@ -98,6 +98,7 @@ fn renders_depends_on_from_present_after_packages() {
     );
     let graph = |names: &[&str]| Graph {
         features: BTreeMap::new(),
+        bridges: BTreeMap::new(),
         packages: names
             .iter()
             .map(|name| provider(name, &[], "Box::new(M),"))
@@ -129,4 +130,94 @@ fn renders_depends_on_from_present_after_packages() {
         assert!(!session.is_entry(line), "{line}");
     }
     assert_eq!(session.dependencies(&graph(&["nakara-redis"])), ["redis"]);
+}
+
+#[test]
+fn bridges_chain_and_leave_with_their_features() {
+    let features = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+    let graph = Graph {
+        features: BTreeMap::new(),
+        bridges: BTreeMap::from([
+            ("a-b".to_owned(), vec!["a".to_owned(), "b".to_owned()]),
+            ("a-b-c".to_owned(), vec!["a-b".to_owned(), "c".to_owned()]),
+        ]),
+        packages: Vec::new(),
+    };
+    let mut on = features(&["a", "c"]);
+    assert!(graph.add_bridges(&mut on, &BTreeSet::new()).is_empty());
+    on.insert("b".to_owned());
+    assert_eq!(
+        graph.add_bridges(&mut on, &BTreeSet::new()),
+        ["a-b", "a-b-c"]
+    );
+    assert_eq!(on, features(&["a", "b", "c", "a-b", "a-b-c"]));
+
+    // A declined bridge is skipped, and so is what depends on it.
+    let mut on = features(&["a", "b", "c"]);
+    let declined = features(&["a-b"]);
+    assert!(graph.add_bridges(&mut on, &declined).is_empty());
+    assert_eq!(graph.pending_bridges(&on), features(&["a-b", "a-b-c"]));
+
+    let mut on = features(&["a", "b", "c", "a-b", "a-b-c"]);
+    on.remove("b");
+    assert_eq!(
+        graph.drop_bridges(&mut on, &features(&["b"])),
+        ["a-b", "a-b-c"]
+    );
+    assert_eq!(on, features(&["a", "c"]));
+}
+
+#[test]
+fn bridges_read_their_needs_from_the_feature_definitions() {
+    let features: BTreeMap<String, Vec<String>> = [
+        ("view", vec!["dep:nakara-view"]),
+        ("http", vec!["dep:nakara-http"]),
+        ("database", vec!["dep:nakara-database"]),
+        ("validation", vec!["dep:nakara-validation"]),
+        (
+            "view-http",
+            vec!["view", "http", "nakara-view/http", "dep:nakara-view"],
+        ),
+        (
+            "validation-database",
+            vec![
+                "validation",
+                "http",
+                "nakara-validation/database-rules",
+                "nakara-database?/validation",
+            ],
+        ),
+    ]
+    .into_iter()
+    .map(|(name, entries)| {
+        (
+            name.to_owned(),
+            entries.into_iter().map(str::to_owned).collect(),
+        )
+    })
+    .collect();
+    let metadata = serde_json::json!({ "nakara": {
+        "bridges": ["view-http", "validation-database"],
+        "bridge-requires": { "validation-database": ["database"] },
+    }});
+    let bridges = read_bridges(Some(&metadata), &features).unwrap();
+    assert_eq!(bridges["view-http"], ["view", "http"]);
+    assert_eq!(
+        bridges["validation-database"],
+        ["validation", "http", "database"]
+    );
+
+    for bad in [
+        serde_json::json!({ "nakara": { "bridges": ["missing"] } }),
+        serde_json::json!({ "nakara": { "bridges": ["view"] } }),
+        serde_json::json!({ "nakara": { "bridges": ["view-http"],
+            "bridge-requires": { "validation-database": ["database"] } } }),
+        serde_json::json!({ "nakara": { "bridges": ["view-http"],
+            "bridge-requires": { "view-http": ["missing"] } } }),
+    ] {
+        assert!(read_bridges(Some(&bad), &features).is_err(), "{bad}");
+    }
+    assert!(read_bridges(None, &features).unwrap().is_empty());
 }

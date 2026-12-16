@@ -2,13 +2,17 @@ mod project;
 
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use project::{GitReference, NakaraSource, NewProject, Profile};
+
+/// Framework release that new projects depend on by default. It is separate
+/// from this CLI's own version; a test keeps it equal to the workspace version.
+const FRAMEWORK_VERSION: &str = "0.1.0";
 
 #[derive(Parser)]
 #[command(name = "nakara", about = "Local development CLI", version)]
@@ -35,7 +39,7 @@ enum Commands {
         /// `--driver session=redis`. May be repeated.
         #[arg(long = "driver", value_delimiter = ',')]
         drivers: Vec<String>,
-        /// Use a local checkout of `crates/nakara` instead of crates.io.
+        /// Use a local checkout of the `nakara` repository root instead of crates.io.
         #[arg(long, conflicts_with_all = ["nakara_git", "nakara_version"])]
         nakara_path: Option<PathBuf>,
         /// Take the framework from a git repository instead of crates.io,
@@ -51,7 +55,7 @@ enum Commands {
         /// Git commit for `--nakara-git`.
         #[arg(long, requires = "nakara_git", conflicts_with_all = ["nakara_branch", "nakara_tag"])]
         nakara_rev: Option<String>,
-        #[arg(long, default_value = env!("CARGO_PKG_VERSION"))]
+        #[arg(long, default_value = FRAMEWORK_VERSION)]
         nakara_version: String,
     },
     /// Enable Nakara features and wire their config, provider, source
@@ -133,18 +137,16 @@ fn main() -> Result<()> {
             let parent = std::env::current_dir()?;
             let (available, declared_drivers) = project::new_catalog(&parent, &source)?;
             if features.is_empty() && drivers.is_empty() && modules.is_empty() {
-                features = choose("Features to include", &available)?;
-                drivers = choose_drivers(&declared_drivers)?;
-                features.extend(project::driver_features_from_catalog(
+                (features, drivers) = choose_features_and_drivers(
+                    "Features to include",
+                    &available,
                     &declared_drivers,
-                    &drivers,
-                )?);
-            } else {
-                features.extend(project::driver_features_from_catalog(
-                    &declared_drivers,
-                    &drivers,
-                )?);
+                )?;
             }
+            features.extend(project::driver_features_from_catalog(
+                &declared_drivers,
+                &drivers,
+            )?);
             let root = project::create(
                 &parent,
                 NewProject {
@@ -171,8 +173,8 @@ fn main() -> Result<()> {
             let interactive = features.is_empty() && drivers.is_empty();
             let mut drivers = drivers;
             if interactive {
-                features = choose("Features to add", &available)?;
-                drivers = choose_drivers(&declared_drivers)?;
+                (features, drivers) =
+                    choose_features_and_drivers("Features to add", &available, &declared_drivers)?;
             }
             features.extend(project::driver_features(&root, &drivers)?);
             if features.is_empty() {
@@ -245,9 +247,31 @@ fn print_report(report: &project::Report, dry_run: bool) {
     println!("nakara features: {}", report.features.join(", "));
 }
 
+/// Pick zero or more options. A terminal gets a checkbox list (space toggles,
+/// enter confirms); piped input falls back to numbered lines so scripts keep
+/// working.
+fn choose(title: &str, options: &[String]) -> Result<Vec<String>> {
+    if options.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !(io::stdin().is_terminal() && io::stderr().is_terminal()) {
+        return choose_numbered(title, options);
+    }
+    let picked = dialoguer::MultiSelect::new()
+        .with_prompt(format!("{title} (space to select, enter to confirm)"))
+        .items(options)
+        .max_length(14)
+        .interact_opt()?
+        .ok_or_else(|| anyhow::anyhow!("selection cancelled"))?;
+    Ok(picked
+        .into_iter()
+        .map(|index| options[index].clone())
+        .collect())
+}
+
 /// Select zero or more numbered options. Empty input keeps the current set
 /// empty; this makes the prompt usable for crates that have no driver choice.
-fn choose(title: &str, options: &[String]) -> Result<Vec<String>> {
+fn choose_numbered(title: &str, options: &[String]) -> Result<Vec<String>> {
     println!("{title} (comma-separated numbers; empty for none):");
     for (index, option) in options.iter().enumerate() {
         println!("  {}. {option}", index + 1);
@@ -280,12 +304,42 @@ fn choose(title: &str, options: &[String]) -> Result<Vec<String>> {
     Ok(selected)
 }
 
-fn choose_drivers(drivers: &[project::DriverChoice]) -> Result<Vec<String>> {
-    let options: Vec<String> = drivers
+/// Features worth listing on their own. A feature such as `database-sqlite`
+/// only selects a driver, so it is offered under `database` instead.
+fn pickable_features(available: &[String], drivers: &[project::DriverChoice]) -> Vec<String> {
+    available
         .iter()
-        .map(|driver| format!("{}={}", driver.package, driver.name))
-        .collect();
-    choose("Drivers to enable", &options)
+        .filter(|feature| {
+            !drivers.iter().any(|driver| {
+                feature.starts_with(&format!("{}-", driver.package))
+                    && driver.features.contains(feature)
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+/// Asks for features first, then, for each chosen feature that declares
+/// drivers, which of them to enable. Returns the features and the
+/// `feature=driver` selections.
+fn choose_features_and_drivers(
+    title: &str,
+    available: &[String],
+    drivers: &[project::DriverChoice],
+) -> Result<(Vec<String>, Vec<String>)> {
+    let features = choose(title, &pickable_features(available, drivers))?;
+    let mut selections = Vec::new();
+    for feature in &features {
+        let names: Vec<String> = drivers
+            .iter()
+            .filter(|driver| driver.package == *feature)
+            .map(|driver| driver.name.clone())
+            .collect();
+        for name in choose(&format!("Drivers for {feature}"), &names)? {
+            selections.push(format!("{feature}={name}"));
+        }
+    }
+    Ok((features, selections))
 }
 
 fn application_root() -> Result<PathBuf> {

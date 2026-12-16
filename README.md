@@ -30,14 +30,28 @@ Applications depend on the `nakara` facade crate and pick features by name (`htt
 
 ## Quick start
 
-Build the CLI and create a project. Until the crates are on crates.io, take the framework from git with `--nakara-git` (add `--nakara-tag`, `--nakara-branch`, or `--nakara-rev` to pin it), or point at a local checkout with `--nakara-path`:
+Install the CLI, then create a project.
 
 ```bash
-cargo install --git https://github.com/adityadarma/nakara nakara-cli
+# Prebuilt binary from the latest CLI release (Linux, macOS, Windows):
+curl -fsSL https://github.com/adityadarma/nakara/releases/latest/download/install.sh | bash
+# A specific CLI version, or another directory:
+#   NAKARA_VERSION=0.1.0 NAKARA_INSTALL_DIR=~/bin ./install.sh
+
+# Or build from source:
+#   cargo install --git https://github.com/adityadarma/nakara nakara-cli
+#   cargo install --path cli        # from a checkout
+
+nakara --version
+```
+
+Until the crates are on crates.io, take the framework from git with `--nakara-git` (add `--nakara-tag`, `--nakara-branch`, or `--nakara-rev` to pin it), or point at a local checkout with `--nakara-path`:
+
+```bash
 nakara new blog --profile http --with database --driver database=sqlite \
   --nakara-git https://github.com/adityadarma/nakara
 # or, from a checkout:
-#   nakara new blog ... --nakara-path /path/to/nakara/crates/nakara
+#   nakara new blog ... --nakara-path /path/to/nakara
 cd blog
 cargo run -- migrate
 cargo run -- serve
@@ -62,6 +76,14 @@ The `nakara` binary manages projects. It is separate from the application and ne
 | `nakara package:add <crate> [--path dir]` | Add a third-party package that declares install stubs ([`docs/packages.md`](docs/packages.md)) |
 | `nakara make:module <name>` | Create an HTTP feature module and register its routes |
 | `nakara doctor` | Show enabled features and missing or leftover wiring |
+
+### Releasing the CLI
+
+The CLI has its own version (`version` in `cli/Cargo.toml`), separate from the framework version in `[workspace.package]`. The CLI is released by hand. To ship a CLI change, bump that version (and `Cargo.lock`), merge to `main`, then run the "Release CLI" workflow (`.github/workflows/release-cli.yml`) from `main`. It builds all platforms and publishes the release `cli-v<version>`, and fails if that version is already released. `install.sh` installs the latest CLI release, or a specific one with `NAKARA_VERSION=0.1.1`.
+
+The framework is released by pushing a tag `v<version>` that matches `[workspace.package]` (`.github/workflows/release.yml`). It creates a GitHub release that is never marked latest, so `install.sh` keeps installing the CLI.
+
+New projects depend on the framework version in `FRAMEWORK_VERSION` (`cli/src/main.rs`), not on the CLI version. A test keeps it equal to the workspace version.
 
 ## Application commands
 
