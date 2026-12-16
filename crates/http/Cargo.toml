@@ -40,6 +40,12 @@ tracing-subscriber = { workspace = true }
 # What `nakara new` and `nakara add` copy into an application. Data only: the
 # CLI reads it with `cargo metadata` and never runs code from this package.
 # Stub paths are relative to `stubs/`; see docs/packages.md.
+[package.metadata.nakara.install]
+# The server is a choice: `http` alone has no adapter. `axum` is only the
+# fallback when no driver is picked (for example `--profile http` alone).
+default_driver = "axum"
+drivers = { axum = { features = ["http", "http-axum"] }, actix = { features = ["http", "http-actix"] } }
+
 [package.metadata.nakara.install.profile]
 name = "http"
 kernel = "kernel.rs"

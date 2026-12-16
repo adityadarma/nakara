@@ -9,7 +9,7 @@ A modular web and background-job framework for Rust. Every feature is its own cr
 | Area | Crate | Summary |
 | --- | --- | --- |
 | Core | `nakara-core` | Application lifecycle, modules, container, config, console commands, generators |
-| HTTP | `nakara-http` | Server-neutral kernel, router, middleware; Axum adapter (default), Actix Web optional |
+| HTTP | `nakara-http` | Server-neutral kernel, router, middleware; Axum or Actix Web adapter, chosen with `http-axum` or `http-actix` |
 | Database | `nakara-database` | SQLx + SeaQuery for SQLite, PostgreSQL, MySQL/MariaDB; ORM-style models and relations, migrations, seeders |
 | Authentication | `nakara-authentication` | `token`, `session`, and `basic` guards |
 | Authorization | `nakara-authorization` | Role and permission checks |

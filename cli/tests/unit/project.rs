@@ -47,6 +47,14 @@ fn driver_choices_enable_only_their_declared_facade_features() {
         driver_features_from_catalog(&drivers, &["mail=smtp".into()]).unwrap(),
         ["mail", "mail-smtp"]
     );
+    assert_eq!(
+        driver_features_from_catalog(&drivers, &["http=actix".into()]).unwrap(),
+        ["http", "http-actix"]
+    );
+    assert_eq!(
+        driver_features_from_catalog(&drivers, &["http=axum".into()]).unwrap(),
+        ["http", "http-axum"]
+    );
     assert!(driver_features_from_catalog(&drivers, &["session=missing".into()]).is_err());
 }
 
@@ -136,7 +144,7 @@ fn new_writes_package_stubs_and_build_limit() {
     let project = new_project(&root, "demo-api", Profile::Http, &["database", "session"]);
     let manifest = read(project.join("Cargo.toml"));
     assert!(manifest.contains(
-        "features = [\"database\", \"database-sqlite\", \"http\", \"logging\", \"session\"]"
+        "features = [\"database\", \"database-http\", \"database-sqlite\", \"http\", \"http-axum\", \"logging\", \"session\"]"
     ));
     assert!(manifest.contains("profile = \"http\""));
     assert!(read(project.join(".cargo/config.toml")).contains("jobs = 2"));
@@ -212,7 +220,7 @@ fn add_matches_new_and_remove_restores_the_project() {
     assert!(
         doctor(&plain)
             .unwrap()
-            .contains("nakara features: http, logging\n")
+            .contains("nakara features: http, http-axum, logging\n")
     );
     fs::remove_dir_all(root).unwrap();
     fs::remove_dir_all(expected).unwrap();
@@ -641,6 +649,7 @@ fn bridges_follow_the_features_they_connect() {
         "validation-multipart",
         "validation-database",
         "authentication-database",
+        "database-http",
     ] {
         assert!(!offered.contains(&bridge.to_owned()), "{bridge} is offered");
     }
@@ -658,6 +667,7 @@ fn bridges_follow_the_features_they_connect() {
         "validation-http",
         "validation-multipart",
         "validation-database",
+        "database-http",
     ] {
         assert!(features.contains(bridge), "{bridge} missing: {features:?}");
     }

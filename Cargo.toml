@@ -19,7 +19,7 @@ all-features = true
 # it off again when one of them goes. The interactive pickers do not list them;
 # `--with` still accepts them. Data only: the CLI reads it with `cargo metadata`.
 [package.metadata.nakara]
-bridges = ["view-http", "validation-http", "validation-multipart", "validation-database", "authentication-database"]
+bridges = ["view-http", "validation-http", "validation-multipart", "validation-database", "authentication-database", "database-http"]
 
 # Features a connector also waits for, although its definition does not enable
 # them. `validation-database` works with another ORM, so it does not enable
@@ -29,13 +29,15 @@ validation-database = ["database"]
 
 [features]
 default = ["logging"]
-full = ["logging", "http", "view", "view-http", "database", "hash-argon2id", "hash-bcrypt", "hash-scrypt", "database-sqlite", "database-postgres", "database-mysql", "crypt", "authorization", "session", "authentication", "validation-database", "queue", "schedule", "storage", "storage-s3", "mail-smtp", "mail-sendmail", "cache", "redis"]
+full = ["logging", "http-axum", "view", "view-http", "database", "hash-argon2id", "hash-bcrypt", "hash-scrypt", "database-sqlite", "database-postgres", "database-mysql", "crypt", "authorization", "session", "authentication", "validation-database", "queue", "schedule", "storage", "storage-s3", "mail-smtp", "mail-sendmail", "cache", "redis"]
 logging = ["nakara-core/logging", "dep:nakara-logging"]
-# HTTP with the built-in Axum adapter; also enables the Axum bridges of the
-# authentication, session, and validation crates when those are selected.
-http = ["dep:nakara-http", "nakara-http/axum"]
-# Adds the Actix Web adapter (`nakara::http::ActixAdapter`). Axum stays the
-# default; select Actix with `HttpKernel::adapter(ActixAdapter)`.
+# HTTP kernel, router, and middleware. It has no server: enable `http-axum` or
+# `http-actix` too, or pass your own adapter to `HttpKernel::adapter`.
+http = ["dep:nakara-http"]
+# Axum server (`nakara::http::AxumAdapter`).
+http-axum = ["http", "nakara-http/axum"]
+# Actix Web server (`nakara::http::ActixAdapter`). With both servers on, the
+# kernel defaults to Axum; select Actix with `HttpKernel::adapter(ActixAdapter)`.
 http-actix = ["http", "nakara-http/actix"]
 # `database` alone has no SQL driver; enable at least one `database-*` driver.
 database = ["dep:nakara-database", "nakara-database/scaffold"]

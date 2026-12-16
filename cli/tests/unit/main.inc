@@ -66,6 +66,8 @@ fn feature_picker_hides_features_that_only_select_a_driver() {
         "database-sqlite",
         "hash",
         "hash-argon2id",
+        "http",
+        "http-actix",
         "redis",
         "session",
         "storage",
@@ -76,6 +78,7 @@ fn feature_picker_hides_features_that_only_select_a_driver() {
     let drivers = [
         driver("database", "sqlite", &["database", "database-sqlite"]),
         driver("hash", "argon2id", &["hash", "hash-argon2id"]),
+        driver("http", "actix", &["http", "http-actix"]),
         driver("session", "redis", &["session", "redis"]),
         driver("storage", "s3", &["storage", "storage-s3"]),
     ];
@@ -85,6 +88,7 @@ fn feature_picker_hides_features_that_only_select_a_driver() {
             "database",
             "database-http",
             "hash",
+            "http",
             "redis",
             "session",
             "storage"
@@ -100,4 +104,23 @@ fn framework_version_matches_workspace_version() {
         manifest["workspace"]["package"]["version"].as_str(),
         Some(FRAMEWORK_VERSION)
     );
+}
+#[test]
+fn http_server_is_picked_as_a_driver_not_as_a_feature() {
+    let root = std::env::temp_dir().join(format!("nakara-cli-http-driver-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let source = NakaraSource::Path(Path::new(env!("CARGO_MANIFEST_DIR")).join(".."));
+    let (available, drivers) = project::new_catalog(&root, &source).unwrap();
+    let pickable = pickable_features(&available, &drivers);
+    assert!(pickable.contains(&"http".to_owned()), "{pickable:?}");
+    for hidden in ["http-axum", "http-actix", "database-http"] {
+        assert!(!pickable.contains(&hidden.to_owned()), "{hidden} is listed");
+    }
+    let names: Vec<_> = drivers
+        .iter()
+        .filter(|driver| driver.package == "http")
+        .map(|driver| driver.name.as_str())
+        .collect();
+    assert_eq!(names, ["actix", "axum"]);
+    fs::remove_dir_all(root).unwrap();
 }

@@ -141,6 +141,7 @@ fn main() -> Result<()> {
                     "Features to include",
                     &available,
                     &declared_drivers,
+                    &profile.feature().into_iter().collect::<Vec<_>>(),
                 )?;
             }
             features.extend(project::driver_features_from_catalog(
@@ -173,8 +174,12 @@ fn main() -> Result<()> {
             let interactive = features.is_empty() && drivers.is_empty();
             let mut drivers = drivers;
             if interactive {
-                (features, drivers) =
-                    choose_features_and_drivers("Features to add", &available, &declared_drivers)?;
+                (features, drivers) = choose_features_and_drivers(
+                    "Features to add",
+                    &available,
+                    &declared_drivers,
+                    &[],
+                )?;
             }
             features.extend(project::driver_features(&root, &drivers)?);
             if features.is_empty() {
@@ -326,10 +331,16 @@ fn choose_features_and_drivers(
     title: &str,
     available: &[String],
     drivers: &[project::DriverChoice],
+    implied: &[&str],
 ) -> Result<(Vec<String>, Vec<String>)> {
     let features = choose(title, &pickable_features(available, drivers))?;
     let mut selections = Vec::new();
-    for feature in &features {
+    let asked = implied
+        .iter()
+        .map(|feature| feature.to_string())
+        .filter(|feature| !features.contains(feature));
+    for feature in features.iter().cloned().chain(asked) {
+        let feature = &feature;
         let names: Vec<String> = drivers
             .iter()
             .filter(|driver| driver.package == *feature)

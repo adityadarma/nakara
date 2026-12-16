@@ -242,7 +242,7 @@ impl HttpKernel {
     pub async fn serve(mut self) -> Result<()> {
         let adapter = self.adapter.take().ok_or_else(|| {
             FrameworkError::Configuration(
-                "no HTTP server adapter: enable the `axum` or `actix` feature or call `HttpKernel::adapter`"
+                "no HTTP server adapter: enable the `axum` or `actix` feature of nakara-http (`http-axum` or `http-actix` on the `nakara` facade) or call `HttpKernel::adapter`"
                     .into(),
             )
         })?;

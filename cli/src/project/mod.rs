@@ -56,7 +56,7 @@ impl Profile {
     }
 
     /// The facade feature whose package provides this profile.
-    fn feature(self) -> Option<&'static str> {
+    pub fn feature(self) -> Option<&'static str> {
         match self {
             Self::Http => Some("http"),
             Self::Worker => Some("queue"),

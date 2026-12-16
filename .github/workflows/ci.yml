@@ -180,6 +180,11 @@ jobs:
             command: cargo check -p nakara --no-default-features --features view
           - name: facade-view-http
             command: cargo check -p nakara --no-default-features --features view-http
+          # `http` has no server of its own; each server feature builds alone.
+          - name: facade-http-axum
+            command: cargo check -p nakara --no-default-features --features http-axum
+          - name: facade-http-actix
+            command: cargo check -p nakara --no-default-features --features http-actix
           # Database rules must work with another ORM: no `nakara-database`.
           - name: facade-validation-database-own-orm
             command: cargo check -p nakara --no-default-features --features validation-database
