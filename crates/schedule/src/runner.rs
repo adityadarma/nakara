@@ -1,6 +1,7 @@
 use std::{collections::HashSet, future::Future, pin::Pin, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Duration as ChronoDuration, Timelike, Utc};
+use chrono_tz::Tz;
 use nakara_core::{Configuration, Container, CorrelationId, telemetry::redact_text};
 use sha2::{Digest, Sha256};
 use tokio::sync::{oneshot, watch};
@@ -90,16 +91,20 @@ pub struct ScheduleManager {
 
 impl ScheduleManager {
     /// Builds a validated manager from explicit definitions and a store.
-    /// Applications normally let `ScheduleModule` call this; it is public
-    /// for embedding and custom process kernels.
+    /// `default_timezone` applies to tasks without their own; the
+    /// application's is `ApplicationConfig::timezone_value`. Applications
+    /// normally let `ScheduleModule` call this; it is public for embedding
+    /// and custom process kernels.
     pub fn from_parts(
         definitions: Vec<crate::Schedule>,
+        default_timezone: Tz,
         config: &ScheduleConfig,
         store: Arc<dyn ScheduleStore>,
         container: Container,
     ) -> Result<Self, String> {
         Self::from_parts_with_clock(
             definitions,
+            default_timezone,
             config,
             store,
             container,
@@ -109,13 +114,13 @@ impl ScheduleManager {
 
     pub fn from_parts_with_clock(
         definitions: Vec<crate::Schedule>,
+        default_timezone: Tz,
         config: &ScheduleConfig,
         store: Arc<dyn ScheduleStore>,
         container: Container,
         clock: Arc<dyn ScheduleClock>,
     ) -> Result<Self, String> {
         config.validate()?;
-        let default_timezone = config.timezone_value()?;
         let lease_ttl = config.lease_ttl()?;
         let occurrence_ttl = config.occurrence_ttl()?;
         let mut names = HashSet::new();

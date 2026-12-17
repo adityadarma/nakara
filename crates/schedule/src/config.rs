@@ -1,13 +1,11 @@
 use std::{collections::BTreeMap, time::Duration};
 
-use chrono_tz::Tz;
 use nakara_core::{Configuration, Setting};
 
 /// Scheduler settings loaded by the application (`src/config/schedule.rs`).
 /// The scheduler itself never reads environment variables.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScheduleConfig {
-    timezone: Setting<String>,
     store: Setting<String>,
     pub stores: BTreeMap<String, ScheduleStoreConfig>,
     lease_seconds: Setting<u64>,
@@ -21,24 +19,16 @@ impl Default for ScheduleConfig {
 }
 
 impl ScheduleConfig {
-    pub const DEFAULT_TIMEZONE: &'static str = "UTC";
     pub const DEFAULT_LEASE_SECONDS: u64 = 60;
     pub const DEFAULT_OCCURRENCE_SECONDS: u64 = 86_400;
 
     pub fn new(store: impl Into<Setting<String>>) -> Self {
         Self {
-            timezone: Setting::Unset,
             store: store.into(),
             stores: BTreeMap::new(),
             lease_seconds: Setting::Unset,
             occurrence_seconds: Setting::Unset,
         }
-    }
-
-    /// Default IANA timezone inherited by tasks without an override.
-    pub fn timezone(mut self, timezone: impl Into<Setting<String>>) -> Self {
-        self.timezone = timezone.into();
-        self
     }
 
     pub fn store(
@@ -60,23 +50,6 @@ impl ScheduleConfig {
     pub fn occurrence_seconds(mut self, seconds: impl Into<Setting<u64>>) -> Self {
         self.occurrence_seconds = seconds.into();
         self
-    }
-
-    pub fn timezone_name(&self) -> Result<String, String> {
-        let timezone = self
-            .timezone
-            .resolve(Self::DEFAULT_TIMEZONE.into())
-            .map_err(|error| error.to_string())?;
-        timezone
-            .parse::<Tz>()
-            .map(|_| timezone.clone())
-            .map_err(|_| format!("timezone `{timezone}` is not a valid IANA timezone"))
-    }
-
-    pub fn timezone_value(&self) -> Result<Tz, String> {
-        self.timezone_name()?
-            .parse()
-            .map_err(|_| "timezone validation changed unexpectedly".into())
     }
 
     pub fn store_name(&self) -> Result<&str, String> {
@@ -115,7 +88,6 @@ impl ScheduleConfig {
 
 impl Configuration for ScheduleConfig {
     fn validate(&self) -> Result<(), String> {
-        self.timezone_name()?;
         self.store_name()?;
         self.lease_ttl()?;
         self.occurrence_ttl()?;

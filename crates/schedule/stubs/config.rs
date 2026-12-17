@@ -1,11 +1,11 @@
 use nakara::core::env::{self, EnvError};
 use nakara::schedule::ScheduleConfig;
 
-/// Scheduler default timezone and coordination store. A task may override
-/// the IANA timezone in `src/schedules/mod.rs`.
+/// Scheduler coordination store. Tasks use the application timezone
+/// (`APP_TIMEZONE`, `src/config/app.rs`); a task overrides it in
+/// `src/schedules/mod.rs`.
 pub fn schedule() -> Result<ScheduleConfig, EnvError> {
-    let config = ScheduleConfig::new(env::string("SCHEDULE_STORE").default("{default}"))
-        .timezone(env::string("SCHEDULE_TIMEZONE").default("UTC"));
+    let config = ScheduleConfig::new(env::string("SCHEDULE_STORE").default("{default}"));
 {drivers}
     Ok(config)
 }

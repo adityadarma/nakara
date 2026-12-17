@@ -2,7 +2,7 @@
 
 `nakara-crypt` mengenkripsi string, bytes, dan nilai field terserialisasi menggunakan AES-256-GCM. Semua ciphertext mempunyai format versioned `nakara:v1:<key-id>:<nonce>:<ciphertext>` dengan base64url tanpa padding. Format ini memuat autentikasi; ciphertext yang diubah atau dipindahkan ke context lain gagal didekripsi.
 
-Aktifkan feature `crypt`, lalu gunakan `nakara add crypt` untuk membuat `src/config/crypt.rs` dan mendaftarkan `CryptModule`. Secret aplikasi dibaca oleh `nakara::core::ApplicationKey` dari `APP_KEY`.
+Aktifkan feature `crypt`, lalu gunakan `nakara add crypt` untuk membuat `src/config/crypt.rs` dan mendaftarkan `CryptModule`. Secret aplikasi berasal dari `APP_KEY`, dibaca di `src/config/app.rs` sebagai bagian `nakara::core::ApplicationConfig`.
 
 `APP_KEY` harus memiliki setidaknya **32 byte acak**. Simpan di secret manager atau environment deployment, bukan repository. `nakara-crypt` menurunkan key AES-256-GCM secara domain-separated dari nilai tersebut. Contoh pembuatan key:
 

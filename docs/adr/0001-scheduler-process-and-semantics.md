@@ -67,7 +67,7 @@ Schedule::new(CleanupReports)
     .timezone("Asia/Makassar")
 ```
 
-The application config loader may read `SCHEDULE_TIMEZONE`; `nakara-schedule` itself never reads environment variables. Every timezone is an IANA name parsed by `chrono-tz` (`UTC`, `Asia/Jakarta`, `Europe/Berlin`, and so on). A task without `.timezone(..)` inherits `ScheduleConfig`; an unset application default is UTC. Invalid timezone names and expressions fail startup before a task runs. The resolved timezone is shown by `schedule:list` and included in task telemetry.
+The application timezone is `ApplicationConfig::timezone` (`APP_TIMEZONE`), shared by every execution mode. `ScheduleConfig` has no timezone of its own; `nakara-schedule` itself never reads environment variables. Every timezone is an IANA name parsed by `chrono-tz` (`UTC`, `Asia/Jakarta`, `Europe/Berlin`, and so on). A task without `.timezone(..)` inherits the application timezone; when that is unset it is UTC. Invalid timezone names and expressions fail startup before a task runs. The resolved timezone is shown by `schedule:list` and included in task telemetry.
 
 The engine iterates UTC minute instants and tests their local representation against the expression. Therefore:
 

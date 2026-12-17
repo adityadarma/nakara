@@ -29,6 +29,7 @@ impl ScheduledTask for Count {
 fn build_manager(definitions: Vec<Schedule>) -> ScheduleManager {
     ScheduleManager::from_parts(
         definitions,
+        Tz::UTC,
         &ScheduleConfig::default(),
         Arc::new(MemoryScheduleStore::new()),
         Container::new(),
@@ -257,6 +258,7 @@ async fn long_task_renews_its_overlap_lease() {
             })
             .without_overlapping(),
         ],
+        Tz::UTC,
         &config,
         store.clone(),
         Container::new(),
@@ -284,6 +286,7 @@ fn one_server_rejects_a_process_local_store() {
             })
             .on_one_server(),
         ],
+        Tz::UTC,
         &ScheduleConfig::default(),
         Arc::new(MemoryScheduleStore::new()),
         Container::new(),
@@ -371,6 +374,7 @@ async fn work_loop_uses_injected_clock_and_bounded_catch_up() {
             })
             .catch_up(Duration::from_secs(2 * 60)),
         ],
+        Tz::UTC,
         &ScheduleConfig::default(),
         Arc::new(MemoryScheduleStore::new()),
         Container::new(),
@@ -412,6 +416,7 @@ async fn shutdown_stops_new_ticks_but_waits_for_current_task() {
             started: started.clone(),
             release: release.clone(),
         })],
+        Tz::UTC,
         &ScheduleConfig::default(),
         Arc::new(MemoryScheduleStore::new()),
         Container::new(),
@@ -482,6 +487,7 @@ async fn tasks_run_inside_the_task_scopes_of_the_managers_container() {
     container.bind(nakara_core::TaskScopes::new().with(Scoped));
     let manager = ScheduleManager::from_parts(
         vec![Schedule::new(ReadsScope(seen.clone())).daily_at("07:00")],
+        Tz::UTC,
         &ScheduleConfig::default(),
         Arc::new(MemoryScheduleStore::new()),
         container,

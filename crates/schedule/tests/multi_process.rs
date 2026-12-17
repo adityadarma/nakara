@@ -92,11 +92,17 @@ fn process_child() {
             Client::open(url).unwrap(),
             namespace,
         ));
-        let report = ScheduleManager::from_parts(vec![schedule], &config, store, Container::new())
-            .unwrap()
-            .run_tick(at)
-            .await
-            .unwrap();
+        let report = ScheduleManager::from_parts(
+            vec![schedule],
+            chrono_tz::UTC,
+            &config,
+            store,
+            Container::new(),
+        )
+        .unwrap()
+        .run_tick(at)
+        .await
+        .unwrap();
         assert_eq!(report.occurrences.len(), 1);
     });
 }

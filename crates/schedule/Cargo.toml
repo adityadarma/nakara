@@ -36,7 +36,7 @@ config = { name = "schedule", stub = "config.rs" }
 provider = { name = "schedule", import = "use nakara::schedule::ScheduleModule;", entry = "Box::new(ScheduleModule::new(){depends_on}.source(crate::schedules::ApplicationSchedules))," }
 module = "schedules"
 files = [{ stub = "schedules/mod.rs", path = "src/schedules/mod.rs" }]
-env = ["SCHEDULE_STORE={default}", "SCHEDULE_TIMEZONE=UTC"]
+env = ["SCHEDULE_STORE={default}"]
 
 [package.metadata.nakara.install.profile]
 name = "scheduler"

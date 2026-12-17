@@ -1,6 +1,9 @@
 use std::{collections::HashMap, sync::Arc};
 
-use nakara_core::{Configuration, ExecutionMode, FrameworkError, Module, RegisterContext, Result};
+use nakara_core::{
+    ApplicationConfig, Configuration, ExecutionMode, FrameworkError, Module, RegisterContext,
+    Result,
+};
 
 use crate::{
     MemoryScheduleStore, Schedule, ScheduleConfig, ScheduleManager, ScheduleSource, ScheduleStore,
@@ -65,6 +68,10 @@ impl Module for ScheduleModule {
     }
 
     fn register(&self, ctx: &mut RegisterContext<'_>) -> Result<()> {
+        let application = ctx.config::<ApplicationConfig>()?;
+        let timezone = application
+            .timezone_value()
+            .map_err(|error| FrameworkError::Configuration(format!("schedule: {error}")))?;
         let config = (*ctx.config::<ScheduleConfig>()?).clone();
         config
             .validate()
@@ -111,6 +118,7 @@ impl Module for ScheduleModule {
         };
         let manager = ScheduleManager::from_parts(
             self.definitions(),
+            timezone,
             &config,
             store,
             ctx.container().clone(),
@@ -128,3 +136,7 @@ impl Module for ScheduleModule {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/module.rs"]
+mod tests;
