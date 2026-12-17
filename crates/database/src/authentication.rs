@@ -9,7 +9,7 @@ use nakara_hash::{Hash, HashConfig};
 #[cfg(feature = "session")]
 use nakara_session::SessionManager;
 
-use crate::{Conditions, Model, QueryValue};
+use crate::{Conditions, Db, Model, QueryChain, QueryValue};
 
 /// A convention-based user provider backed by a Nakara ORM model.
 pub struct DatabaseUserProvider<U> {
@@ -97,6 +97,48 @@ where
                     ))
                 })?;
             Ok(self.hash.check(password, hash).await.then_some(user))
+        })
+    }
+
+    fn supports_remember(&self) -> bool {
+        self.config.remember_column.is_some()
+    }
+
+    fn remember_token(&self, id: U::Id) -> AuthFuture<'_, Option<String>> {
+        Box::pin(async move {
+            let Some(column) = &self.config.remember_column else {
+                return Ok(None);
+            };
+            let row = Db::table(&self.config.table)
+                .and_then(|query| query.select([column.as_str()]))
+                .and_then(|query| query.where_eq(&self.config.id_column, id))
+                .map_err(internal)?
+                .first()
+                .await
+                .map_err(internal)?;
+            let Some(row) = row else {
+                return Ok(None);
+            };
+            if row.is_null(column).map_err(internal)? {
+                return Ok(None);
+            }
+            row.try_get_text(column).map(Some).map_err(internal)
+        })
+    }
+
+    fn set_remember_token(&self, id: U::Id, hash: Option<String>) -> AuthFuture<'_, ()> {
+        Box::pin(async move {
+            let column = self.config.remember_column.as_ref().ok_or_else(|| {
+                internal("remember-me is off: set DatabaseProviderConfig::remember_column")
+            })?;
+            Db::update(&self.config.table)
+                .and_then(|query| query.set(column, hash))
+                .and_then(|query| query.where_eq(&self.config.id_column, id))
+                .map_err(internal)?
+                .execute()
+                .await
+                .map_err(internal)?;
+            Ok(())
         })
     }
 }

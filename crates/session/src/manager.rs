@@ -272,10 +272,16 @@ impl SessionManager {
     }
 
     fn set_cookie(&self, value: &str, max_age: u64) -> String {
+        self.cookie_with(&self.config.cookie, value, max_age)
+    }
+
+    /// A `Set-Cookie` value for another cookie of the application, with the
+    /// session cookie's `Path`, `Domain`, `Secure`, `SameSite`, and
+    /// `HttpOnly`. `max_age` 0 and an empty `value` clear it.
+    pub fn cookie_with(&self, name: &str, value: &str, max_age: u64) -> String {
         let config = &self.config;
         let mut cookie = format!(
-            "{}={value}; Path={}; Max-Age={max_age}; HttpOnly; SameSite={}",
-            config.cookie,
+            "{name}={value}; Path={}; Max-Age={max_age}; HttpOnly; SameSite={}",
             config.path,
             config.same_site.as_str()
         );

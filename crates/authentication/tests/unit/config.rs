@@ -107,3 +107,21 @@ fn validates_driver_settings_and_redacts_secrets() {
         "driver `token`: AUTH_TOKEN_TTL is invalid: bad digit"
     );
 }
+
+#[test]
+fn remember_seconds_defaults_to_thirty_days_and_must_be_positive() {
+    assert_eq!(
+        SessionDriverConfig::new().resolve(),
+        Ok(SessionDriverConfig::DEFAULT_REMEMBER_SECONDS)
+    );
+    assert_eq!(
+        SessionDriverConfig::new().remember_seconds(60_u64).resolve(),
+        Ok(60)
+    );
+    assert!(
+        SessionDriverConfig::new()
+            .remember_seconds(0_u64)
+            .resolve()
+            .is_err()
+    );
+}

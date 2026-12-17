@@ -26,12 +26,24 @@ pub struct AuthTicket {
     pub expires_in: Option<u64>,
     /// CSRF token the client sends with non-GET requests.
     pub csrf: Option<String>,
-    /// `Set-Cookie` values to send with the response, for custom guards.
-    /// The session guard sends none: the session middleware sets its cookie.
+    /// `Set-Cookie` values to send with the response: the session guard's
+    /// remember-me cookie, or one to clear it, and those of custom guards.
+    /// `apply_cookies` adds them to a response. The session middleware sets
+    /// the session cookie itself.
     pub cookies: Vec<String>,
 }
 
 impl AuthTicket {
+    /// Appends `cookies` to `response` as `Set-Cookie` headers. Call it on
+    /// the response of a login or logout handler.
+    pub fn apply_cookies(&self, response: &mut nakara_http::contract::HttpResponse) {
+        for cookie in &self.cookies {
+            if let Ok(value) = HeaderValue::from_str(cookie) {
+                response.headers_mut().append(header::SET_COOKIE, value);
+            }
+        }
+    }
+
     /// The RFC 6749 §5.1 body for a token ticket, or `None` for guards that
     /// issue no token.
     pub fn token_response(&self) -> Option<TokenResponse> {
@@ -127,8 +139,9 @@ pub trait Guard<U: Authenticatable>: Send + Sync {
     }
 
     /// Issues a credential for `user` on the request in `parts`. `remember`
-    /// asks for a long-lived credential where the driver supports one; no
-    /// built-in driver does yet.
+    /// asks for a long-lived credential where the driver supports one: the
+    /// session guard sets a remember-me cookie (see `AuthTicket::cookies`).
+    /// Token and basic guards ignore it; tokens have their own expiry.
     fn login<'a>(
         &'a self,
         parts: &'a Parts,

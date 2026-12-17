@@ -129,6 +129,9 @@ pub struct DatabaseProviderConfig {
     pub id_column: String,
     pub uid_column: String,
     pub password_column: String,
+    /// Text column (`VARCHAR(64)` or longer, nullable) that keeps the hash of
+    /// the user's remember-me token. `None` turns remember-me off.
+    pub remember_column: Option<String>,
 }
 
 impl Default for DatabaseProviderConfig {
@@ -138,6 +141,7 @@ impl Default for DatabaseProviderConfig {
             id_column: "id".into(),
             uid_column: "email".into(),
             password_column: "password".into(),
+            remember_column: None,
         }
     }
 }
@@ -160,6 +164,12 @@ impl DatabaseProviderConfig {
     }
     pub fn password_column(mut self, value: impl Into<String>) -> Self {
         self.password_column = value.into();
+        self
+    }
+    /// Enables remember-me, stored in this column of the users table, for
+    /// example `remember_token`.
+    pub fn remember_column(mut self, value: impl Into<String>) -> Self {
+        self.remember_column = Some(value.into());
         self
     }
 }
@@ -505,13 +515,40 @@ impl ThrottleConfig {
 /// Settings of a `session` driver. Where and how long sessions live is set
 /// once for the application in `nakara_session::SessionDriverConfig`; a session
 /// guard only keeps its user id in the session, under `login_<guard>`.
-/// Remember-me settings are planned here.
+///
+/// Remember-me needs a `UserProvider` that stores tokens
+/// (`supports_remember`); the cookie is `remember_<guard>`, with the
+/// attributes of the session cookie.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SessionDriverConfig {}
+pub struct SessionDriverConfig {
+    remember_seconds: Setting<u64>,
+}
 
 impl SessionDriverConfig {
+    /// 30 days.
+    pub const DEFAULT_REMEMBER_SECONDS: u64 = 30 * 24 * 3600;
+
+    /// Every value at the framework default.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// How long the remember-me cookie lives. Greater than zero. Defaults to
+    /// 30 days.
+    pub fn remember_seconds(mut self, seconds: impl Into<Setting<u64>>) -> Self {
+        self.remember_seconds = seconds.into();
+        self
+    }
+
+    pub(crate) fn resolve(&self) -> Result<u64, String> {
+        let seconds = self
+            .remember_seconds
+            .resolve(Self::DEFAULT_REMEMBER_SECONDS)
+            .map_err(env)?;
+        if seconds == 0 {
+            return Err("remember_seconds must be greater than zero".into());
+        }
+        Ok(seconds)
     }
 }
 
@@ -531,7 +568,7 @@ fn is_name(value: &str) -> bool {
 fn validate_driver(driver: &DriverConfig) -> Result<(), String> {
     match driver {
         DriverConfig::Token(token) => token.resolve().map(|_| ()),
-        DriverConfig::Session(_) => Ok(()),
+        DriverConfig::Session(session) => session.resolve().map(|_| ()),
         DriverConfig::Basic(basic) => basic.resolve().map(|_| ()),
         DriverConfig::Custom(kind) => {
             if !is_name(kind) || BUILT_IN.contains(&kind.as_str()) {

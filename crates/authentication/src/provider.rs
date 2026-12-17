@@ -1,4 +1,4 @@
-use crate::AuthFuture;
+use crate::{AuthError, AuthFuture};
 
 /// The application's user model.
 /// Only the identifier is required: passwords are checked by the
@@ -35,4 +35,29 @@ pub trait UserProvider<U: Authenticatable>: Send + Sync + 'static {
         uid: &'a str,
         password: &'a str,
     ) -> AuthFuture<'a, Option<U>>;
+
+    /// Whether this provider keeps remember-me tokens, for example in a
+    /// `remember_token` column of the users table. The session guard refuses
+    /// `login(.., remember = true)` when it does not.
+    fn supports_remember(&self) -> bool {
+        false
+    }
+
+    /// The SHA-256 hash stored by `set_remember_token`; `None` when the user
+    /// has none or does not exist. Only the hash is ever stored, never the
+    /// token in the cookie.
+    fn remember_token(&self, _id: U::Id) -> AuthFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    /// Stores `hash` as the user's one remember-me token, replacing the
+    /// previous one, or removes it with `None`. A user therefore has one
+    /// remembered browser at a time: remembering a new login ends the old one.
+    fn set_remember_token(&self, _id: U::Id, _hash: Option<String>) -> AuthFuture<'_, ()> {
+        Box::pin(async {
+            Err(AuthError::Internal(
+                "this UserProvider does not store remember tokens".into(),
+            ))
+        })
+    }
 }
