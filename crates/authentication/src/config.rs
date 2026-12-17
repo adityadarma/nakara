@@ -555,8 +555,9 @@ impl SessionDriverConfig {
 const BUILT_IN: [&str; 3] = ["token", "session", "basic"];
 
 /// Guard names are stored with each token/session credential, so guard and
-/// driver names are kept short and simple.
-fn is_name(value: &str) -> bool {
+/// driver names are kept short and simple. 16 is the width of the `guard`
+/// column of the access token table.
+pub(crate) fn is_name(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 16
         && value

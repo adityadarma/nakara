@@ -60,15 +60,21 @@ impl<I: Clone + Send + Sync + 'static> Clone for AccessTokens<I> {
 }
 
 impl<I: Clone + Send + Sync + 'static> AccessTokens<I> {
-    /// Fails when `config` is invalid.
+    /// Fails when `config` is invalid or `kind` is not a valid guard name.
     pub fn new(
         kind: impl Into<String>,
         store: Arc<dyn CredentialStore<I>>,
         config: &TokenDriverConfig,
     ) -> Result<Self, String> {
+        let kind = kind.into();
+        if !crate::config::is_name(&kind) {
+            return Err(format!(
+                "guard name `{kind}` must be 1-16 characters of a-z, 0-9, or _"
+            ));
+        }
         let config = config.resolve()?;
         Ok(Self {
-            kind: kind.into(),
+            kind,
             store,
             prefix: config.prefix,
             expiry: config.expiry,

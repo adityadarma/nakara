@@ -43,6 +43,15 @@ fn guard_and_drivers_must_reference_defined_keys() {
 }
 
 #[test]
+fn guard_names_fit_the_sixteen_character_guard_column() {
+    let longest = "a".repeat(16);
+    assert!(valid().guard(longest.as_str(), "token", "users").validate().is_ok());
+    let too_long = "a".repeat(17);
+    assert!(error(valid().guard(too_long.as_str(), "token", "users")).contains("guard name"));
+    assert!(error(valid().guard("", "token", "users")).contains("guard name"));
+}
+
+#[test]
 fn unset_driver_settings_use_framework_defaults() {
     let token = TokenDriverConfig::new().resolve().unwrap();
     assert_eq!(token.expiry, TokenExpiry::After(2592000));
