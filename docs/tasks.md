@@ -209,7 +209,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 ### [x] CLI-002 — Manage projects and framework features from the CLI (P2)
 
 **Completed:**
-- `nakara new <name> --profile http|worker|console --with <features>` creates a project with facade features, `src/{main,lib,kernel,providers}.rs`, `src/config/`, `src/modules/`, source registries, `.env.example`, and `.cargo/config.toml` with `jobs = 2`.
+- `nakara new <name> --profile http|worker|console --with <features>` creates a project with facade features, `src/{main,lib,kernel,providers}.rs`, `src/config/`, `src/modules/`, source registries, `.env.example`, and `.gitignore`.
 - `nakara add` and `nakara remove` edit the Cargo features and the wiring each feature owns: `src/config/<name>.rs` and its `configs!` entry in `config/mod.rs`, the import and entry in `providers.rs`, `pub mod database;`/`pub mod jobs;` in `lib.rs`, the source registries, and `.env.example` keys. Lines go above the `// nakara:*:end` markers; providers keep a fixed order (database, redis, cache, queue, session).
 - `new` and `add` share one code path, so `new --with X` and `new` followed by `add X` produce the same files.
 - Changes are prepared in memory and written only after every check passes. `--dry-run` lists them. `remove` refuses `logging`, refuses `http` while session/authentication/validation or `HttpKernel` remain, and refuses when a hand-edited line still uses the feature.
@@ -228,10 +228,11 @@ cargo test --manifest-path examples/worker/Cargo.toml
 ### [x] CLI-003 — Move controller, service, repository, and model generators out of the CLI (P2)
 
 **Completed:**
-- `nakara-core` (feature `scaffold`, default on, no dependencies) owns `make:controller`, `make:service`, and `make:repository`; `ConsoleKernel` registers them in every application. `nakara-database` owns `make:model` next to `make:migration` and `make:seeder`, and reuses the core helpers (`nakara_core::scaffold`).
+- `nakara-core` (feature `scaffold`, default on, no dependencies) owns `make:service`; `ConsoleKernel` registers them in every application. `nakara-http` (feature `scaffold`, default on) owns `make:module`, `make:controller`, and `make:middleware`, which `ConsoleServe::serve` registers next to `serve`. `nakara-database` owns `make:model` next to `make:migration` and `make:seeder`; both reuse the core helpers (`nakara_core::scaffold`).
 - Syntax: `make:<kind> [name] [--module <module> --single|--folder] [--force] [--dry-run]`. Inside a module, `--single` writes `modules/<module>/<kind>.rs` (name optional, defaults to the module) and `--folder` writes `modules/<module>/<kinds>/<name>.rs` plus its `mod.rs` (name required); one of them is required. Without `--module` the file is `src/<kinds>/<name>.rs`, and models keep honoring `[package.metadata.nakara.database] models`. `make:model` takes `[name] [table]` and, with `--module`, always writes `modules/<module>/models/<name>.rs` (no `--single`/`--folder`).
 - Declarations are inserted in alphabetical order inside the existing `mod` run, so generated code stays `cargo fmt --check` clean. Existing files are never overwritten without `--force`; `--dry-run` writes nothing.
-- `nakara-cli` keeps `new`, `add`, `remove`, `package:add`, `make:module`, `doctor`, and `about`; its `make:controller` and `make:service` were removed. `make:module` (and `new --module`) now writes only `mod.rs` with the `XxxRoutes` registration, so `--single` and `--folder` generators do not collide with pre-made files.
+- `nakara-cli` keeps `new`, `add`, `remove`, `package:add`, `doctor`, and `about`. `make:module` and `new --module` were removed from it: `make:module` runs in the application binary and writes only `mod.rs` with the `XxxRoutes` registration, so `--single` and `--folder` generators do not collide with pre-made files.
+- `nakara-http-macros` (`macros/http`) provides `#[controller]` with `#[get|post|put|patch|delete|head]`, `#[middleware(expr)]`, and `#[middleware_group("name")]`; it expands to an `impl RouteModule`. `make:controller --macro` generates that style, and the function style stays the default.
 
 **Acceptance:**
 - Core tests cover option parsing, `--single` and `--folder` placement, required-choice errors, unknown modules, keyword and path-escape names, `--force`, `--dry-run`, placement without a module, and declaration ordering. Database tests cover models in a module and in `src/models` (including `pub mod models;` in `lib.rs`).

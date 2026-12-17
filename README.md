@@ -71,10 +71,9 @@ The `nakara` binary manages projects. It is separate from the application and ne
 
 | Command | Purpose |
 | --- | --- |
-| `nakara new <name> [--profile http\|worker\|scheduler\|console] [--with a,b] [--driver pkg=driver] [--module name]` | Create a project |
+| `nakara new <name> [--profile http\|worker\|scheduler\|console] [--with a,b] [--driver pkg=driver]` | Create a project |
 | `nakara add [features]` / `nakara remove [features]` | Enable or disable features and their config, provider, registry, and `.env.example` wiring. Without arguments, an interactive list is shown. `--dry-run` previews changes |
 | `nakara package:add <crate> [--path dir]` | Add a third-party package that declares install stubs ([`docs/packages.md`](docs/packages.md)) |
-| `nakara make:module <name>` | Create an HTTP feature module and register its routes |
 | `nakara doctor` | Show enabled features and missing or leftover wiring |
 
 ### Releasing the CLI
@@ -91,9 +90,9 @@ Everything else runs through the application binary (`cargo run -- <command>`), 
 
 | Owner | Commands |
 | --- | --- |
-| Core | `make:controller`, `make:service`, `make:repository` |
+| Core | `make:service` |
 | Database | `migrate`, `migrate:status`, `migrate:rollback`, `db:seed`, `make:model`, `make:migration`, `make:seeder`, `make:{session,cache,queue}-table` |
-| HTTP | `serve` |
+| HTTP | `serve`, `make:module`, `make:controller [--macro]`, `make:middleware` |
 | Queue | `queue:work`, `queue:failed`, `queue:retry`, `queue:stats`, `queue:health`, `make:job` |
 | Schedule | `schedule:work`, `schedule:run`, `schedule:list` |
 | Cache / Session | `cache:clear`, `session:prune` |
@@ -117,7 +116,7 @@ Inside a module, `--single` or `--folder` is required, except for `make:model`, 
 src/
   config/       one file per config, listed once in config/mod.rs
   providers.rs  framework modules (database, redis, cache, queue, session, ...)
-  modules/      feature modules: controller, service, repository, routes
+  modules/      feature modules: controller, service, model, routes
   database/     migrations/ and seeders/
   kernel.rs     joins providers and modules for each process kind
   lib.rs        library root; main.rs is only the entry point

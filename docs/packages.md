@@ -9,14 +9,14 @@ The CLI reads declarations with `cargo metadata` and never runs package code. It
 | Owner | Stubs |
 | --- | --- |
 | `nakara-cli` | Application skeleton only: `src/lib.rs`, `src/providers.rs`, `src/config/mod.rs` (`cli/stubs/`) |
-| `nakara-core` | `console` profile: `kernel.rs`, `modules.rs`, `make/controller.stub`, `make/service.stub`, `make/repository.stub` |
-| `nakara-http` | `http` profile: `kernel.rs`, `modules.rs` |
+| `nakara-core` | `console` profile: `kernel.rs`, `modules.rs`, `make/service.stub` |
+| `nakara-http` | `http` profile: `kernel.rs`, `modules.rs`, `make/module.stub`, `make/controller.stub`, `make/controller_attributes.stub`, `make/middleware.stub` |
 | `nakara-queue` | `config.rs`, `jobs/mod.rs`, `worker` profile, `make/job.stub` |
 | `nakara-schedule` | `config.rs`, `schedules/mod.rs`, `scheduler` profile |
 | `nakara-database` | `config.rs`, `mod.rs`, `migrations/mod.rs`, `seeders/mod.rs`, `make/migration.stub`, `make/seeder.stub` |
 | `nakara-redis`, `nakara-cache`, `nakara-session`, `nakara-authentication`, `nakara-storage` | `config.rs` |
 
-`make:migration`, `make:seeder`, `make:model`, `make:job`, `make:controller`, `make:service`, and `make:repository` read their `make/*.stub` and registry stubs with `include_str!`. The registry that `nakara add database` creates is therefore the same file that `make:migration` expects.
+`make:migration`, `make:seeder`, `make:model`, `make:job`, `make:module`, `make:controller`, `make:middleware`, and `make:service` read their `make/*.stub` and registry stubs with `include_str!`. The registry that `nakara add database` creates is therefore the same file that `make:migration` expects.
 
 ## Format
 
