@@ -126,16 +126,6 @@ fn packages_without_a_chosen_driver_get_their_default_driver() {
     fs::remove_dir_all(root).unwrap();
 }
 
-#[test]
-fn http_profile_is_required_for_route_modules() {
-    let root = scratch("http-profile");
-    let http = new_project(&root, "http", Profile::Http, &[]);
-    let worker = new_project(&root, "worker", Profile::Worker, &[]);
-    assert!(is_http_profile(&http).unwrap());
-    assert!(!is_http_profile(&worker).unwrap());
-    fs::remove_dir_all(root).unwrap();
-}
-
 /// Every file under `root` with its contents.
 fn tree(root: &Path) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();

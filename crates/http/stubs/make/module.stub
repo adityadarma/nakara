@@ -1,0 +1,9 @@
+use nakara::prelude::*;
+
+pub struct {{ struct }}Routes;
+
+impl RouteModule for {{ struct }}Routes {
+    fn routes(&self, router: &mut AppRouter) {
+        router.group("/{{ name }}", |_module| {});
+    }
+}

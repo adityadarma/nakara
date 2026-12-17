@@ -49,15 +49,18 @@ impl Command for ServeCommand {
     }
 }
 
-/// Adds `serve` to a console kernel and makes it the default command.
+/// Adds `serve` to a console kernel and makes it the default command. With
+/// the `scaffold` feature it also adds `make:module`, `make:controller`, and `make:middleware`.
 pub trait ConsoleServe {
     fn serve(self, kernel: impl Fn(Application) -> HttpKernel + Send + Sync + 'static) -> Self;
 }
 
 impl<M: ?Sized + Module> ConsoleServe for ConsoleKernel<M> {
     fn serve(self, kernel: impl Fn(Application) -> HttpKernel + Send + Sync + 'static) -> Self {
-        self.command(ServeCommand::new(kernel))
-            .default_command("serve")
+        let kernel = self.command(ServeCommand::new(kernel));
+        #[cfg(feature = "scaffold")]
+        let kernel = kernel.commands(crate::scaffold::commands());
+        kernel.default_command("serve")
     }
 }
 #[cfg(test)]

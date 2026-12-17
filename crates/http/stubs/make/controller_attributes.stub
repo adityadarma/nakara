@@ -1,0 +1,13 @@
+use nakara::prelude::*;
+
+/// HTTP routes for {{ name }}. Mount it from the module's `routes()`:
+/// `{{ path }}::{{ struct }}.routes(router);`
+pub struct {{ struct }};
+
+#[controller("/{{ name }}")]
+impl {{ struct }} {
+    #[get("/")]
+    async fn index() -> HttpResult<Json<serde_json::Value>> {
+        Ok(Json(serde_json::json!([])))
+    }
+}

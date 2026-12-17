@@ -16,6 +16,8 @@ mod kernel;
 mod module;
 mod multipart;
 mod request;
+#[cfg(feature = "scaffold")]
+mod scaffold;
 
 /// The server-neutral `http` crate that the contract types come from, for
 /// building requests in tests (`http::Request::builder()`).
@@ -37,9 +39,9 @@ pub use kernel::{HttpApplication, HttpKernel, ServerConfig};
 pub use module::{AppRouter, HttpMiddleware, Next, RouteModule};
 pub use multipart::{MultipartData, MultipartError, UploadedFile, multipart_data};
 pub use nakara_core::{CorrelationId, Module};
+pub use nakara_http_macros::controller;
 pub use request::{REQUEST_EVENTS, REQUEST_ID_HEADER};
 
-pub use nakara_http_macros::controller;
 pub mod prelude {
     #[cfg(feature = "actix")]
     pub use crate::ActixAdapter;

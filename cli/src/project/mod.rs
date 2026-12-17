@@ -351,14 +351,6 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     Ok(root)
 }
 
-/// Whether this generated application uses the HTTP profile. HTTP feature
-/// modules own routes/controllers; worker and scheduler modules use distinct
-/// generators rather than `make:module`.
-pub fn is_http_profile(root: &Path) -> Result<bool> {
-    let manifest = fs::read_to_string(root.join("Cargo.toml"))?;
-    Ok(read_profile(&manifest)?.as_deref() == Some("http"))
-}
-
 pub fn add_features(
     root: &Path,
     additions: &[String],

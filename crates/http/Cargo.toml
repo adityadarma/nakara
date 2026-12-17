@@ -10,7 +10,10 @@ description = "HTTP contract, kernel, routing, and modules for the Nakara framew
 keywords = ["framework", "http", "axum", "web"]
 categories = ["web-programming::http-server"]
 [features]
-default = ["axum"]
+default = ["axum", "scaffold"]
+# `make:module`, `make:controller`, and `make:middleware`, which
+# `ConsoleServe::serve` registers next to `serve`.
+scaffold = ["nakara-core/scaffold"]
 # Built-in Axum/Tokio server adapter (`AxumAdapter`). Everything else in this
 # crate is server-neutral; feature crates depend on it with
 # `default-features = false`.
@@ -20,10 +23,10 @@ axum = ["dep:axum", "dep:tokio", "dep:http-body-util"]
 actix = ["dep:actix-web", "dep:tokio"]
 [dependencies]
 nakara-core = { workspace = true }
+nakara-http-macros = { workspace = true }
 http.workspace = true
 bytes.workspace = true
 matchit.workspace = true
-nakara-http-macros = { workspace = true }
 tracing.workspace = true
 serde_json.workspace = true
 serde.workspace = true

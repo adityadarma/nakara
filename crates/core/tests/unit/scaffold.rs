@@ -106,20 +106,6 @@ fn folder_writes_named_files_and_lists_them_once() {
 }
 
 #[test]
-fn controller_stub_names_the_route_path() {
-    let root = application("controller");
-    run(
-        &MAKE_CONTROLLER,
-        &root,
-        &["post", "--module", "blog", "--folder"],
-    )
-    .unwrap();
-    let source = fs::read_to_string(root.join("src/modules/blog/controllers/post.rs")).unwrap();
-    assert!(source.contains("controllers::post::index"), "{source}");
-    fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
 fn module_requires_a_layout_a_known_module_and_a_name_for_folders() {
     let root = application("errors");
     let message = |values: &[&str]| run(&MAKE_SERVICE, &root, values).unwrap_err().to_string();
@@ -236,9 +222,6 @@ fn names_convert_between_cases() {
 #[test]
 fn commands_run_without_the_module_lifecycle() {
     let names: Vec<_> = commands().iter().map(|command| command.name()).collect();
-    assert_eq!(
-        names,
-        ["make:controller", "make:service", "make:repository"]
-    );
+    assert_eq!(names, ["make:service", "make:repository"]);
     assert!(commands().iter().all(|command| command.mode().is_none()));
 }

@@ -1,0 +1,16 @@
+use nakara::http::{Next, Response, contract::HttpRequest};
+use nakara::prelude::*;
+
+/// Middleware for {{ name }}. Add it to a route or group with
+/// `.middleware({{ path }}::middleware())`, to a group of the kernel, or with
+/// `#[middleware({{ path }}::middleware())]` on a controller.
+pub fn middleware() -> HttpMiddleware {
+    HttpMiddleware::new(handle)
+}
+
+async fn handle(request: HttpRequest, next: Next) -> Response {
+    // Runs before the handler. Return a response here to stop the request.
+    let response = next.run(request).await;
+    // Runs after the handler.
+    response
+}

@@ -1,8 +1,9 @@
-//! Generators behind `make:controller`, `make:service`, and `make:repository`.
+//! Generators behind `make:service` and `make:repository`.
 //! They write plain Rust into the application and declare the new file in the
 //! nearest `mod` registry; nothing is discovered at build time. Other crates
 //! reuse `Request`, `target`, and `write` for their own `make:*` commands
-//! (`nakara-database` does for `make:model`).
+//! (`nakara-database` does for `make:model`, `nakara-http` for
+//! `make:controller` and `make:middleware`).
 
 use std::{
     fs,
@@ -33,10 +34,6 @@ pub struct Kind {
     pub plural: &'static str,
 }
 
-pub const CONTROLLER: Kind = Kind {
-    singular: "controller",
-    plural: "controllers",
-};
 pub const SERVICE: Kind = Kind {
     singular: "service",
     plural: "services",
@@ -160,7 +157,7 @@ pub fn target(src: &Path, kind: Kind, request: &Request, name: Option<&str>) -> 
     let dir = src.join("modules").join(module);
     if !dir.join("mod.rs").is_file() {
         return fail(format!(
-            "module `{module}` not found at {}; create it with `nakara make:module {module}` first",
+            "module `{module}` not found at {}; create it with `make:module {module}` first",
             dir.display()
         ));
     }
@@ -372,7 +369,8 @@ const RESERVED: &[&str] = &[
     "nakara",
 ];
 
-fn validate_name(name: &str) -> Result<()> {
+/// Checks that `name` is a snake_case identifier that is not a keyword.
+pub fn validate_name(name: &str) -> Result<()> {
     if name.is_empty()
         || !name
             .chars()
@@ -391,11 +389,7 @@ fn validate_name(name: &str) -> Result<()> {
 
 /// The generator commands of this module, registered by `ConsoleKernel`.
 pub fn commands() -> Vec<Box<dyn Command>> {
-    vec![
-        Box::new(MAKE_CONTROLLER),
-        Box::new(MAKE_SERVICE),
-        Box::new(MAKE_REPOSITORY),
-    ]
+    vec![Box::new(MAKE_SERVICE), Box::new(MAKE_REPOSITORY)]
 }
 
 struct Generate {
@@ -406,14 +400,6 @@ struct Generate {
     suffix: &'static str,
     stub: &'static str,
 }
-
-const MAKE_CONTROLLER: Generate = Generate {
-    name: "make:controller",
-    description: "Create a controller: make:controller [name] [--module <module> --single|--folder]",
-    kind: CONTROLLER,
-    suffix: "",
-    stub: include_str!("../stubs/make/controller.stub"),
-};
 
 const MAKE_SERVICE: Generate = Generate {
     name: "make:service",

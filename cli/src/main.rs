@@ -2,7 +2,6 @@ mod progress;
 mod project;
 
 use std::{
-    fs,
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
 };
@@ -41,10 +40,6 @@ enum Commands {
         profile: Profile,
         #[arg(long = "with", value_delimiter = ',')]
         features: Vec<String>,
-        /// Generate one HTTP feature module. May be repeated; only valid with
-        /// `--profile http`.
-        #[arg(long = "module")]
-        modules: Vec<String>,
         /// Enable backend features for declared drivers, for example
         /// `--driver session=redis`. May be repeated.
         #[arg(long = "driver", value_delimiter = ',')]
@@ -102,11 +97,6 @@ enum Commands {
     },
     /// Show the current project and selected Nakara features.
     Doctor,
-    /// Generate a module inside the application's src/modules.
-    #[command(name = "make:module")]
-    MakeModule {
-        name: String,
-    },
 }
 
 fn main() -> Result<()> {
@@ -119,7 +109,6 @@ fn main() -> Result<()> {
             name,
             profile,
             mut features,
-            modules,
             mut drivers,
             nakara_path,
             nakara_git,
@@ -128,9 +117,6 @@ fn main() -> Result<()> {
             nakara_rev,
             nakara_version,
         } => {
-            if !modules.is_empty() && !matches!(profile, Profile::Http) {
-                bail!("`--module` is only available with `--profile http`");
-            }
             let source = match (nakara_path, nakara_git) {
                 (Some(path), _) => NakaraSource::Path(path),
                 (None, Some(url)) => NakaraSource::Git {
@@ -149,7 +135,7 @@ fn main() -> Result<()> {
                 "Resolving Nakara packages (the first run downloads them)",
                 || project::new_catalog(&parent, &source),
             )?;
-            if features.is_empty() && drivers.is_empty() && modules.is_empty() {
+            if features.is_empty() && drivers.is_empty() {
                 (features, drivers) = choose_features_and_drivers(
                     "Features to include",
                     &available,
@@ -174,9 +160,6 @@ fn main() -> Result<()> {
                     },
                 )
             })?;
-            for module in modules {
-                make_module(&module, &root.join("src/modules"))?;
-            }
             println!("Created {}", root.display());
             print_next_steps(&root, profile, has_database);
             Ok(())
@@ -246,13 +229,6 @@ fn main() -> Result<()> {
         Commands::Doctor => {
             print!("{}", project::doctor(&application_root()?)?);
             Ok(())
-        }
-        Commands::MakeModule { name } => {
-            let root = application_root()?;
-            if !project::is_http_profile(&root)? {
-                bail!("`make:module` generates HTTP routes; use it only in an HTTP profile");
-            }
-            make_module(&name, &root.join("src/modules"))
         }
     }
 }
@@ -486,117 +462,6 @@ fn locate_application(cwd: &Path) -> Result<PathBuf> {
         }
     }
     bail!("application not found; run from its root or a directory containing examples/app/")
-}
-
-fn make_module(name: &str, root: &Path) -> Result<()> {
-    validate_name(name)?;
-    let module = root.join(name);
-    if module.exists() || root.join(format!("{name}.rs")).exists() {
-        bail!("module already exists: {}", module.display());
-    }
-    let index = root.join("mod.rs");
-    let contents =
-        fs::read_to_string(&index).with_context(|| format!("read {}", index.display()))?;
-    const ROUTES_MARKER: &str = "// nakara:routes:end";
-    if !contents.lines().any(|line| line.trim() == ROUTES_MARKER) {
-        bail!(
-            "{} has no `{ROUTES_MARKER}` marker; restore the HTTP route registry before generating a module",
-            index.display()
-        );
-    }
-    let type_name = pascal(name);
-    // Write to a temporary sibling and rename, so failed generation does not leave a partial module.
-    let temp = PathBuf::from(format!("{}.creating", module.display()));
-    if temp.exists() {
-        bail!(
-            "temporary module directory already exists: {}",
-            temp.display()
-        );
-    }
-    fs::create_dir(&temp)?;
-    // Controllers, services, repositories, and models are added later with
-    // `make:controller`, `make:service`, `make:repository`, and `make:model`.
-    let source = format!(
-        "use nakara::prelude::*;\n\npub struct {type_name}Routes;\n\nimpl RouteModule for {type_name}Routes {{\n    fn routes(&self, router: &mut AppRouter) {{\n        router.group(\"/{name}\", |_module| {{}});\n    }}\n}}\n"
-    );
-    if let Err(error) =
-        fs::write(temp.join("mod.rs"), source).and_then(|_| fs::rename(&temp, &module))
-    {
-        let _ = fs::remove_dir_all(&temp);
-        return Err(error.into());
-    }
-    if let Err(error) = fs::write(
-        &index,
-        format!(
-            "{}pub mod {name};\n",
-            contents.trim_end_matches('\n').to_string() + "\n"
-        ),
-    ) {
-        eprintln!(
-            "module created but could not update {}: {error}",
-            index.display()
-        );
-        return Err(error.into());
-    }
-    let routes = format!("Box::new({name}::{type_name}Routes),");
-    insert_route(&index, &routes)?;
-    println!(
-        "Created {} and registered {type_name}Routes.",
-        module.display()
-    );
-    println!(
-        "Next: `make:service|controller|repository|model --module {name} --single|--folder` in the application binary."
-    );
-    Ok(())
-}
-
-fn insert_route(index: &Path, route: &str) -> Result<()> {
-    const MARKER: &str = "// nakara:routes:end";
-    let contents =
-        fs::read_to_string(index).with_context(|| format!("read {}", index.display()))?;
-    if contents.lines().any(|line| line.trim() == route) {
-        return Ok(());
-    }
-    let mut lines: Vec<String> = contents.lines().map(str::to_owned).collect();
-    let at = lines
-        .iter()
-        .position(|line| line.trim() == MARKER)
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "{} has no `{MARKER}` marker; add `{route}` by hand or restore the marker",
-                index.display()
-            )
-        })?;
-    let indent: String = lines[at]
-        .chars()
-        .take_while(|character| character.is_whitespace())
-        .collect();
-    lines.insert(at, format!("{indent}{route}"));
-    fs::write(index, lines.join("\n") + "\n").with_context(|| format!("write {}", index.display()))
-}
-
-fn validate_name(name: &str) -> Result<()> {
-    if name.is_empty()
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-        || name.starts_with(|c: char| c.is_ascii_digit() || c == '_')
-        || name.ends_with('_')
-        || name.contains("__")
-        || ["mod", "self", "super", "crate"].contains(&name)
-    {
-        bail!("name must be a snake_case Rust identifier (e.g. create_posts)");
-    }
-    Ok(())
-}
-
-fn pascal(name: &str) -> String {
-    name.split('_')
-        .map(|part| {
-            let mut chars = part.chars();
-            chars.next().unwrap().to_uppercase().collect::<String>() + chars.as_str()
-        })
-        .collect()
 }
 #[cfg(test)]
 #[path = "../tests/unit/main.inc"]

@@ -11,7 +11,7 @@ keywords = ["framework", "web", "container", "modules"]
 categories = ["web-programming"]
 [features]
 default = ["scaffold"]
-# `make:controller`, `make:service`, and `make:repository`, which the console
+# `make:service` and `make:repository`, which the console
 # kernel registers, plus the helpers other crates use for their own `make:*`.
 scaffold = []
 # Loads `LoggingConfig` and installs the tracing subscriber while building an
