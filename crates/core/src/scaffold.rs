@@ -1,5 +1,5 @@
-//! Generators behind `make:service` and `make:repository`.
-//! They write plain Rust into the application and declare the new file in the
+//! Generator behind `make:service`.
+//! It writes plain Rust into the application and declare the new file in the
 //! nearest `mod` registry; nothing is discovered at build time. Other crates
 //! reuse `Request`, `target`, and `write` for their own `make:*` commands
 //! (`nakara-database` does for `make:model`, `nakara-http` for
@@ -37,10 +37,6 @@ pub struct Kind {
 pub const SERVICE: Kind = Kind {
     singular: "service",
     plural: "services",
-};
-pub const REPOSITORY: Kind = Kind {
-    singular: "repository",
-    plural: "repositories",
 };
 pub const MODEL: Kind = Kind {
     singular: "model",
@@ -389,7 +385,7 @@ pub fn validate_name(name: &str) -> Result<()> {
 
 /// The generator commands of this module, registered by `ConsoleKernel`.
 pub fn commands() -> Vec<Box<dyn Command>> {
-    vec![Box::new(MAKE_SERVICE), Box::new(MAKE_REPOSITORY)]
+    vec![Box::new(MAKE_SERVICE)]
 }
 
 struct Generate {
@@ -407,14 +403,6 @@ const MAKE_SERVICE: Generate = Generate {
     kind: SERVICE,
     suffix: "Service",
     stub: include_str!("../stubs/make/service.stub"),
-};
-
-const MAKE_REPOSITORY: Generate = Generate {
-    name: "make:repository",
-    description: "Create a repository: make:repository [name] [--module <module> --single|--folder]",
-    kind: REPOSITORY,
-    suffix: "Repository",
-    stub: include_str!("../stubs/make/repository.stub"),
 };
 
 impl Generate {

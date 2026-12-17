@@ -11,7 +11,7 @@ fn application(tag: &str) -> PathBuf {
     fs::create_dir_all(root.join("src/modules/blog")).unwrap();
     fs::write(
         root.join("src/modules/blog/mod.rs"),
-        "mod repository;\n\nuse nakara::prelude::*;\n",
+        "mod model;\n\nuse nakara::prelude::*;\n",
     )
     .unwrap();
     root
@@ -55,17 +55,8 @@ fn single_writes_one_file_named_after_the_module_by_default() {
     assert!(source.contains("pub struct BlogService;"), "{source}");
     assert_eq!(
         fs::read_to_string(module.join("mod.rs")).unwrap(),
-        "mod repository;\nmod service;\n\nuse nakara::prelude::*;\n"
+        "mod model;\nmod service;\n\nuse nakara::prelude::*;\n"
     );
-
-    run(
-        &MAKE_REPOSITORY,
-        &root,
-        &["PostArchive", "--module", "blog", "--single"],
-    )
-    .unwrap();
-    let source = fs::read_to_string(module.join("repository.rs")).unwrap();
-    assert!(source.contains("pub struct PostArchiveRepository;"));
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -83,7 +74,7 @@ fn folder_writes_named_files_and_lists_them_once() {
     }
     assert_eq!(
         fs::read_to_string(module.join("mod.rs")).unwrap(),
-        "mod repository;\nmod services;\n\nuse nakara::prelude::*;\n"
+        "mod model;\nmod services;\n\nuse nakara::prelude::*;\n"
     );
     assert_eq!(
         fs::read_to_string(module.join("services/mod.rs")).unwrap(),
@@ -94,14 +85,6 @@ fn folder_writes_named_files_and_lists_them_once() {
             .unwrap()
             .contains("pub struct PostPublisherService;")
     );
-
-    run(
-        &MAKE_REPOSITORY,
-        &root,
-        &["post", "--module", "blog", "--folder"],
-    )
-    .unwrap();
-    assert!(module.join("repositories/post.rs").is_file());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -222,6 +205,6 @@ fn names_convert_between_cases() {
 #[test]
 fn commands_run_without_the_module_lifecycle() {
     let names: Vec<_> = commands().iter().map(|command| command.name()).collect();
-    assert_eq!(names, ["make:service", "make:repository"]);
+    assert_eq!(names, ["make:service"]);
     assert!(commands().iter().all(|command| command.mode().is_none()));
 }
