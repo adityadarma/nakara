@@ -18,6 +18,7 @@ mod multipart;
 mod request;
 #[cfg(feature = "scaffold")]
 mod scaffold;
+mod throttle;
 
 /// The server-neutral `http` crate that the contract types come from, for
 /// building requests in tests (`http::Request::builder()`).
@@ -28,7 +29,7 @@ pub use adapter::ActixAdapter;
 pub use adapter::AxumAdapter;
 pub use adapter::{HttpServerAdapter, HttpService, ServeFuture};
 pub use command::{ConsoleServe, ServeCommand};
-pub use contract::StatusCode;
+pub use contract::{ClientAddress, StatusCode};
 pub use dispatch::{
     Controller, Extension, Form, IntoResponse, Json, Path, Response, RouteParams, State,
     form_field, is_form_content_type, require_json_content_type,
@@ -41,6 +42,7 @@ pub use multipart::{MultipartData, MultipartError, UploadedFile, multipart_data}
 pub use nakara_core::{CorrelationId, Module};
 pub use nakara_http_macros::controller;
 pub use request::{REQUEST_EVENTS, REQUEST_ID_HEADER};
+pub use throttle::{Hit, MemoryThrottleStore, Throttle, ThrottleFuture, ThrottleStore, throttle};
 
 pub mod prelude {
     #[cfg(feature = "actix")]
@@ -51,6 +53,7 @@ pub mod prelude {
         AppRouter, ConsoleServe, CorrelationId, Extension, HttpApplication, HttpError, HttpKernel,
         HttpMiddleware, HttpResult, HttpServerAdapter, HttpService, Inject, IntoResponse, Json,
         Module, MultipartData, MultipartError, Next, Path, REQUEST_EVENTS, REQUEST_ID_HEADER,
-        Response, RouteModule, ServeCommand, ServerConfig, StatusCode, UploadedFile, controller,
+        Response, RouteModule, ServeCommand, ServerConfig, StatusCode, Throttle, UploadedFile,
+        controller, throttle,
     };
 }

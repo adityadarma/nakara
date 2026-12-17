@@ -1,6 +1,9 @@
+use std::net::SocketAddr;
+
 use axum::{
     Router,
     body::{Body, HttpBody},
+    extract::ConnectInfo,
     response::{IntoResponse, Response},
 };
 use http_body_util::BodyExt;
@@ -20,7 +23,17 @@ impl AxumAdapter {
         Router::new().fallback(move |request: axum::extract::Request| {
             let service = service.clone();
             async move {
-                let (parts, body) = request.into_parts();
+                let (mut parts, body) = request.into_parts();
+                // A layer in front of this router that trusts its proxy may
+                // have set the address already; the socket does not replace it.
+                if parts.extensions.get::<contract::ClientAddress>().is_none()
+                    && let Some(address) = parts
+                        .extensions
+                        .get::<ConnectInfo<SocketAddr>>()
+                        .map(|info| info.0.ip().to_string())
+                {
+                    parts.extensions.insert(contract::ClientAddress(address));
+                }
                 let body = if body.is_end_stream() {
                     bytes::Bytes::new()
                 } else {
@@ -58,9 +71,12 @@ impl HttpServerAdapter for AxumAdapter {
     fn serve<'a>(&'a self, address: &'a str, service: HttpService) -> ServeFuture<'a> {
         Box::pin(async move {
             let listener = tokio::net::TcpListener::bind(address).await?;
-            axum::serve(listener, Self::router(service))
-                .with_graceful_shutdown(shutdown_signal())
-                .await
+            axum::serve(
+                listener,
+                Self::router(service).into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown_signal())
+            .await
         })
     }
 }

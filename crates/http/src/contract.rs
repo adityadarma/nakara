@@ -14,6 +14,14 @@ pub use ::http::{
     request::Parts as RequestParts, response::Parts as ResponseParts,
 };
 
+/// The IP address of the connection that sent the request, without the port.
+/// The built-in adapters put it in the request extensions from the socket.
+/// Nothing reads `X-Forwarded-For`: behind a proxy, a middleware that trusts
+/// its own proxy replaces this extension before `throttle` runs, or the
+/// application keys the limit with `Throttle::by`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClientAddress(pub String);
+
 /// A server-neutral HTTP request. The adapter chooses the concrete body type.
 #[derive(Debug)]
 pub struct Request<B> {

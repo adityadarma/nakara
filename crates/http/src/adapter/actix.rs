@@ -91,7 +91,12 @@ fn into_contract(request: &HttpRequest, body: bytes::Bytes) -> Option<contract::
             ::http::HeaderValue::from_bytes(value.as_bytes()).ok()?,
         );
     }
-    let (parts, ()) = builder.body(()).ok()?.into_parts();
+    let (mut parts, ()) = builder.body(()).ok()?.into_parts();
+    if let Some(address) = request.peer_addr() {
+        parts
+            .extensions
+            .insert(contract::ClientAddress(address.ip().to_string()));
+    }
     Some(contract::Request::new(parts, body))
 }
 
