@@ -1,3 +1,7 @@
+//! `SqlCredentialStore` against SQLite in memory, or against a real server
+//! when `NAKARA_TEST_SQL_URL` is set: a `postgres://` URL runs Postgres,
+//! any other URL MySQL or MariaDB, for example
+//! `mysql://root:secret@127.0.0.1:33306/nakara_test`.
 #![cfg(feature = "authentication")]
 
 use nakara_authentication::{CredentialStore, NewAccessToken};
@@ -5,6 +9,7 @@ use nakara_database::migration::{Migration, Migrator, SchemaBlueprint, SchemaOpe
 use nakara_database::{
     ConnectionConfig, Database, DatabaseDriver, SqlCredentialStore, connect_pool,
 };
+use tokio::sync::OnceCell;
 
 fn now() -> i64 {
     std::time::SystemTime::now()
@@ -13,35 +18,125 @@ fn now() -> i64 {
         .as_secs() as i64
 }
 
-/// Same definition `make:access-token-table` generates.
-struct CreateAccessTokens;
+const DEFAULT: &str = SqlCredentialStore::DEFAULT_TABLE;
+const CREATE: &str = "auth_tokens_create";
+const UUID: &str = "auth_tokens_uuid";
+const ULID: &str = "auth_tokens_ulid";
+const NAMED: &str = "auth_tokens_named";
+const LIST: &str = "auth_tokens_list";
+const REVOKE_ID: &str = "auth_tokens_revoke_id";
+const FOREVER: &str = "auth_tokens_forever";
+const REVOKE_ALL: &str = "auth_tokens_revoke_all";
+const PRUNE: &str = "auth_tokens_prune";
+const GUARD: &str = "auth_tokens_guard";
+
+const TABLES: [(&str, &str); 11] = [
+    ("20261210_000001_create_auth_access_tokens_table", DEFAULT),
+    ("20261210_000002_create_auth_tokens_create_table", CREATE),
+    ("20261210_000003_create_auth_tokens_uuid_table", UUID),
+    ("20261210_000004_create_auth_tokens_named_table", NAMED),
+    ("20261210_000005_create_auth_tokens_list_table", LIST),
+    (
+        "20261210_000006_create_auth_tokens_revoke_id_table",
+        REVOKE_ID,
+    ),
+    ("20261210_000007_create_auth_tokens_forever_table", FOREVER),
+    (
+        "20261210_000008_create_auth_tokens_revoke_all_table",
+        REVOKE_ALL,
+    ),
+    ("20261210_000009_create_auth_tokens_prune_table", PRUNE),
+    ("20261210_000010_create_auth_tokens_ulid_table", ULID),
+    ("20261210_000011_create_auth_tokens_guard_table", GUARD),
+];
+
+/// Same definition `make:access-token-table` generates, with a table and name
+/// per test. The `UUID` and `ULID` tables keep their user ids as text.
+struct CreateAccessTokens {
+    name: &'static str,
+    table: &'static str,
+}
 
 impl Migration for CreateAccessTokens {
     fn name(&self) -> &'static str {
-        "20261210_000001_create_auth_access_tokens_table"
+        self.name
     }
 
     fn up(&self, schema: &SchemaBlueprint) -> Vec<SchemaOperation> {
-        schema.create("auth_access_tokens", |table| {
+        let tokens = self.table;
+        schema.create(tokens, |table| {
             table.id();
             table.fixed_string("hash", 64).not_null().unique_key();
-            table.foreign_id("user_id");
+            if tokens == UUID {
+                table.fixed_string("user_id", 36).not_null();
+            } else if tokens == ULID {
+                table.fixed_string("user_id", 26).not_null();
+            } else {
+                table.foreign_id("user_id");
+            }
             table.fixed_string("guard", 16).not_null();
             table.string("name", 255).not_null();
             table.text("abilities").not_null();
             table.epoch_time("last_used_at").null();
             table.epoch_time("expires_at").null();
-            table.index("idx_auth_access_tokens_user_id", "user_id");
-            table.index("idx_auth_access_tokens_expires_at", "expires_at");
+            table.index(&format!("idx_{tokens}_user_id"), "user_id");
+            table.index(&format!("idx_{tokens}_expires_at"), "expires_at");
         })
     }
 
     fn down(&self, schema: &SchemaBlueprint) -> Vec<SchemaOperation> {
-        schema.drop_table("auth_access_tokens")
+        schema.drop_table(self.table)
     }
 }
 
+fn migrator() -> Migrator {
+    let migrations = TABLES
+        .into_iter()
+        .map(|(name, table)| Box::new(CreateAccessTokens { name, table }) as Box<dyn Migration>)
+        .collect();
+    Migrator::new(migrations).unwrap()
+}
+
+fn server_url() -> Option<String> {
+    std::env::var("NAKARA_TEST_SQL_URL").ok()
+}
+
+/// Tests share one server and one `schema_migrations` table, so the first test
+/// creates every table through a single `Migrator`.
+static SETUP: OnceCell<()> = OnceCell::const_new();
+
+async fn connect(url: String) -> Database {
+    let driver = if url.starts_with("postgres") {
+        DatabaseDriver::Postgres
+    } else {
+        DatabaseDriver::Mariadb
+    };
+    Database::new(
+        connect_pool(&ConnectionConfig::new(driver).url(url).max_connections(4))
+            .await
+            .unwrap(),
+    )
+}
+
+async fn prepare_server(url: String) {
+    let database = connect(url).await;
+    for (_, table) in TABLES {
+        database
+            .execute_trusted(&format!("DROP TABLE IF EXISTS {table}"))
+            .await
+            .unwrap();
+    }
+    let _ = database
+        .execute_trusted("DELETE FROM schema_migrations WHERE name LIKE '20261210_%'")
+        .await;
+    migrator().up(&database).await.unwrap();
+}
+
 async fn database() -> Database {
+    if let Some(url) = server_url() {
+        SETUP.get_or_init(|| prepare_server(url.clone())).await;
+        return connect(url).await;
+    }
     let database = Database::new(
         connect_pool(
             &ConnectionConfig::new(DatabaseDriver::Sqlite)
@@ -51,11 +146,7 @@ async fn database() -> Database {
         .await
         .unwrap(),
     );
-    Migrator::new(vec![Box::new(CreateAccessTokens)])
-        .unwrap()
-        .up(&database)
-        .await
-        .unwrap();
+    migrator().up(&database).await.unwrap();
     database
 }
 
@@ -84,7 +175,7 @@ async fn plain_methods_find_live_tokens_per_guard_and_revoke() {
     database
         .clone()
         .scope(async {
-            let store: &Store = &SqlCredentialStore::new();
+            let store: &Store = &SqlCredentialStore::with_table(DEFAULT);
             let hash = "a".repeat(64);
             store
                 .create(&hash, 7, "api", Some(now() + 60))
@@ -112,7 +203,7 @@ async fn plain_create_stores_a_full_access_token_named_login() {
     database
         .clone()
         .scope(async {
-            let store: &Store = &SqlCredentialStore::new();
+            let store: &Store = &SqlCredentialStore::with_table(CREATE);
             let hash = "e".repeat(64);
             store
                 .create(&hash, 4, "api", Some(now() + 60))
@@ -131,17 +222,33 @@ async fn reads_uuid_user_ids() {
     database
         .clone()
         .scope(async {
-            database
-                .execute_trusted(
-                    "CREATE TABLE uuid_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, hash CHAR(64) NOT NULL UNIQUE, user_id CHAR(36) NOT NULL, guard CHAR(16) NOT NULL, name VARCHAR(255) NOT NULL, abilities TEXT NOT NULL, last_used_at BIGINT NULL, expires_at BIGINT NULL)",
-                )
-                .await
-                .unwrap();
-            let store: &dyn CredentialStore<uuid::Uuid> = &SqlCredentialStore::with_table("uuid_tokens");
+            let store: &dyn CredentialStore<uuid::Uuid> = &SqlCredentialStore::with_table(UUID);
             let id = uuid::Uuid::new_v4();
             let hash = "c".repeat(64);
-            store.create(&hash, id, "api", Some(now() + 60)).await.unwrap();
+            store
+                .create(&hash, id, "api", Some(now() + 60))
+                .await
+                .unwrap();
             assert_eq!(store.find(&hash, "api").await.unwrap(), Some(id));
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn reads_ulid_user_ids() {
+    let database = database().await;
+    database
+        .clone()
+        .scope(async {
+            let store: &dyn CredentialStore<ulid::Ulid> = &SqlCredentialStore::with_table(ULID);
+            let id = ulid::Ulid::new();
+            let hash = "e".repeat(64);
+            store
+                .create(&hash, id, "api", Some(now() + 60))
+                .await
+                .unwrap();
+            assert_eq!(store.find(&hash, "api").await.unwrap(), Some(id));
+            assert_eq!(store.find(&"f".repeat(64), "api").await.unwrap(), None);
         })
         .await;
 }
@@ -152,7 +259,7 @@ async fn named_tokens_round_trip_abilities_and_last_use() {
     database
         .clone()
         .scope(async {
-            let store: &Store = &SqlCredentialStore::new();
+            let store: &Store = &SqlCredentialStore::with_table(NAMED);
             let abilities = vec!["read".to_owned(), "write".to_owned()];
             let hash = "d".repeat(64);
             let expires = now() + 600;
@@ -186,7 +293,7 @@ async fn lists_live_tokens_of_one_user_newest_first() {
     database
         .clone()
         .scope(async {
-            let store: &Store = &SqlCredentialStore::new();
+            let store: &Store = &SqlCredentialStore::with_table(LIST);
             let all = vec!["*".to_owned()];
             let later = now() + 60;
             for (hash, user, name, expires) in [
@@ -214,7 +321,7 @@ async fn revokes_by_id_only_for_the_owner_and_guard() {
     database
         .clone()
         .scope(async {
-            let store: &Store = &SqlCredentialStore::new();
+            let store: &Store = &SqlCredentialStore::with_table(REVOKE_ID);
             let all = vec!["*".to_owned()];
             let id = store
                 .create_token(new_token(&"5".repeat(64), 1, "one", &all, Some(now() + 60)))
@@ -235,7 +342,7 @@ async fn tokens_without_expiry_stay_live_and_are_never_pruned() {
     database
         .clone()
         .scope(async {
-            let store: &Store = &SqlCredentialStore::new();
+            let store: &Store = &SqlCredentialStore::with_table(FOREVER);
             let all = vec!["*".to_owned()];
             let hash = "7".repeat(64);
             store
@@ -257,7 +364,7 @@ async fn revoke_all_keeps_other_users_guards_and_the_excepted_token() {
     database
         .clone()
         .scope(async {
-            let store: &Store = &SqlCredentialStore::new();
+            let store: &Store = &SqlCredentialStore::with_table(REVOKE_ALL);
             let all = vec!["*".to_owned()];
             let later = Some(now() + 60);
             let keep = store
@@ -290,7 +397,7 @@ async fn prune_removes_only_expired_rows() {
     database
         .clone()
         .scope(async {
-            let store: &Store = &SqlCredentialStore::new();
+            let store: &Store = &SqlCredentialStore::with_table(PRUNE);
             let all = vec!["*".to_owned()];
             for (hash, expires) in [
                 ("a1", Some(now() - 10)),
@@ -312,6 +419,28 @@ async fn prune_removes_only_expired_rows() {
                 .map(|token| token.name)
                 .collect();
             assert_eq!(names, ["a4", "a3"]);
+        })
+        .await;
+}
+
+/// The `guard` column is `CHAR(16)`; the longest valid guard name must fit on
+/// every server, including the strict ones that reject longer values.
+#[tokio::test]
+async fn stores_the_longest_valid_guard_name() {
+    let database = database().await;
+    database
+        .clone()
+        .scope(async {
+            let store: &Store = &SqlCredentialStore::with_table(GUARD);
+            let guard = "abcdefghijklmnop";
+            assert_eq!(guard.len(), 16);
+            let hash = "9".repeat(64);
+            store
+                .create(&hash, 3, guard, Some(now() + 60))
+                .await
+                .unwrap();
+            assert_eq!(store.find(&hash, guard).await.unwrap(), Some(3));
+            assert_eq!(store.find(&hash, "abcdefghijklmno").await.unwrap(), None);
         })
         .await;
 }

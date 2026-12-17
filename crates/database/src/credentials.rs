@@ -7,7 +7,7 @@ use nakara_authentication::{AccessToken, CredentialStore, NewAccessToken, StoreF
 use crate::{Conditions, DatabaseResult, Db, QueryChain, QueryResult, QueryValue};
 
 /// A user id the SQL store can write to and read from a `BIGINT` or text
-/// column: `i64` and `uuid::Uuid`.
+/// column: `i64`, `uuid::Uuid`, and `ulid::Ulid`.
 pub trait SqlAuthId: Clone + Send + Sync + Into<QueryValue> + 'static {
     fn read(row: &QueryResult, column: &str) -> DatabaseResult<Self>;
 }
@@ -21,6 +21,12 @@ impl SqlAuthId for i64 {
 impl SqlAuthId for uuid::Uuid {
     fn read(row: &QueryResult, column: &str) -> DatabaseResult<Self> {
         row.try_get_uuid(column)
+    }
+}
+
+impl SqlAuthId for ulid::Ulid {
+    fn read(row: &QueryResult, column: &str) -> DatabaseResult<Self> {
+        row.try_get_ulid(column)
     }
 }
 
