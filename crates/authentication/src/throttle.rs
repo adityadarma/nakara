@@ -1,94 +1,12 @@
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, PoisonError},
-};
+use std::sync::Arc;
 
-use crate::{
-    AuthError, StoreFuture,
-    config::Throttling,
-    driver::{digest, now},
-};
+use crate::{AuthError, config::Throttling, driver::digest};
 
-/// The request's client address, for throttling. The framework does not know
-/// whether a proxy sits in front of the server, so it never reads
-/// `X-Forwarded-For` itself: a middleware that trusts its own proxy inserts
-/// this into the request extensions. Without it only the per-account limit
-/// applies.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ClientAddress(pub String);
-
-/// Counters behind login throttling. `MemoryThrottleStore` serves one
-/// process; with several servers, implement this over a shared store.
-pub trait ThrottleStore: Send + Sync + 'static {
-    /// Counts one failure under `key`. The first failure opens a window of
-    /// `decay_seconds`; the count restarts when the window ends. Returns the
-    /// count in the current window.
-    fn hit<'a>(&'a self, key: &'a str, decay_seconds: u64) -> StoreFuture<'a, u64>;
-
-    /// Failures counted in the live window of `key` and the seconds until it
-    /// ends; `None` without a live window.
-    fn attempts<'a>(&'a self, key: &'a str) -> StoreFuture<'a, Option<(u64, u64)>>;
-
-    fn clear<'a>(&'a self, key: &'a str) -> StoreFuture<'a, ()>;
-}
-
-/// Keeps counters in this process's memory.
-#[derive(Default)]
-pub struct MemoryThrottleStore {
-    entries: Mutex<HashMap<String, (u64, i64)>>,
-}
-
-/// Expired counters are swept when the map grows past this size.
-const SWEEP_AT: usize = 10_000;
-
-impl MemoryThrottleStore {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, (u64, i64)>> {
-        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-impl ThrottleStore for MemoryThrottleStore {
-    fn hit<'a>(&'a self, key: &'a str, decay_seconds: u64) -> StoreFuture<'a, u64> {
-        Box::pin(async move {
-            let at = now();
-            let mut entries = self.entries();
-            if entries.len() >= SWEEP_AT {
-                entries.retain(|_, (_, until)| *until > at);
-            }
-            let entry = entries.entry(key.to_owned()).or_insert((0, 0));
-            if entry.1 <= at {
-                *entry = (
-                    0,
-                    at.saturating_add(i64::try_from(decay_seconds).unwrap_or(i64::MAX)),
-                );
-            }
-            entry.0 += 1;
-            Ok(entry.0)
-        })
-    }
-
-    fn attempts<'a>(&'a self, key: &'a str) -> StoreFuture<'a, Option<(u64, u64)>> {
-        Box::pin(async move {
-            let at = now();
-            Ok(self
-                .entries()
-                .get(key)
-                .filter(|(_, until)| *until > at)
-                .map(|(count, until)| (*count, (*until - at) as u64)))
-        })
-    }
-
-    fn clear<'a>(&'a self, key: &'a str) -> StoreFuture<'a, ()> {
-        Box::pin(async move {
-            self.entries().remove(key);
-            Ok(())
-        })
-    }
-}
+/// The request's client address, set by the server adapter from the socket
+/// and shared with the `throttle` middleware of `nakara-http`, as are the
+/// counters: `ThrottleStore` and `MemoryThrottleStore` come from there. Without
+/// an address only the per-account limit applies.
+pub use nakara_http::{ClientAddress, MemoryThrottleStore, ThrottleStore};
 
 /// Applies `ThrottleConfig` to a `ThrottleStore`. Custom guards can use it
 /// through `GuardContext::throttler`.
@@ -125,15 +43,15 @@ impl Throttler {
         let (client_key, account_key) = Self::keys(guard, uid, client);
         let mut retry_after = 0;
         if let Some(key) = &client_key
-            && let Some((count, wait)) = self.store.attempts(key).await.map_err(fail)?
-            && count >= u64::from(self.limits.max_attempts)
+            && let Some(hit) = self.store.attempts(key).await.map_err(fail)?
+            && hit.count >= u64::from(self.limits.max_attempts)
         {
-            retry_after = retry_after.max(wait);
+            retry_after = retry_after.max(hit.reset_in);
         }
-        if let Some((count, wait)) = self.store.attempts(&account_key).await.map_err(fail)?
-            && count >= u64::from(self.limits.account_max_attempts)
+        if let Some(hit) = self.store.attempts(&account_key).await.map_err(fail)?
+            && hit.count >= u64::from(self.limits.account_max_attempts)
         {
-            retry_after = retry_after.max(wait);
+            retry_after = retry_after.max(hit.reset_in);
         }
         if retry_after > 0 {
             return Err(AuthError::TooManyAttempts { retry_after });

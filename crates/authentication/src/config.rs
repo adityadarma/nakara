@@ -400,9 +400,9 @@ impl TokenDriverConfig {
 /// credential checks). Two counters apply, both reset by their decay time:
 ///
 /// - per guard, user and client address: `max_attempts` in `decay_seconds`;
-///   a successful login clears it. It applies only when something put a
-///   `ClientAddress` in the request extensions (an application middleware
-///   that trusts its own proxy);
+///   a successful login clears it. It applies when the request carries a
+///   `ClientAddress`, which the server adapters set from the socket (behind
+///   a proxy, a middleware that trusts its own proxy replaces it);
 /// - per guard and user: `account_max_attempts` in `account_decay_seconds`
 ///   (NIST SP 800-63B-3 §5.2.2 allows at most 100 consecutive failures).
 ///
