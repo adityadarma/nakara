@@ -911,7 +911,39 @@ fn every_package_with_drivers_renders_a_config_for_each_driver() {
         lines.contains(&"DB_CONNECTION=pgsql".to_owned()),
         "{lines:?}"
     );
-    assert!(lines.iter().any(|line| line.starts_with("DB_HOST=")));
-    assert!(!lines.iter().any(|line| line.starts_with("DB_SQLITE_")));
+    assert!(lines.contains(&"DB_PORT=5432".to_owned()), "{lines:?}");
+    assert!(lines.iter().all(|line| !line.starts_with("DB_PGSQL_")));
+    let lines = database.env_lines(&[]);
+    assert!(
+        lines.contains(&"DB_DATABASE=app.db".to_owned()),
+        "{lines:?}"
+    );
+    assert!(lines.iter().all(|line| !line.starts_with("DB_HOST=")));
+    for name in database.install.drivers.keys() {
+        let config = database.config_stub(&[name]).unwrap();
+        for old in ["DB_PGSQL_", "DB_MYSQL_", "DB_MARIADB_", "DB_SQLITE_"] {
+            assert!(!config.contains(old), "{name}: {config}");
+        }
+    }
+    let storage = graph.get("nakara-storage").unwrap();
+    let s3 = storage.config_stub(&["s3"]).unwrap();
+    for name in [
+        "AWS_BUCKET",
+        "AWS_DEFAULT_REGION",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+    ] {
+        assert!(s3.contains(name), "{name}: {s3}");
+    }
+    assert!(!s3.contains("STORAGE_S3"), "{s3}");
+    let lines = storage.env_lines(&["s3"]);
+    for blank in [
+        "AWS_BUCKET=",
+        "AWS_ACCESS_KEY_ID=",
+        "AWS_SECRET_ACCESS_KEY=",
+    ] {
+        assert!(lines.contains(&blank.to_owned()), "{blank}: {lines:?}");
+    }
+    assert!(lines.iter().all(|line| !line.starts_with("STORAGE_S3")));
     fs::remove_dir_all(root).unwrap();
 }

@@ -37,7 +37,7 @@ default_driver = "log"
 # names the driver's entry in the config when it differs from the driver
 # name, such as the `pgsql` connection of the `postgres` driver. `{default}`
 # also works in the package's `env` lines. A driver looks like this:
-#   postgres = { features = ["database", "database-postgres"], config = "drivers/postgres.rs", entry = "pgsql", env = ["DB_PGSQL_HOST=127.0.0.1"] }
+#   postgres = { features = ["database", "database-postgres"], config = "drivers/postgres.rs", entry = "pgsql", env = ["DB_HOST=127.0.0.1"] }
 # stubs/config.rs -> src/config/mail.rs, plus the entry `mail::mail,` in
 # `nakara::core::configs![...]` of src/config/mod.rs. The stub defines
 # `pub fn mail()`, the loader named like the config.
