@@ -186,6 +186,13 @@ fn new_writes_package_stubs_and_gitignore() {
     assert!(session.contains(".driver(\"array\""), "{session}");
     assert!(!session.contains("{drivers}") && !session.contains("{default}"));
     assert!(!session.contains("FileDriverConfig"), "{session}");
+    // The HTTP server reads `HTTP_*`, not the application's `APP_*`.
+    let server = read(project.join("src/config/server.rs"));
+    assert!(server.contains("HTTP_HOST") && server.contains("HTTP_PORT"), "{server}");
+    assert!(read(project.join("src/config/mod.rs")).contains("server::server,"));
+    let env = read(project.join(".env.example"));
+    assert!(env.contains("HTTP_HOST=127.0.0.1\n") && env.contains("HTTP_PORT=3000\n"), "{env}");
+    assert!(!env.contains("APP_HOST") && !env.contains("APP_PORT"), "{env}");
     assert!(doctor(&project).unwrap().contains("status: ok"));
     fs::remove_dir_all(root).unwrap();
 }
@@ -279,7 +286,7 @@ fn config_registry_is_one_list_and_rejects_the_old_format() {
     let config = project.join("src/config/mod.rs");
     // One `module::loader` line per config, in install order.
     assert!(read(&config).ends_with(
-        "nakara::core::configs![\n    app::app,\n    redis::redis,\n    cache::cache,\n    // nakara:configs:end\n];\n"
+        "nakara::core::configs![\n    app::app,\n    server::server,\n    redis::redis,\n    cache::cache,\n    // nakara:configs:end\n];\n"
     ));
     let before = read(&config);
     add_features(&project, &strings(&["cache"]), &[], false).unwrap();
@@ -848,7 +855,12 @@ fn every_package_with_drivers_renders_a_config_for_each_driver() {
             "{} has drivers but no valid default_driver",
             package.name
         );
-        if install.config.is_none() {
+        // A config without `{drivers}` does not depend on the chosen driver
+        // (the HTTP server config), so there is no fragment to check.
+        let Some(stub) = &install.config else {
+            continue;
+        };
+        if !package.stub(&stub.stub).contains("{drivers}") {
             continue;
         }
         for (name, driver) in &install.drivers {

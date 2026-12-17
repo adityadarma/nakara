@@ -350,10 +350,10 @@ fn server_config_uses_defaults_for_unset_values() {
     );
     assert!(ServerConfig::new().host(" ").validate().is_err());
     let invalid: std::result::Result<Option<u16>, _> =
-        Err(env::EnvError::invalid("APP_PORT", "is invalid: bad digit"));
+        Err(env::EnvError::invalid("HTTP_PORT", "is invalid: bad digit"));
     assert_eq!(
         ServerConfig::new().port(invalid).validate(),
-        Err("APP_PORT is invalid: bad digit".into())
+        Err("HTTP_PORT is invalid: bad digit".into())
     );
 }
 

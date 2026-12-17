@@ -790,15 +790,30 @@ fn connect(
     }
     let env_lines = package.env_lines(&chosen_drivers(package, drivers));
     if !env_lines.is_empty() {
-        let mut env = changes.read(".env.example")?.unwrap_or_default();
+        let env = changes.read(".env.example")?.unwrap_or_default();
+        let mut lines: Vec<String> = env.lines().map(str::to_owned).collect();
+        // Lines go before those of packages that install later, so `add`
+        // writes the same file as `new` whichever package came first.
+        let later: Vec<String> = graph
+            .after(&package.name)
+            .flat_map(Package::env_keys)
+            .map(|key| format!("{key}="))
+            .collect();
+        let mut at = lines
+            .iter()
+            .position(|line| later.iter().any(|key| line.starts_with(key.as_str())))
+            .unwrap_or(lines.len());
         for entry in &env_lines {
             let key = entry.split_once('=').map_or(entry.as_str(), |(key, _)| key);
-            if !env.lines().any(|line| line.starts_with(&format!("{key}="))) {
-                env.push_str(entry);
-                env.push('\n');
+            if !lines.iter().any(|line| line.starts_with(&format!("{key}="))) {
+                lines.insert(at, entry.clone());
+                at += 1;
             }
         }
-        changes.write(".env.example", env);
+        changes.write(
+            ".env.example",
+            lines.iter().map(|line| format!("{line}\n")).collect(),
+        );
     }
     Ok(())
 }

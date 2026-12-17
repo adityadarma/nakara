@@ -13,8 +13,8 @@ use crate::{AppRouter, HttpMiddleware, HttpServerAdapter, HttpService, RouteModu
 ///
 /// ```ignore
 /// ServerConfig::new()
-///     .host(env::string("APP_HOST"))
-///     .port(env::parse("APP_PORT"))
+///     .host(env::string("HTTP_HOST"))
+///     .port(env::parse("HTTP_PORT"))
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerConfig {

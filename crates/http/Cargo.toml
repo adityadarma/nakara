@@ -50,6 +50,8 @@ tracing-subscriber = { workspace = true }
 default_driver = "axum"
 exclusive = true
 drivers = { axum = { features = ["http", "http-axum"] }, actix = { features = ["http", "http-actix"] } }
+config = { name = "server", stub = "config.rs" }
+env = ["HTTP_HOST=127.0.0.1", "HTTP_PORT=3000"]
 
 [package.metadata.nakara.install.profile]
 name = "http"
