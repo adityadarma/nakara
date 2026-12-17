@@ -371,3 +371,6 @@ pub(crate) async fn dispatch(
     }
     response
 }
+#[cfg(test)]
+#[path = "../tests/unit/controller.rs"]
+mod tests;

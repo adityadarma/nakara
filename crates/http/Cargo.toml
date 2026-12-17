@@ -23,6 +23,7 @@ nakara-core = { workspace = true }
 http.workspace = true
 bytes.workspace = true
 matchit.workspace = true
+nakara-http-macros = { workspace = true }
 tracing.workspace = true
 serde_json.workspace = true
 serde.workspace = true

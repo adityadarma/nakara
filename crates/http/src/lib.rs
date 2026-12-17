@@ -3,6 +3,8 @@
 //! the default `axum` feature provides `AxumAdapter` and the optional `actix`
 //! feature provides `ActixAdapter`.
 
+extern crate self as nakara_http;
+
 pub mod contract;
 mod dispatch;
 mod error;
@@ -37,6 +39,7 @@ pub use multipart::{MultipartData, MultipartError, UploadedFile, multipart_data}
 pub use nakara_core::{CorrelationId, Module};
 pub use request::{REQUEST_EVENTS, REQUEST_ID_HEADER};
 
+pub use nakara_http_macros::controller;
 pub mod prelude {
     #[cfg(feature = "actix")]
     pub use crate::ActixAdapter;
@@ -46,6 +49,6 @@ pub mod prelude {
         AppRouter, ConsoleServe, CorrelationId, Extension, HttpApplication, HttpError, HttpKernel,
         HttpMiddleware, HttpResult, HttpServerAdapter, HttpService, Inject, IntoResponse, Json,
         Module, MultipartData, MultipartError, Next, Path, REQUEST_EVENTS, REQUEST_ID_HEADER,
-        Response, RouteModule, ServeCommand, ServerConfig, StatusCode, UploadedFile,
+        Response, RouteModule, ServeCommand, ServerConfig, StatusCode, UploadedFile, controller,
     };
 }

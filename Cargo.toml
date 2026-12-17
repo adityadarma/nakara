@@ -104,7 +104,7 @@ tokio.workspace=true
 
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/http", "crates/authentication", "macros/authentication", "crates/hash", "crates/crypt", "crates/authorization", "crates/database", "macros/database", "macros/validation", "crates/queue", "crates/schedule", "crates/storage", "crates/mail", "crates/view", "crates/logging", "crates/cache", "crates/session", "crates/redis", "crates/validation", "cli"]
+members = ["crates/core", "crates/http", "crates/authentication", "macros/authentication", "macros/http", "crates/hash", "crates/crypt", "crates/authorization", "crates/database", "macros/database", "macros/validation", "crates/queue", "crates/schedule", "crates/storage", "crates/mail", "crates/view", "crates/logging", "crates/cache", "crates/session", "crates/redis", "crates/validation", "cli"]
 
 [workspace.package]
 edition = "2024"
@@ -165,6 +165,7 @@ nakara-cache = { path = "crates/cache", version = "0.1.0" }
 nakara-validation = { path = "crates/validation", version = "0.1.0" }
 nakara-authentication-macros = { path = "macros/authentication", version = "0.1.0" }
 nakara-database-macros = { path = "macros/database", version = "0.1.0" }
+nakara-http-macros = { path = "macros/http", version = "0.1.0" }
 nakara-validation-macros = { path = "macros/validation", version = "0.1.0" }
 nakara-session = { path = "crates/session", version = "0.1.0" }
 nakara-redis = { path = "crates/redis", version = "0.1.0" }

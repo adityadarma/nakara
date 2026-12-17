@@ -86,6 +86,7 @@ jobs:
         crate:
           - nakara-core
           - nakara-http
+          - nakara-http-macros
           - nakara-authentication
           - nakara-authentication-macros
           - nakara-crypt

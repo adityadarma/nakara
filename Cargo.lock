@@ -3077,6 +3077,7 @@ dependencies = [
  "http-body-util",
  "matchit",
  "nakara-core",
+ "nakara-http-macros",
  "serde",
  "serde_json",
  "serde_urlencoded",
@@ -3084,6 +3085,16 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "nakara-http-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
