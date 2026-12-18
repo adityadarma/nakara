@@ -992,7 +992,7 @@ fn project_manifest(
         .join(", ");
     let source = source.dependency();
     format!(
-        "[package]\nname = {name:?}\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n# `nakara remove` uses the profile to switch src/kernel.rs when the\n# package providing it is removed.\n[package.metadata.nakara]\nprofile = {profile:?}\n\n# Every application library is `app`, so `src/main.rs` is the same in all projects.\n[lib]\nname = \"app\"\n\n[dependencies]\n{FACADE} = {{ {source}, default-features = false, features = [{features}] }}\ntokio = {{ version = \"1\", features = [\"full\"] }}\nanyhow = \"1\"\n# Job payloads and JSON responses use serde types.\nserde = {{ version = \"1\", features = [\"derive\"] }}\nserde_json = \"1\"\n"
+        "[package]\nname = {name:?}\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n# `nakara remove` uses the profile to switch src/kernel.rs when the\n# package providing it is removed.\n[package.metadata.nakara]\nprofile = {profile:?}\n\n# Every application library is `app`, so `src/main.rs` is the same in all projects.\n[lib]\nname = \"app\"\n\n[dependencies]\n{FACADE} = {{ {source}, default-features = false, features = [{features}] }}\ntokio = {{ version = \"1\", features = [\"full\"] }}\nanyhow = \"1\"\n# Job payloads and JSON responses use serde types.\nserde = {{ version = \"1\", features = [\"derive\"] }}\nserde_json = \"1\"\n"
     )
 }
 

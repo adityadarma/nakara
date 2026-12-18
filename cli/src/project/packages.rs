@@ -1088,7 +1088,7 @@ fn order(mut pending: Vec<Package>) -> Result<Vec<Package>> {
 /// because they resolve only inside their workspace.
 fn probe_manifest(manifest: &str, base: &Path) -> Result<String> {
     let document: DocumentMut = manifest.parse().context("parse Cargo.toml")?;
-    let mut probe: DocumentMut = "[package]\nname = \"nakara-probe\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[workspace]\n"
+    let mut probe: DocumentMut = "[package]\nname = \"nakara-probe\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[workspace]\n"
         .parse()?;
     let mut dependencies = toml_edit::Table::new();
     if let Some(table) = document.get("dependencies").and_then(Item::as_table_like) {

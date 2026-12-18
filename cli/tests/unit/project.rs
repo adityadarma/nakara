@@ -161,6 +161,7 @@ fn new_writes_package_stubs_and_gitignore() {
         "features = [\"database\", \"database-http\", \"database-sqlite\", \"http\", \"http-axum\", \"logging\", \"session\"]"
     ));
     assert!(manifest.contains("profile = \"http\""));
+    assert!(manifest.contains("edition = \"2024\"\n"), "{manifest}");
     assert!(!project.join(".cargo").exists());
     let ignore = read(project.join(".gitignore"));
     for line in ["/target", ".env", "*.db.migrate.lock"] {
@@ -568,7 +569,7 @@ fn third_party(root: &Path, name: &str, stub: &str) -> PathBuf {
     fs::write(
         package.join("Cargo.toml"),
         format!(
-            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[package.metadata.nakara.install]\nafter = [\"nakara-redis\"]\nconfig = {{ name = \"newsletter\", stub = \"{stub}\" }}\nprovider = {{ import = \"use {crate_name}::NewsletterModule;\", entry = \"Box::new(NewsletterModule),\" }}\nenv = [\"NEWSLETTER_TRANSPORT=log\"]\n",
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[package.metadata.nakara.install]\nafter = [\"nakara-redis\"]\nconfig = {{ name = \"newsletter\", stub = \"{stub}\" }}\nprovider = {{ import = \"use {crate_name}::NewsletterModule;\", entry = \"Box::new(NewsletterModule),\" }}\nenv = [\"NEWSLETTER_TRANSPORT=log\"]\n",
             crate_name = name.replace('-', "_")
         ),
     )
