@@ -450,9 +450,19 @@ async fn a_new_remembered_login_replaces_the_old_token() {
     let second = remembered_login(&sessions, &web, &provider).await;
     assert_ne!(remember_pair(&first), remember_pair(&second));
 
-    let (parts, _) = request(&sessions, Method::GET, &cookie_header(&remember_pair(&first))).await;
+    let (parts, _) = request(
+        &sessions,
+        Method::GET,
+        &cookie_header(&remember_pair(&first)),
+    )
+    .await;
     assert_eq!(web.authenticate(&parts).await.unwrap(), None);
-    let (parts, _) = request(&sessions, Method::GET, &cookie_header(&remember_pair(&second))).await;
+    let (parts, _) = request(
+        &sessions,
+        Method::GET,
+        &cookie_header(&remember_pair(&second)),
+    )
+    .await;
     assert_eq!(web.authenticate(&parts).await.unwrap().unwrap().id, 1);
 }
 

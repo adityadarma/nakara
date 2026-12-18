@@ -55,7 +55,8 @@ async fn stores_reads_replaces_and_clears_one_token_per_user() {
     database
         .clone()
         .scope(async {
-            let provider = provider(DatabaseProviderConfig::new().remember_column("remember_token"));
+            let provider =
+                provider(DatabaseProviderConfig::new().remember_column("remember_token"));
             assert!(provider.supports_remember());
             assert_eq!(provider.remember_token(1).await.unwrap(), None);
 

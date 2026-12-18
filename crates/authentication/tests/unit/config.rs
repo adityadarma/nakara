@@ -45,7 +45,12 @@ fn guard_and_drivers_must_reference_defined_keys() {
 #[test]
 fn guard_names_fit_the_sixteen_character_guard_column() {
     let longest = "a".repeat(16);
-    assert!(valid().guard(longest.as_str(), "token", "users").validate().is_ok());
+    assert!(
+        valid()
+            .guard(longest.as_str(), "token", "users")
+            .validate()
+            .is_ok()
+    );
     let too_long = "a".repeat(17);
     assert!(error(valid().guard(too_long.as_str(), "token", "users")).contains("guard name"));
     assert!(error(valid().guard("", "token", "users")).contains("guard name"));
@@ -124,7 +129,9 @@ fn remember_seconds_defaults_to_thirty_days_and_must_be_positive() {
         Ok(SessionDriverConfig::DEFAULT_REMEMBER_SECONDS)
     );
     assert_eq!(
-        SessionDriverConfig::new().remember_seconds(60_u64).resolve(),
+        SessionDriverConfig::new()
+            .remember_seconds(60_u64)
+            .resolve(),
         Ok(60)
     );
     assert!(

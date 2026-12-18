@@ -189,11 +189,20 @@ fn new_writes_package_stubs_and_gitignore() {
     assert!(!session.contains("FileDriverConfig"), "{session}");
     // The HTTP server reads `HTTP_*`, not the application's `APP_*`.
     let server = read(project.join("src/config/server.rs"));
-    assert!(server.contains("HTTP_HOST") && server.contains("HTTP_PORT"), "{server}");
+    assert!(
+        server.contains("HTTP_HOST") && server.contains("HTTP_PORT"),
+        "{server}"
+    );
     assert!(read(project.join("src/config/mod.rs")).contains("server::server,"));
     let env = read(project.join(".env.example"));
-    assert!(env.contains("HTTP_HOST=127.0.0.1\n") && env.contains("HTTP_PORT=3000\n"), "{env}");
-    assert!(!env.contains("APP_HOST") && !env.contains("APP_PORT"), "{env}");
+    assert!(
+        env.contains("HTTP_HOST=127.0.0.1\n") && env.contains("HTTP_PORT=3000\n"),
+        "{env}"
+    );
+    assert!(
+        !env.contains("APP_HOST") && !env.contains("APP_PORT"),
+        "{env}"
+    );
     assert!(doctor(&project).unwrap().contains("status: ok"));
     fs::remove_dir_all(root).unwrap();
 }

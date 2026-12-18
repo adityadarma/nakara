@@ -805,7 +805,10 @@ fn connect(
             .unwrap_or(lines.len());
         for entry in &env_lines {
             let key = entry.split_once('=').map_or(entry.as_str(), |(key, _)| key);
-            if !lines.iter().any(|line| line.starts_with(&format!("{key}="))) {
+            if !lines
+                .iter()
+                .any(|line| line.starts_with(&format!("{key}=")))
+            {
                 lines.insert(at, entry.clone());
                 at += 1;
             }

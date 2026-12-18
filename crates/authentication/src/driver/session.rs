@@ -123,7 +123,8 @@ impl<U: Authenticatable> SessionGuard<U> {
     async fn remember(&self, user: &U) -> Result<String, AuthError> {
         let id = user.auth_id();
         let token = random_secret();
-        let json = serde_json::to_vec(&id).map_err(|error| AuthError::Internal(error.to_string()))?;
+        let json =
+            serde_json::to_vec(&id).map_err(|error| AuthError::Internal(error.to_string()))?;
         self.provider
             .set_remember_token(id, Some(Self::proof(&token, user)))
             .await?;
