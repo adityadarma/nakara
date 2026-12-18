@@ -5,7 +5,7 @@
 mod migrations;
 mod seeders;
 
-use nakara::database::{migration::Migration, seeder::DatabaseSeeder, DatabaseSource};
+use nakara::database::{DatabaseSource, migration::Migration, seeder::DatabaseSeeder};
 
 pub struct ApplicationDatabase;
 
