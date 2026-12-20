@@ -7,7 +7,7 @@ use std::{fs, path::Path};
 
 use nakara_core::{
     Command, CommandContext, CommandFuture, CommandResult, ExecutionMode,
-    scaffold::{self, Kind, Layout, Request, Target},
+    scaffold::{self, Kind, Request, Target},
 };
 
 const CONTROLLER: Kind = Kind {
@@ -24,8 +24,7 @@ const MODULE_STUB: &str = include_str!("../stubs/make/module.stub");
 const CONTROLLER_STUB: &str = include_str!("../stubs/make/controller.stub");
 const MIDDLEWARE_STUB: &str = include_str!("../stubs/make/middleware.stub");
 const MODULE_USAGE: &str = "usage: make:module <name> [--dry-run]";
-const MIDDLEWARE_USAGE: &str =
-    "usage: make:middleware [name] [--module <module> --single|--folder] [--force] [--dry-run]";
+const MIDDLEWARE_USAGE: &str = "usage: make:middleware <name> [--force] [--dry-run]";
 const CONTROLLER_USAGE: &str =
     "usage: make:controller [name] [--module <module> --single|--folder] [--force] [--dry-run]";
 
@@ -70,7 +69,7 @@ impl Command for Make {
 
 const MAKE_MIDDLEWARE: Make = Make {
     name: "make:middleware",
-    description: "Create a middleware: make:middleware [name] [--module <module> --single|--folder]",
+    description: "Create src/middleware/<name>.rs: make:middleware <name> [--force] [--dry-run]",
     run: make_middleware,
 };
 
@@ -129,9 +128,7 @@ fn make_module(src: &Path, args: &[String]) -> CommandResult {
     let source = scaffold::fill(MODULE_STUB, &[("name", &name)]);
     scaffold::write(&target, &source, false, dry_run)?;
     if !dry_run {
-        println!(
-            "Next: `make:controller|service|middleware|model --module {name} --single|--folder`."
-        );
+        println!("Next: `make:controller|service|model --module {name} --single|--folder`.");
     }
     Ok(())
 }
@@ -212,32 +209,32 @@ fn make_controller(src: &Path, args: &[String]) -> CommandResult {
     Ok(())
 }
 
-/// Writes a file with `pub fn middleware() -> HttpMiddleware`, for example
-/// `src/middleware/auth.rs`. Without `--module` it is declared `pub` in
-/// `src/lib.rs`, so an unused middleware does not warn.
+/// Writes `src/middleware/<name>.rs` with `pub fn middleware() -> HttpMiddleware`
+/// and declares it `pub` in `src/middleware/mod.rs` and `src/lib.rs`, so an
+/// unused middleware does not warn. Middleware is shared by routes and groups
+/// of every module, so it has no `--module` form.
 fn make_middleware(src: &Path, args: &[String]) -> CommandResult {
     let request = Request::parse(args)?;
+    if request.module.is_some() || request.layout.is_some() {
+        return Err(
+            "middleware always goes to src/middleware/<name>.rs; `--module`, `--single`, and `--folder` do not apply"
+                .into(),
+        );
+    }
     let name = match request.args.as_slice() {
-        [] => None,
-        [name] => Some(name.as_str()),
+        [name] => name.as_str(),
         _ => return Err(MIDDLEWARE_USAGE.into()),
     };
-    let target = scaffold::target(src, MIDDLEWARE, &request, name)?;
     // `middleware.rs` and `middleware/mod.rs` cannot exist together.
-    if let (Some(module), Some(layout)) = (&request.module, request.layout) {
-        let dir = src.join("modules").join(module);
-        let (other, flag) = match layout {
-            Layout::Single => (dir.join("middleware"), "--folder"),
-            Layout::Folder => (dir.join("middleware.rs"), "--single"),
-        };
-        if other.exists() {
-            return Err(format!(
-                "{} exists, and a module cannot use both `--single` and `--folder` for middleware; keep using `{flag}`",
-                other.display()
-            )
-            .into());
-        }
+    let file = src.join("middleware.rs");
+    if file.exists() {
+        return Err(format!(
+            "{} exists; move it to src/middleware/mod.rs so each middleware can have its own file",
+            file.display()
+        )
+        .into());
     }
+    let target = scaffold::target(src, MIDDLEWARE, &request, Some(name))?;
     let source = scaffold::fill(
         MIDDLEWARE_STUB,
         &[("name", &target.name), ("path", &target.path)],

@@ -229,28 +229,43 @@ fn middleware_goes_to_src_middleware_and_is_declared_in_the_library() {
 }
 
 #[test]
-fn middleware_can_live_inside_a_module() {
+fn middleware_always_goes_to_src_middleware() {
     let src = application("middleware-module");
     make_module(&src, &args(&["blog"])).unwrap();
-    make_middleware(&src, &args(&["--module", "blog", "--single"])).unwrap();
-    assert!(src.join("modules/blog/middleware.rs").is_file());
-    let message = make_middleware(&src, &args(&["audit", "--module", "blog", "--folder"]))
-        .unwrap_err()
-        .to_string();
-    assert!(message.contains("keep using `--single`"), "{message}");
+    for options in [
+        &["audit", "--module", "blog", "--folder"][..],
+        &["audit", "--module", "blog", "--single"][..],
+        &["audit", "--single"][..],
+    ] {
+        let message = make_middleware(&src, &args(options))
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("src/middleware/<name>.rs"), "{message}");
+    }
+    assert!(!src.join("modules/blog/middleware.rs").exists());
     assert!(!src.join("modules/blog/middleware").exists());
+    assert!(!src.join("middleware").exists());
 
-    make_module(&src, &args(&["shop"])).unwrap();
-    make_middleware(&src, &args(&["audit", "--module", "shop", "--folder"])).unwrap();
-    assert!(src.join("modules/shop/middleware/audit.rs").is_file());
-    let message = make_middleware(&src, &args(&["--module", "shop", "--single"]))
-        .unwrap_err()
-        .to_string();
-    assert!(message.contains("keep using `--folder`"), "{message}");
+    make_middleware(&src, &args(&["audit"])).unwrap();
+    assert!(src.join("middleware/audit.rs").is_file());
+    let message = make_middleware(&src, &args(&[])).unwrap_err().to_string();
+    assert!(message.contains("usage"), "{message}");
     let message = make_middleware(&src, &args(&["a", "b"]))
         .unwrap_err()
         .to_string();
     assert!(message.contains("usage"), "{message}");
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn a_single_middleware_file_blocks_the_folder() {
+    let src = application("middleware-file");
+    fs::write(src.join("middleware.rs"), "").unwrap();
+    let message = make_middleware(&src, &args(&["audit"]))
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("src/middleware/mod.rs"), "{message}");
+    assert!(!src.join("middleware").exists());
     fs::remove_dir_all(src).unwrap();
 }
 

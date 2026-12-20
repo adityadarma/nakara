@@ -1,2 +1,3 @@
 //! The {{ name }} feature. Add its parts with `make:controller`, `make:service`,
-//! `make:middleware`, and `make:model`, each with `--module {{ name }}`.
+//! and `make:model`, each with `--module {{ name }}`. Middleware is shared, so
+//! `make:middleware` writes to `src/middleware/` instead.
