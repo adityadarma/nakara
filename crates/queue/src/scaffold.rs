@@ -14,16 +14,10 @@ const ITEMS_MARKER: &str = "// nakara:items:end";
 
 pub fn application_root() -> Result<PathBuf> {
     let cwd = std::env::current_dir()?;
-    for root in [
-        cwd.clone(),
-        cwd.join("examples/app"),
-        cwd.join("examples/worker"),
-    ] {
-        if root.join("Cargo.toml").is_file() && root.join("src").is_dir() {
-            return Ok(root);
-        }
+    if cwd.join("Cargo.toml").is_file() && cwd.join("src").is_dir() {
+        return Ok(cwd);
     }
-    bail!("application source not found; run from the application or framework root")
+    bail!("application source not found; run from the application root")
 }
 
 pub fn jobs_path(root: &Path) -> Result<PathBuf> {

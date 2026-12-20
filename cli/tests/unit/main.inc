@@ -3,14 +3,16 @@ use std::fs;
 
 use super::*;
 #[test]
-fn finds_application_from_its_root_or_framework_root() {
+fn finds_the_application_only_from_its_own_root() {
     let root = std::env::temp_dir().join(format!("nakara-cli-layout-{}", std::process::id()));
-    let app = root.join("examples/app");
+    let app = root.join("examples/full");
     fs::create_dir_all(app.join("src")).unwrap();
     fs::write(app.join("Cargo.toml"), "[package]\nname = \"app\"\n").unwrap();
     fs::write(app.join("src/main.rs"), "fn main() {}\n").unwrap();
-    assert_eq!(locate_application(&root).unwrap(), app);
     assert_eq!(locate_application(&app).unwrap(), app);
+    // A directory that only contains an application is not one itself.
+    let error = locate_application(&root).unwrap_err().to_string();
+    assert!(error.contains("run from its root"), "{error}");
     fs::remove_dir_all(root).unwrap();
 }
 fn driver(package: &str, name: &str, features: &[&str]) -> project::DriverChoice {

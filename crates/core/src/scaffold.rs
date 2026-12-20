@@ -249,20 +249,14 @@ pub fn write(target: &Target, source: &str, force: bool, dry_run: bool) -> Resul
     Ok(())
 }
 
-/// Application root: the current directory, or `examples/app` or
-/// `examples/worker` below it when run from the framework checkout.
+/// Application root: the current directory, which must hold `Cargo.toml` and
+/// `src/`.
 pub fn application_root() -> Result<PathBuf> {
     let cwd = std::env::current_dir()?;
-    for root in [
-        cwd.clone(),
-        cwd.join("examples/app"),
-        cwd.join("examples/worker"),
-    ] {
-        if root.join("Cargo.toml").is_file() && root.join("src").is_dir() {
-            return Ok(root);
-        }
+    if cwd.join("Cargo.toml").is_file() && cwd.join("src").is_dir() {
+        return Ok(cwd);
     }
-    fail("application source not found; run from the application or framework root")
+    fail("application source not found; run from the application root")
 }
 
 /// Adds `declaration` after the last top-level `mod` line, or at the top.

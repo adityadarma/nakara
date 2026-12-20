@@ -454,14 +454,10 @@ fn application_root() -> Result<PathBuf> {
 }
 
 fn locate_application(cwd: &Path) -> Result<PathBuf> {
-    // From an application repository, use its root; from this framework's
-    // checkout, use the example application for local development.
-    for root in [cwd.to_path_buf(), cwd.join("examples/app")] {
-        if root.join("Cargo.toml").is_file() && root.join("src/main.rs").is_file() {
-            return Ok(root);
-        }
+    if cwd.join("Cargo.toml").is_file() && cwd.join("src/main.rs").is_file() {
+        return Ok(cwd.to_path_buf());
     }
-    bail!("application not found; run from its root or a directory containing examples/app/")
+    bail!("application not found; run from its root")
 }
 #[cfg(test)]
 #[path = "../tests/unit/main.inc"]
