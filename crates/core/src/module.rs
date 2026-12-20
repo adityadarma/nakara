@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::{Command, Config, Container, FrameworkError, Result};
 
-pub type ModuleFuture<'a> = Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
+pub type ProviderFuture<'a> = Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
 
 /// Access available to modules during the async `init` phase. It grants the
 /// same container access as `register`.
@@ -30,7 +30,7 @@ pub enum ExecutionMode {
 /// hook is guaranteed exactly once: after normal completion or when a later
 /// init/register/boot step fails. Therefore `shutdown` must tolerate a
 /// module that initialized but did not register or boot.
-pub trait Module: Send + Sync + 'static {
+pub trait Provider: Send + Sync + 'static {
     /// Unique module name, used for dependencies, logs, and duplicate checks.
     fn name(&self) -> &'static str;
 
@@ -59,7 +59,7 @@ pub trait Module: Send + Sync + 'static {
     /// modules in their own `init` and in `register`. Once this returns
     /// successfully, `shutdown` is guaranteed exactly once, even if a later
     /// startup step fails.
-    fn init<'a>(&'a self, _ctx: InitContext<'a>) -> ModuleFuture<'a> {
+    fn init<'a>(&'a self, _ctx: InitContext<'a>) -> ProviderFuture<'a> {
         Box::pin(async { Ok(()) })
     }
 
@@ -69,7 +69,7 @@ pub trait Module: Send + Sync + 'static {
     }
 
     /// Called after every module has finished `register`.
-    fn boot(&self, _ctx: &ModuleContext<'_>) -> Result<()> {
+    fn boot(&self, _ctx: &ProviderContext<'_>) -> Result<()> {
         Ok(())
     }
 
@@ -78,7 +78,7 @@ pub trait Module: Send + Sync + 'static {
     /// run before this module's `register` or `boot`; cleanup must therefore
     /// depend only on state established by `init` and be safe for partial
     /// startup.
-    fn shutdown(&self, _ctx: &ModuleContext<'_>) {}
+    fn shutdown(&self, _ctx: &ProviderContext<'_>) {}
 
     /// Console commands provided by the module. Collected without running the
     /// lifecycle, so the command list is available before a mode is chosen.
@@ -90,7 +90,7 @@ pub trait Module: Send + Sync + 'static {
 /// A boxed module forwards the lifecycle contract to its inner module. This
 /// lets kernels store modules as plain providers without requiring
 /// application-level adapters.
-impl<M: ?Sized + Module> Module for Box<M> {
+impl<M: ?Sized + Provider> Provider for Box<M> {
     fn name(&self) -> &'static str {
         (**self).name()
     }
@@ -100,16 +100,16 @@ impl<M: ?Sized + Module> Module for Box<M> {
     fn modes(&self) -> &'static [ExecutionMode] {
         (**self).modes()
     }
-    fn init<'a>(&'a self, ctx: InitContext<'a>) -> ModuleFuture<'a> {
+    fn init<'a>(&'a self, ctx: InitContext<'a>) -> ProviderFuture<'a> {
         (**self).init(ctx)
     }
     fn register(&self, ctx: &mut RegisterContext<'_>) -> Result<()> {
         (**self).register(ctx)
     }
-    fn boot(&self, ctx: &ModuleContext<'_>) -> Result<()> {
+    fn boot(&self, ctx: &ProviderContext<'_>) -> Result<()> {
         (**self).boot(ctx)
     }
-    fn shutdown(&self, ctx: &ModuleContext<'_>) {
+    fn shutdown(&self, ctx: &ProviderContext<'_>) {
         (**self).shutdown(ctx)
     }
     fn commands(&self) -> Vec<Box<dyn Command>> {
@@ -186,13 +186,13 @@ impl RegisterContext<'_> {
 }
 
 /// Read-only access for modules during the `boot` and `shutdown` phases.
-pub struct ModuleContext<'a> {
+pub struct ProviderContext<'a> {
     container: &'a Container,
     config: &'a Config,
     mode: ExecutionMode,
 }
 
-impl ModuleContext<'_> {
+impl ProviderContext<'_> {
     pub fn mode(&self) -> ExecutionMode {
         self.mode
     }
@@ -221,16 +221,16 @@ impl ModuleContext<'_> {
 
 /// Modules that have been validated, ordered, registered, and booted.
 ///
-/// `M` can be a subtrait of `Module`, so adapters keep access
+/// `M` can be a subtrait of `Provider`, so adapters keep access
 /// to its extra capabilities after the lifecycle has started.
-pub struct Lifecycle<M: ?Sized + Module = dyn Module> {
+pub struct Lifecycle<M: ?Sized + Provider = dyn Provider> {
     mode: ExecutionMode,
     config: Config,
     container: Container,
     modules: Vec<Box<M>>,
 }
 
-impl<M: ?Sized + Module> Lifecycle<M> {
+impl<M: ?Sized + Provider> Lifecycle<M> {
     /// Runs the lifecycle for the modules whose `modes()` include `mode`.
     /// `config` is the application's configuration (`Application::configs()`).
     pub async fn start(
@@ -289,7 +289,7 @@ impl<M: ?Sized + Module> Lifecycle<M> {
                 return Err(error);
             }
         }
-        let ctx = ModuleContext {
+        let ctx = ProviderContext {
             container: &container,
             config: &config,
             mode,
@@ -331,13 +331,13 @@ impl<M: ?Sized + Module> Lifecycle<M> {
     }
 }
 
-fn shutdown_initialized<M: ?Sized + Module>(
+fn shutdown_initialized<M: ?Sized + Provider>(
     modules: &[Box<M>],
     mode: ExecutionMode,
     config: &Config,
     container: &Container,
 ) {
-    let ctx = ModuleContext {
+    let ctx = ProviderContext {
         container,
         config,
         mode,
@@ -351,7 +351,7 @@ fn shutdown_initialized<M: ?Sized + Module>(
 /// first, then keep those active in `mode`. Validation covers all modules, so
 /// a missing dependency or cycle fails in every mode. Modules that do not
 /// depend on each other keep their registration order.
-fn order<M: ?Sized + Module>(
+fn order<M: ?Sized + Provider>(
     modules: Vec<Box<M>>,
     mode: ExecutionMode,
     roots: Option<&[&str]>,
@@ -378,7 +378,7 @@ fn order<M: ?Sized + Module>(
 
     let selected = if let Some(roots) = roots {
         let mut selected = vec![false; modules.len()];
-        fn select<M: ?Sized + Module>(
+        fn select<M: ?Sized + Provider>(
             position: usize,
             modules: &[Box<M>],
             index: &HashMap<&'static str, usize>,
@@ -443,7 +443,7 @@ fn order<M: ?Sized + Module>(
         .collect())
 }
 
-fn cycle<M: ?Sized + Module>(
+fn cycle<M: ?Sized + Provider>(
     modules: &[Box<M>],
     index: &HashMap<&'static str, usize>,
     placed: &[bool],

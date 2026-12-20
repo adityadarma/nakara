@@ -18,7 +18,7 @@ fn finds_the_client_by_name_or_default() {
         .build(&Container::new())
         .err()
         .unwrap();
-    assert!(error.contains("RedisModule"), "{error}");
+    assert!(error.contains("RedisProvider"), "{error}");
     let client = Client::open("redis://127.0.0.1:1/0").unwrap();
     let mut container = Container::new();
     container.bind(client.clone());

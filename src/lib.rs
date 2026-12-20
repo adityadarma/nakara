@@ -2,7 +2,7 @@
 //! enabled through a Cargo feature of the same name. Feature crates do not
 //! depend on each other. `authentication`, `session`, and `validation`
 //! enable `http`; with `session`, `authentication` also gets its `session`
-//! guard. With `session` and `database`, `DatabaseModule` binds the SQL
+//! guard. With `session` and `database`, `DatabaseProvider` binds the SQL
 //! implementation of the session database adapter.
 //! With `redis`, `session`, `cache`, `queue`, and `schedule` get their built-in Redis drivers/stores;
 //! they find the connections `nakara::redis` binds by name in the container.
@@ -47,15 +47,15 @@ pub mod prelude {
     pub use crate::core::{
         Application, ApplicationBuilder, ApplicationConfig, ApplicationKey, Command,
         CommandContext, CommandFuture, CommandResult, Config, ConsoleKernel, Container,
-        CorrelationId, ExecutionMode, FrameworkError, InitContext, Lifecycle, Module,
-        ModuleContext, ModuleFuture, ModuleSelection, RegisterContext, Result,
+        CorrelationId, ExecutionMode, FrameworkError, InitContext, Lifecycle, Provider,
+        ProviderContext, ProviderFuture, ProviderSelection, RegisterContext, Result,
     };
     #[cfg(feature = "crypt")]
-    pub use crate::crypt::{Crypt, CryptConfig, CryptModule};
+    pub use crate::crypt::{Crypt, CryptConfig, CryptProvider};
     #[cfg(feature = "database")]
     pub use crate::database::{
         Aggregate, BelongsTo, ColumnTrait, Comparison, Cond, ConditionBuilder, Conditions, Cursor,
-        Database, DatabaseConfig, DatabaseModel, DatabaseModule, DatabaseScope,
+        Database, DatabaseConfig, DatabaseModel, DatabaseProvider, DatabaseScope,
         DatabaseTransaction, Db, DeleteBuilder, FromQueryResult, HasMany, HasManyThrough, HasOne,
         InsertBuilder, Join, JoinedQuery, Loaded, ManyToMany, Model, ModelHooks, ModelQuery,
         MutationResult, OnConflict, Order, Original, Page, PageRequest, Paginator, Pools, Preload,
@@ -75,17 +75,17 @@ pub mod prelude {
     #[cfg(feature = "logging")]
     pub use crate::logging::LoggingConfig;
     #[cfg(feature = "mail")]
-    pub use crate::mail::{MailConfig, MailManager, MailMessage, MailModule};
+    pub use crate::mail::{MailConfig, MailManager, MailMessage, MailProvider};
     #[cfg(feature = "queue")]
     pub use crate::queue::QueueConfig;
     #[cfg(feature = "schedule")]
-    pub use crate::schedule::{Schedule, ScheduleConfig, ScheduleModule};
+    pub use crate::schedule::{Schedule, ScheduleConfig, ScheduleProvider};
     #[cfg(feature = "session")]
     pub use crate::session::{Session, SessionDriverConfig};
     #[cfg(feature = "storage")]
-    pub use crate::storage::{StorageConfig, StorageManager, StorageModule};
+    pub use crate::storage::{StorageConfig, StorageManager, StorageProvider};
     #[cfg(feature = "view")]
-    pub use crate::view::{ViewConfig, ViewManager, ViewModule};
+    pub use crate::view::{ViewConfig, ViewManager, ViewProvider};
 }
 #[cfg(test)]
 #[path = "../tests/unit/lib.rs"]

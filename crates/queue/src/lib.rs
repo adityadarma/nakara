@@ -8,13 +8,13 @@
 //!   `QueueDatabaseService`, which `nakara-database` provides with its `queue`
 //!   feature or an application binds with another ORM), and `redis` (feature
 //!   `redis`, which depends on the `redis` library only); any other backend implements `Queue`
-//!   and is registered with `QueueModule::extend`;
+//!   and is registered with `QueueProvider::extend`;
 //! - `Worker`: runs jobs from any `Queue` with timeouts, retries with
 //!   backoff, and graceful shutdown, and logs one structured event per
 //!   attempt (target `nakara_queue::job`);
 //! - `QueueStats`: ready, delayed, leased, and failed counts with the same
 //!   meaning for every backend (`queue:stats`);
-//! - `QueueModule` binds a `QueueManager`; `queue:*` commands use it.
+//! - `QueueProvider` binds a `QueueManager`; `queue:*` commands use it.
 //!
 //! Of the framework this crate depends only on `nakara-core`.
 
@@ -45,7 +45,7 @@ pub use driver::{
 };
 pub use error::{JobError, MAX_JOB_ERROR_CODE, MAX_JOB_ERROR_MESSAGE};
 pub use manager::{ConnectionContext, QueueFactory, QueueManager, QueueManagerBuilder};
-pub use module::{JobSource, QueueModule};
+pub use module::{JobSource, QueueProvider};
 pub use worker::{JOB_EVENTS, Worker};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,7 +149,7 @@ pub enum Outcome {
 
 /// A queue backend. Built in:
 /// `MemoryQueue` and `RedisQueue`. Implement it for other backends and
-/// register it with `QueueModule::extend`. Retries, backoff, timeouts, and
+/// register it with `QueueProvider::extend`. Retries, backoff, timeouts, and
 /// shutdown are done by `Worker` the same way for every backend.
 pub trait Queue: Send + Sync {
     /// Adds a job, ready to run.
@@ -252,7 +252,7 @@ pub(crate) fn unix_millis() -> u64 {
 
 pub mod prelude {
     pub use crate::{
-        Envelope, FailedJob, JobError, JobHandler, Queue, QueueConfig, QueueManager, QueueModule,
+        Envelope, FailedJob, JobError, JobHandler, Queue, QueueConfig, QueueManager, QueueProvider,
         QueueStats, Worker, dispatch,
     };
 }

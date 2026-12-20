@@ -24,7 +24,7 @@ pub use driver::LocalStorage;
 pub use driver::S3Storage;
 pub use error::{StorageError, StorageErrorKind};
 pub use manager::{DiskContext, DiskFactory, StorageManager, StorageManagerBuilder};
-pub use module::StorageModule;
+pub use module::StorageProvider;
 pub use options::{
     MAX_TEMPORARY_URL_LIFETIME, TemporaryUploadUrl, TemporaryUrlOptions, Visibility, WriteOptions,
 };
@@ -309,7 +309,7 @@ fn unsupported<'a, T: Send + 'a>(operation: &'static str) -> StorageFuture<'a, T
 
 pub mod prelude {
     pub use crate::{
-        Storage, StorageConfig, StorageManager, StorageMetadata, StorageModule, StorageReader,
+        Storage, StorageConfig, StorageManager, StorageMetadata, StorageProvider, StorageReader,
         TemporaryUrlOptions, Visibility, WriteOptions,
     };
 }

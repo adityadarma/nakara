@@ -133,7 +133,7 @@ pub enum QueueConnectionConfig {
     Redis(RedisQueueConfig),
     /// A table in the application's database (`DatabaseQueue`).
     Database(DatabaseQueueConfig),
-    /// A kind registered with `QueueModule::extend`, for example `sqs`.
+    /// A kind registered with `QueueProvider::extend`, for example `sqs`.
     Custom(String),
 }
 

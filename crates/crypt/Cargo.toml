@@ -22,4 +22,4 @@ tokio.workspace = true
 
 [package.metadata.nakara.install]
 config = { name = "crypt", stub = "config.rs" }
-provider = { name = "crypt", import = "use nakara::crypt::CryptModule;", entry = "Box::new(CryptModule::new(){depends_on})," }
+provider = { name = "crypt", import = "use nakara::crypt::CryptProvider;", entry = "Box::new(CryptProvider::new(){depends_on})," }

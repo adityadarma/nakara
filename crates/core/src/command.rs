@@ -10,10 +10,10 @@ pub type CommandFuture<'a> = Pin<Box<dyn Future<Output = CommandResult> + Send +
 
 /// Which application modules a command starts when `mode()` is `Some`.
 /// `Only` names root modules; the lifecycle adds their transitive
-/// `Module::dependencies`. Every registered module is still validated for
+/// `Provider::dependencies`. Every registered module is still validated for
 /// duplicate names, missing dependencies, and cycles before anything starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ModuleSelection {
+pub enum ProviderSelection {
     /// Every module active in the command's execution mode.
     All,
     /// Only these roots and their transitive dependencies.
@@ -21,7 +21,7 @@ pub enum ModuleSelection {
 }
 
 /// Console command. Register it directly on the console kernel or
-/// provide it from a module through `Module::commands()`.
+/// provide it from a module through `Provider::commands()`.
 pub trait Command: Send + Sync + 'static {
     /// Name typed by the user, for example `"migrate:status"`.
     fn name(&self) -> &'static str;
@@ -39,8 +39,8 @@ pub trait Command: Send + Sync + 'static {
     /// Modules started for this command. Override with `Only(&["queue"])`
     /// when the command needs a small provider subgraph. Ignored when
     /// `mode()` is `None`.
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::All
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::All
     }
 
     /// Whether the console kernel builds the initial container before `run`:

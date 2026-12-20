@@ -18,7 +18,7 @@ use serde::{Serialize, de::DeserializeOwned};
 
 pub use config::CryptConfig;
 pub use error::{CryptError, CryptErrorKind};
-pub use module::CryptModule;
+pub use module::CryptProvider;
 
 const PREFIX: &str = "nakara";
 const VERSION: &str = "v1";
@@ -178,7 +178,7 @@ fn aad(key_id: &str, context: &[u8]) -> Vec<u8> {
 }
 
 pub mod prelude {
-    pub use crate::{Crypt, CryptConfig, CryptError, CryptModule};
+    pub use crate::{Crypt, CryptConfig, CryptError, CryptProvider};
 }
 #[cfg(test)]
 #[path = "../tests/unit/lib.rs"]

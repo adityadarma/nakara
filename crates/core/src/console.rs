@@ -5,7 +5,7 @@ use std::pin::Pin;
 
 use crate::{
     Application, BoxError, Command, CommandContext, CommandResult, Container, FrameworkError,
-    Lifecycle, Module, ModuleSelection, Result,
+    Lifecycle, Provider, ProviderSelection, Result,
 };
 
 type BootstrapFuture =
@@ -16,12 +16,12 @@ const LIST: [&str; 4] = ["list", "help", "-h", "--help"];
 
 /// Runs console commands: `app <name> [arguments...]`.
 ///
-/// Commands come from `command()`/`commands()` and `Module::commands()`.
+/// Commands come from `command()`/`commands()` and `Provider::commands()`.
 /// Commands whose `Command::bootstrap()` is `true` get an initial container
 /// with the `Application` and the values bound by `bootstrap(..)` hooks.
 /// Commands whose `mode()` is `Some(..)` then run inside the module lifecycle:
 /// register and boot before `run`, shutdown afterwards (also on failure).
-pub struct ConsoleKernel<M: ?Sized + Module = dyn Module> {
+pub struct ConsoleKernel<M: ?Sized + Provider = dyn Provider> {
     app: Application,
     providers: Vec<Box<M>>,
     modules: Vec<Box<M>>,
@@ -30,7 +30,7 @@ pub struct ConsoleKernel<M: ?Sized + Module = dyn Module> {
     bootstraps: Vec<Bootstrap>,
 }
 
-impl<M: ?Sized + Module> ConsoleKernel<M> {
+impl<M: ?Sized + Provider> ConsoleKernel<M> {
     pub fn new(app: Application) -> Self {
         Self {
             app,
@@ -146,10 +146,10 @@ impl<M: ?Sized + Module> ConsoleKernel<M> {
         let mut lifecycle_modules = providers;
         lifecycle_modules.extend(modules);
         let lifecycle = match command.modules() {
-            ModuleSelection::All => {
+            ProviderSelection::All => {
                 Lifecycle::start(mode, app.configs().clone(), container, lifecycle_modules).await?
             }
-            ModuleSelection::Only(roots) => {
+            ProviderSelection::Only(roots) => {
                 Lifecycle::start_selected(
                     mode,
                     app.configs().clone(),

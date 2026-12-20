@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use nakara_core::{ApplicationKey, ExecutionMode, FrameworkError, Module, RegisterContext, Result};
+use nakara_core::{
+    ApplicationKey, ExecutionMode, FrameworkError, Provider, RegisterContext, Result,
+};
 
 use crate::{DriverContext, SessionConfig, SessionManager, SessionStore, StoreFactory};
 
@@ -12,7 +14,7 @@ use crate::{DriverContext, SessionConfig, SessionManager, SessionStore, StoreFac
 /// Custom drivers (stores the framework does not ship) need a factory:
 ///
 /// ```ignore
-/// SessionModule::new()
+/// SessionProvider::new()
 ///     .extend("dynamodb", |ctx| Ok(Arc::new(DynamoDbSessionStore::new(..)) as Arc<dyn SessionStore>))
 /// ```
 ///
@@ -20,12 +22,12 @@ use crate::{DriverContext, SessionConfig, SessionManager, SessionStore, StoreFac
 /// container as bound so far (for example a database connection bound by
 /// the console kernel's bootstrap).
 #[derive(Default)]
-pub struct SessionModule {
+pub struct SessionProvider {
     dependencies: &'static [&'static str],
     factories: Vec<(String, StoreFactory)>,
 }
 
-impl SessionModule {
+impl SessionProvider {
     pub fn new() -> Self {
         Self::default()
     }
@@ -52,7 +54,7 @@ impl SessionModule {
     }
 }
 
-impl Module for SessionModule {
+impl Provider for SessionProvider {
     fn name(&self) -> &'static str {
         "session"
     }

@@ -1,5 +1,5 @@
 //! SQL implementation of `nakara_cache::CacheDatabase` over this crate's
-//! `Database`. Enabled by the `cache` feature; `DatabaseModule` binds it as
+//! `Database`. Enabled by the `cache` feature; `DatabaseProvider` binds it as
 //! `CacheDatabaseService`. Bind your own service to store the cache with
 //! another library or layout.
 

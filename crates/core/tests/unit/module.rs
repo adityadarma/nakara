@@ -42,7 +42,7 @@ struct Registered(&'static str);
 /// Bound by `db` during `init`; stands in for a database connection.
 struct Connection;
 
-impl Module for Recorder {
+impl Provider for Recorder {
     fn name(&self) -> &'static str {
         self.name
     }
@@ -52,7 +52,7 @@ impl Module for Recorder {
     fn modes(&self) -> &'static [ExecutionMode] {
         self.modes
     }
-    fn init<'a>(&'a self, mut ctx: InitContext<'a>) -> ModuleFuture<'a> {
+    fn init<'a>(&'a self, mut ctx: InitContext<'a>) -> ProviderFuture<'a> {
         Box::pin(async move {
             assert_eq!(ctx.mode(), ExecutionMode::Console);
             // Yield once so the test proves `start` awaits each init.
@@ -88,7 +88,7 @@ impl Module for Recorder {
         }
         Ok(())
     }
-    fn boot(&self, ctx: &ModuleContext<'_>) -> Result<()> {
+    fn boot(&self, ctx: &ProviderContext<'_>) -> Result<()> {
         // All modules are registered before any module boots.
         assert_eq!(*ctx.resolve::<Registered>()?, Registered("db"));
         self.push("boot");
@@ -97,7 +97,7 @@ impl Module for Recorder {
         }
         Ok(())
     }
-    fn shutdown(&self, _ctx: &ModuleContext<'_>) {
+    fn shutdown(&self, _ctx: &ProviderContext<'_>) {
         self.push("shutdown");
     }
 }
@@ -106,7 +106,7 @@ fn events(log: &Log) -> Vec<String> {
     log.lock().unwrap().clone()
 }
 
-async fn start(modules: Vec<Box<dyn Module>>) -> Result<Lifecycle> {
+async fn start(modules: Vec<Box<dyn Provider>>) -> Result<Lifecycle> {
     Lifecycle::start(
         ExecutionMode::Console,
         Config::default(),
@@ -185,7 +185,7 @@ async fn modules_read_application_config() {
     struct Port(u16);
     impl crate::Configuration for Port {}
     struct UsesConfig;
-    impl Module for UsesConfig {
+    impl Provider for UsesConfig {
         fn name(&self) -> &'static str {
             "uses-config"
         }
@@ -204,7 +204,7 @@ async fn modules_read_application_config() {
         ExecutionMode::Worker,
         app.configs().clone(),
         Container::new(),
-        vec![Box::new(UsesConfig) as Box<dyn Module>],
+        vec![Box::new(UsesConfig) as Box<dyn Provider>],
     )
     .await
     .unwrap();
@@ -252,7 +252,7 @@ async fn selected_roots_start_only_their_transitive_dependencies() {
         Config::default(),
         Container::new(),
         vec![
-            Recorder::new("health", &[], &log) as Box<dyn Module>,
+            Recorder::new("health", &[], &log) as Box<dyn Provider>,
             Recorder::new("todos", &["auth"], &log),
             Recorder::new("auth", &["db"], &log),
             Recorder::new("cache", &[], &log),
@@ -286,7 +286,7 @@ async fn selected_roots_start_only_their_transitive_dependencies() {
         ExecutionMode::Console,
         Config::default(),
         Container::new(),
-        vec![Recorder::new("db", &[], &log) as Box<dyn Module>],
+        vec![Recorder::new("db", &[], &log) as Box<dyn Provider>],
         &["missing"],
     )
     .await;

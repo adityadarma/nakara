@@ -14,10 +14,10 @@ async fn binds_the_view_manager_in_worker_mode() {
         ExecutionMode::Worker,
         app.configs().clone(),
         Container::new(),
-        vec![Box::new(ViewModule::new().configure(|env| {
+        vec![Box::new(ViewProvider::new().configure(|env| {
             env.add_global("app", "Nakara");
             env.add_template_owned("hi.html", "{{ app }}").unwrap();
-        })) as Box<dyn Module>],
+        })) as Box<dyn Provider>],
     )
     .await
     .unwrap();

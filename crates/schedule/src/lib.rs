@@ -18,7 +18,7 @@ pub use commands::schedule_commands;
 pub use config::RedisScheduleStoreConfig;
 pub use config::{ScheduleConfig, ScheduleStoreConfig};
 pub use expression::CronExpression;
-pub use module::ScheduleModule;
+pub use module::ScheduleProvider;
 pub use runner::{
     ClockFuture, OccurrenceOutcome, OccurrenceResult, ScheduleClock, ScheduleInfo, ScheduleManager,
     SystemScheduleClock, TASK_EVENTS, TickReport,
@@ -35,7 +35,7 @@ pub trait ScheduleSource: Send + Sync + 'static {
 
 pub mod prelude {
     pub use crate::{
-        Schedule, ScheduleConfig, ScheduleContext, ScheduleManager, ScheduleModule, ScheduleSource,
-        ScheduledTask,
+        Schedule, ScheduleConfig, ScheduleContext, ScheduleManager, ScheduleProvider,
+        ScheduleSource, ScheduledTask,
     };
 }

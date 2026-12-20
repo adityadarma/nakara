@@ -1,5 +1,5 @@
 //! Application-owned schedule source, registered in `providers.rs` with
-//! `ScheduleModule::source`. Each task explicitly chooses its expression,
+//! `ScheduleProvider::source`. Each task explicitly chooses its expression,
 //! timezone, overlap, and one-server policy.
 
 use nakara::schedule::{Schedule, ScheduleSource};

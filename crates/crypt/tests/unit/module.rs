@@ -16,7 +16,7 @@ async fn binds_crypt_in_worker_mode() {
         ExecutionMode::Worker,
         app.configs().clone(),
         Container::new(),
-        vec![Box::new(CryptModule::new()) as Box<dyn Module>],
+        vec![Box::new(CryptProvider::new()) as Box<dyn Provider>],
     )
     .await
     .unwrap();
@@ -40,7 +40,7 @@ async fn refuses_to_start_without_an_application_key() {
         ExecutionMode::Worker,
         app.configs().clone(),
         Container::new(),
-        vec![Box::new(CryptModule::new()) as Box<dyn Module>],
+        vec![Box::new(CryptProvider::new()) as Box<dyn Provider>],
     )
     .await
     .err()

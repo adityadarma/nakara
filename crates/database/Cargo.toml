@@ -72,7 +72,7 @@ required-features = ["http"]
 # Stub paths are relative to `stubs/`; see docs/packages.md.
 [package.metadata.nakara.install]
 config = { name = "database", stub = "config.rs" }
-provider = { name = "database", import = "use nakara::database::DatabaseModule;", entry = "Box::new(DatabaseModule::new().source(crate::database::ApplicationDatabase))," }
+provider = { name = "database", import = "use nakara::database::DatabaseProvider;", entry = "Box::new(DatabaseProvider::new().source(crate::database::ApplicationDatabase))," }
 drivers = { sqlite = { features = ["database", "database-sqlite"], config = "drivers/sqlite.rs", entry = "sqlite", env = ["DB_DATABASE=app.db"] }, postgres = { features = ["database", "database-postgres"], config = "drivers/postgres.rs", entry = "pgsql", env = ["DB_HOST=127.0.0.1", "DB_PORT=5432", "DB_USERNAME=app", "DB_PASSWORD=replace-with-real-password", "DB_DATABASE=app"] }, mysql = { features = ["database", "database-mysql"], config = "drivers/mysql.rs", entry = "mysql", env = ["DB_HOST=127.0.0.1", "DB_PORT=3306", "DB_USERNAME=app", "DB_PASSWORD=replace-with-real-password", "DB_DATABASE=app"] }, mariadb = { features = ["database", "database-mysql"], config = "drivers/mariadb.rs", entry = "mariadb", env = ["DB_HOST=127.0.0.1", "DB_PORT=3306", "DB_USERNAME=app", "DB_PASSWORD=replace-with-real-password", "DB_DATABASE=app"] } }
 default_driver = "sqlite"
 module = "database"

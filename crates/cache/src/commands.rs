@@ -1,9 +1,9 @@
 //! `cache:clear [store]` and `cache:prune [store]`, provided by
-//! `CacheModule::commands`. Both start only the `cache` module and its
+//! `CacheProvider::commands`. Both start only the `cache` module and its
 //! dependencies, and use the default store unless one is named.
 
 use nakara_core::{
-    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ModuleSelection,
+    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ProviderSelection,
 };
 
 use crate::{Cache, CacheManager, Operation, Unsupported};
@@ -36,8 +36,8 @@ impl Command for Maintenance {
         Some(ExecutionMode::Console)
     }
 
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::Only(&["cache"])
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::Only(&["cache"])
     }
 
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
@@ -50,7 +50,7 @@ impl Command for Maintenance {
             let manager = ctx
                 .container()
                 .get::<CacheManager>()
-                .ok_or("CacheManager is not registered; add CacheModule to the providers")?;
+                .ok_or("CacheManager is not registered; add CacheProvider to the providers")?;
             let name = requested.unwrap_or(manager.default_name());
             let store = manager.store(name)?;
             // An in-process store lives in each process's memory; this

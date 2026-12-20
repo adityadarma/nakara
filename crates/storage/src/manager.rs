@@ -136,7 +136,7 @@ impl StorageManagerBuilder {
                 StorageDiskConfig::Custom(kind) => {
                     let factory = self.factories.get(kind).ok_or_else(|| {
                         format!(
-                            "disk `{name}`: no driver registered for kind `{kind}`; register one with StorageModule::extend"
+                            "disk `{name}`: no driver registered for kind `{kind}`; register one with StorageProvider::extend"
                         )
                     })?;
                     factory(&DiskContext::new(name, config, container))

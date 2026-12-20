@@ -7,7 +7,7 @@ use std::{
 };
 
 use nakara_core::{
-    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ModuleSelection,
+    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ProviderSelection,
 };
 
 use crate::CredentialStore;
@@ -38,8 +38,8 @@ impl<I: Clone + Send + Sync + 'static> Command for PruneTokens<I> {
         Some(ExecutionMode::Console)
     }
 
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::Only(self.modules)
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::Only(self.modules)
     }
 
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {

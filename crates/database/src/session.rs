@@ -1,5 +1,5 @@
 //! SQL implementation of `nakara_session::SessionDatabase` over this crate's
-//! `Database`. Enabled by the `session` feature; `DatabaseModule` binds it as
+//! `Database`. Enabled by the `session` feature; `DatabaseProvider` binds it as
 //! `SessionDatabaseService`. Bind your own service to store sessions with
 //! another library or layout.
 

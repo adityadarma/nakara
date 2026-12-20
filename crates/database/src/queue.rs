@@ -1,5 +1,5 @@
 //! SQL implementation of `nakara_queue::QueueDatabase` over this crate's
-//! `Database`. Enabled by the `queue` feature; `DatabaseModule` binds it as
+//! `Database`. Enabled by the `queue` feature; `DatabaseProvider` binds it as
 //! `QueueDatabaseService`. Bind your own service to store jobs with another
 //! ORM or table layout.
 

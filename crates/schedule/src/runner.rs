@@ -77,7 +77,7 @@ impl ScheduleClock for SystemScheduleClock {
 }
 
 /// Validated schedules plus one coordination store and application
-/// container. Bound by `ScheduleModule`.
+/// container. Bound by `ScheduleProvider`.
 #[derive(Clone)]
 pub struct ScheduleManager {
     schedules: Arc<Vec<Arc<ResolvedSchedule>>>,
@@ -93,7 +93,7 @@ impl ScheduleManager {
     /// Builds a validated manager from explicit definitions and a store.
     /// `default_timezone` applies to tasks without their own; the
     /// application's is `ApplicationConfig::timezone_value`. Applications
-    /// normally let `ScheduleModule` call this; it is public for embedding
+    /// normally let `ScheduleProvider` call this; it is public for embedding
     /// and custom process kernels.
     pub fn from_parts(
         definitions: Vec<crate::Schedule>,

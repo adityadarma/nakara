@@ -18,7 +18,7 @@ use crate::{
 /// })).await?;
 /// ```
 ///
-/// It uses the connection registered by `DatabaseModule`. Pass an open
+/// It uses the connection registered by `DatabaseProvider`. Pass an open
 /// transaction to any query with `.using(trx)` to run that query inside it.
 pub struct Db;
 
@@ -70,7 +70,7 @@ impl Db {
 /// (HTTP requests, queue jobs, scheduled tasks, console commands). Use it for
 /// work you start yourself, such as the body of a `tokio::spawn`, which does
 /// not inherit the scope. Without any scope, `Db` and `Model::query()` use the
-/// process-wide default registered by `DatabaseModule`.
+/// process-wide default registered by `DatabaseProvider`.
 ///
 /// ```ignore
 /// let container = container.clone();

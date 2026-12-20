@@ -86,7 +86,7 @@ fn starts_only_the_session_subgraph_in_console_mode() {
     let command = &session_commands(Vec::new())[0];
     assert!(matches!(
         command.modules(),
-        ModuleSelection::Only(&["session"])
+        ProviderSelection::Only(&["session"])
     ));
     assert_eq!(command.mode(), Some(ExecutionMode::Console));
 }

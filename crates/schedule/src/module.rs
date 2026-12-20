@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use nakara_core::{
-    ApplicationConfig, Configuration, ExecutionMode, FrameworkError, Module, RegisterContext,
+    ApplicationConfig, Configuration, ExecutionMode, FrameworkError, Provider, RegisterContext,
     Result,
 };
 
@@ -14,13 +14,13 @@ use crate::{
 /// commands still appear in the console command list before the lifecycle
 /// starts.
 #[derive(Default)]
-pub struct ScheduleModule {
+pub struct ScheduleProvider {
     dependencies: &'static [&'static str],
     sources: Vec<Arc<dyn ScheduleSource>>,
     factories: Vec<(String, StoreFactory)>,
 }
 
-impl ScheduleModule {
+impl ScheduleProvider {
     pub fn new() -> Self {
         Self::default()
     }
@@ -54,7 +54,7 @@ impl ScheduleModule {
     }
 }
 
-impl Module for ScheduleModule {
+impl Provider for ScheduleProvider {
     fn name(&self) -> &'static str {
         "schedule"
     }
@@ -103,7 +103,7 @@ impl Module for ScheduleModule {
             ScheduleStoreConfig::Custom(kind) => {
                 let factory = factories.get(kind.as_str()).ok_or_else(|| {
                     FrameworkError::Configuration(format!(
-                        "schedule: store `{name}`: no store registered for kind `{kind}`; register one with ScheduleModule::extend"
+                        "schedule: store `{name}`: no store registered for kind `{kind}`; register one with ScheduleProvider::extend"
                     ))
                 })?;
                 factory(&ScheduleStoreContext::new(

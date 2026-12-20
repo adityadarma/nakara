@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nakara_core::{FrameworkError, Module, RegisterContext, Result};
+use nakara_core::{FrameworkError, Provider, RegisterContext, Result};
 
 use crate::{DiskContext, DiskFactory, Storage, StorageConfig, StorageManager};
 
@@ -8,12 +8,12 @@ use crate::{DiskContext, DiskFactory, Storage, StorageConfig, StorageManager};
 /// execution mode, so HTTP handlers, workers, scheduler tasks, and console
 /// commands can use the same named disks.
 #[derive(Default)]
-pub struct StorageModule {
+pub struct StorageProvider {
     dependencies: &'static [&'static str],
     factories: Vec<(String, DiskFactory)>,
 }
 
-impl StorageModule {
+impl StorageProvider {
     pub fn new() -> Self {
         Self::default()
     }
@@ -35,7 +35,7 @@ impl StorageModule {
     }
 }
 
-impl Module for StorageModule {
+impl Provider for StorageProvider {
     fn name(&self) -> &'static str {
         "storage"
     }

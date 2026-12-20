@@ -205,7 +205,7 @@ impl Database {
 
     /// Registers this database as the application's default connection, used
     /// by `Db`, `Model::query()`, and the other connection-less entry points.
-    /// `DatabaseModule` calls this at boot.
+    /// `DatabaseProvider` calls this at boot.
     pub fn set_default(&self) {
         *DEFAULT_CONNECTION
             .write()
@@ -234,7 +234,7 @@ impl Database {
             .clone()
             .ok_or_else(|| {
                 DatabaseError::Configuration(
-                    "no default database connection; boot DatabaseModule or call Database::set_default"
+                    "no default database connection; boot DatabaseProvider or call Database::set_default"
                         .into(),
                 )
             })

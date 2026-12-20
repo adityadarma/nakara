@@ -1,30 +1,30 @@
 use std::sync::Arc;
 
-use nakara_core::{FrameworkError, Module, RegisterContext, Result};
+use nakara_core::{FrameworkError, Provider, RegisterContext, Result};
 
 use crate::{ConnectionContext, JobHandler, Queue, QueueConfig, QueueFactory, QueueManager};
 
 /// Job source owned by an application or package. Each package keeps jobs
-/// in its own crate and contributes one source to `QueueModule`.
+/// in its own crate and contributes one source to `QueueProvider`.
 pub trait JobSource: Send + Sync + 'static {
     fn jobs(&self) -> Vec<Arc<dyn JobHandler>>;
 }
 
 /// Binds a `QueueManager` built from the application's `QueueConfig`. Runs
 /// in every mode, so HTTP handlers, commands, and jobs can dispatch. List
-/// it in `providers.rs`, after `RedisModule` when a connection uses Redis.
+/// it in `providers.rs`, after `RedisProvider` when a connection uses Redis.
 ///
 /// ```ignore
-/// QueueModule::new().extend("sqs", |ctx| Ok(Arc::new(SqsQueue::new(..)) as Arc<dyn Queue>))
+/// QueueProvider::new().extend("sqs", |ctx| Ok(Arc::new(SqsQueue::new(..)) as Arc<dyn Queue>))
 /// ```
 #[derive(Default)]
-pub struct QueueModule {
+pub struct QueueProvider {
     dependencies: &'static [&'static str],
     factories: Vec<(String, QueueFactory)>,
     sources: Vec<Arc<dyn JobSource>>,
 }
 
-impl QueueModule {
+impl QueueProvider {
     pub fn new() -> Self {
         Self::default()
     }
@@ -56,7 +56,7 @@ impl QueueModule {
     }
 }
 
-impl Module for QueueModule {
+impl Provider for QueueProvider {
     fn name(&self) -> &'static str {
         "queue"
     }

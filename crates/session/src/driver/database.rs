@@ -45,7 +45,7 @@ pub trait SessionDatabase: Send + Sync {
     fn prune<'a>(&'a self, target: SessionTarget<'a>, before: i64) -> SessionFuture<'a, u64>;
 }
 
-/// The `SessionDatabase` the `database` driver uses. `DatabaseModule` binds
+/// The `SessionDatabase` the `database` driver uses. `DatabaseProvider` binds
 /// it with the `session` feature of `nakara-database`; bind your own to
 /// replace it.
 #[derive(Clone)]

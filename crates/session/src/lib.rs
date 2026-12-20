@@ -6,9 +6,9 @@
 //!   bound in the container), `redis` (feature `redis`), `file`, `cookie`
 //!   (encrypted), and `array` (in-process); any other store (DynamoDB, Redis, ...)
 //!   implements `SessionStore` and is registered with
-//!   `SessionModule::extend`. Of the framework this crate depends only on
+//!   `SessionProvider::extend`. Of the framework this crate depends only on
 //!   `nakara-core` and `nakara-http`;
-//! - `SessionModule` binds the `SessionManager`; the `start` middleware
+//! - `SessionProvider` binds the `SessionManager`; the `start` middleware
 //!   loads and saves the `Session` around each request; `session:prune`
 //!   removes expired sessions from the database and file stores;
 //! - `Session`: per-request values, flash data, `regenerate`, and the CSRF
@@ -36,7 +36,7 @@ pub use driver::{
 pub use error::SessionError;
 pub use manager::{DriverContext, SessionManager, SessionManagerBuilder, StoreFactory};
 pub use middleware::{start_http, verify_csrf_http};
-pub use module::SessionModule;
+pub use module::SessionProvider;
 pub use session::{
     CSRF_HEADER, CsrfToken, FORM_FIELD, Session, TOKEN_KEY, VerifiedCsrf, supplied_csrf_token,
 };
@@ -44,6 +44,6 @@ pub use session::{
 pub mod prelude {
     pub use crate::{
         CsrfToken, SameSite, Session, SessionConfig, SessionDriverConfig, SessionError,
-        SessionManager, SessionModule, SessionStore, VerifiedCsrf,
+        SessionManager, SessionProvider, SessionStore, VerifiedCsrf,
     };
 }

@@ -100,7 +100,7 @@ fn legacy_cookie_key_is_checked_only_when_configured() {
     assert!(memory().driver("cookie", unset.clone()).validate().is_ok());
     let mut config = memory().driver("cookie", unset);
     config.driver = "cookie".into();
-    // APP_KEY is resolved by SessionModule when the cookie driver starts.
+    // APP_KEY is resolved by SessionProvider when the cookie driver starts.
     assert!(config.validate().is_ok());
 
     let set = SessionConfig::new("cookie")

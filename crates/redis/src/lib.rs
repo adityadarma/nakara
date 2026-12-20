@@ -2,7 +2,7 @@
 //!
 //! - `RedisConfig` (`src/config/redis.rs`): the `default` connection name
 //!   and named `connections`;
-//! - `RedisModule` opens them and binds one `redis::Client` per connection
+//! - `RedisProvider` opens them and binds one `redis::Client` per connection
 //!   in the container: the default unnamed, every connection by name.
 //!
 //! Crates that use Redis (session, cache) look up a `redis::Client` in the
@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use nakara_core::{
-    Container, ExecutionMode, FrameworkError, InitContext, Module, ModuleFuture,
-    NamedResourceError, Setting,
+    Container, ExecutionMode, FrameworkError, InitContext, NamedResourceError, Provider,
+    ProviderFuture, Setting,
 };
 
 pub use redis;
@@ -344,12 +344,12 @@ pub fn open(config: &RedisConfig) -> Result<RedisConnections, String> {
 }
 
 /// Opens the application's `RedisConfig` in `init` and binds its clients,
-/// before any module registers, so `SessionModule` and `CacheModule` find
+/// before any module registers, so `SessionProvider` and `CacheProvider` find
 /// them. Runs in every mode (HTTP, console, worker). List it in
 /// `providers.rs`.
-pub struct RedisModule;
+pub struct RedisProvider;
 
-impl Module for RedisModule {
+impl Provider for RedisProvider {
     fn name(&self) -> &'static str {
         "redis"
     }
@@ -363,7 +363,7 @@ impl Module for RedisModule {
         ]
     }
 
-    fn init<'a>(&'a self, mut ctx: InitContext<'a>) -> ModuleFuture<'a> {
+    fn init<'a>(&'a self, mut ctx: InitContext<'a>) -> ProviderFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<RedisConfig>()?;
             let connections = open(&config)
@@ -377,7 +377,7 @@ impl Module for RedisModule {
 }
 
 pub mod prelude {
-    pub use crate::{RedisConfig, RedisConnectionConfig, RedisConnections, RedisModule, open};
+    pub use crate::{RedisConfig, RedisConnectionConfig, RedisConnections, RedisProvider, open};
 }
 #[cfg(test)]
 #[path = "../tests/unit/lib.rs"]

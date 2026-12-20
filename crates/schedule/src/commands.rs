@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Timelike, Utc};
 use nakara_core::{
-    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ModuleSelection,
+    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ProviderSelection,
 };
 
 use crate::{OccurrenceOutcome, ScheduleManager, TickReport, runner::floor_minute};
@@ -16,9 +16,9 @@ pub fn schedule_commands() -> Vec<Box<dyn Command>> {
 }
 
 fn manager(ctx: &CommandContext<'_>) -> Result<Arc<ScheduleManager>, BoxError> {
-    ctx.container()
-        .get::<ScheduleManager>()
-        .ok_or_else(|| "ScheduleManager is not registered; add ScheduleModule to providers".into())
+    ctx.container().get::<ScheduleManager>().ok_or_else(|| {
+        "ScheduleManager is not registered; add ScheduleProvider to providers".into()
+    })
 }
 
 fn scheduler_mode() -> Option<ExecutionMode> {
@@ -36,8 +36,8 @@ impl Command for ScheduleList {
     fn mode(&self) -> Option<ExecutionMode> {
         scheduler_mode()
     }
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::All
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::All
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
         Box::pin(async move {
@@ -90,8 +90,8 @@ impl Command for ScheduleRun {
     fn mode(&self) -> Option<ExecutionMode> {
         scheduler_mode()
     }
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::All
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::All
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
         Box::pin(async move {
@@ -137,8 +137,8 @@ impl Command for ScheduleWork {
     fn mode(&self) -> Option<ExecutionMode> {
         scheduler_mode()
     }
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::All
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::All
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
         Box::pin(async move {

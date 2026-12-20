@@ -20,7 +20,7 @@ use nakara_core::Setting;
 ///
 /// Built-in driver kinds are `database` and `redis` (features of the same
 /// name), `file`, `cookie`, and `array` (in-process). A `Custom` kind gets its store from a factory
-/// registered with `SessionModule::extend`. Unset values use
+/// registered with `SessionProvider::extend`. Unset values use
 /// the `DEFAULT_*` constants of their config type. The cookie is always
 /// `HttpOnly`. Validated when loaded; there is no fallback.
 ///
@@ -55,7 +55,7 @@ pub enum SessionDriverConfig {
     /// In-process map, lost on restart and not shared between processes.
     /// For tests and local experiments.
     Memory,
-    /// A kind registered with `SessionModule::extend`, for example `dynamodb`.
+    /// A kind registered with `SessionProvider::extend`, for example `dynamodb`.
     /// Its factory reads its own settings.
     Custom(String),
 }

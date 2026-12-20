@@ -6,7 +6,7 @@
 //!   library only, not on the `nakara-redis` module).
 //!
 //! Other backends (SQS, ...) implement `Queue` in the
-//! application and are registered with `QueueModule::extend`.
+//! application and are registered with `QueueProvider::extend`.
 
 mod database;
 mod memory;

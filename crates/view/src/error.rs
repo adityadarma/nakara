@@ -7,7 +7,7 @@ pub enum ViewErrorKind {
     NotFound,
     /// The template failed to compile or render.
     Render,
-    /// `View::render` was called before a `ViewModule` booted.
+    /// `View::render` was called before a `ViewProvider` booted.
     Unavailable,
 }
 

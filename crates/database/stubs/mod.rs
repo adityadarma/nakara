@@ -1,5 +1,5 @@
 //! Application-owned database source, registered in `providers.rs` with
-//! `DatabaseModule::source`. `make:migration` and `make:seeder` add entries
+//! `DatabaseProvider::source`. `make:migration` and `make:seeder` add entries
 //! to the registries in `migrations/` and `seeders/`.
 
 mod migrations;

@@ -8,8 +8,8 @@
 //! - built-in stores `array` (in-process), `file`, `database` (SQL through
 //!   `CacheDatabase`), and `redis` (feature `redis`, which
 //!   depends on the `redis` library only); any other store implements
-//!   `Cache` and is registered with `CacheModule::extend`;
-//! - `CacheModule` binds a `CacheManager`, plus the default store as
+//!   `Cache` and is registered with `CacheProvider::extend`;
+//! - `CacheProvider` binds a `CacheManager`, plus the default store as
 //!   `Arc<dyn Cache>`, and provides `cache:clear` and `cache:prune`.
 //!
 //! Of the framework this crate depends only on `nakara-core`, so queue
@@ -36,7 +36,7 @@ pub use driver::{
     StoredEntry,
 };
 pub use manager::{CacheManager, CacheManagerBuilder, StoreContext, StoreFactory};
-pub use module::CacheModule;
+pub use module::CacheProvider;
 
 pub type CacheFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
@@ -128,6 +128,7 @@ pub async fn set_json<T: Serialize>(
 
 pub mod prelude {
     pub use crate::{
-        Cache, CacheConfig, CacheManager, CacheModule, MemoryCache, Unsupported, get_json, set_json,
+        Cache, CacheConfig, CacheManager, CacheProvider, MemoryCache, Unsupported, get_json,
+        set_json,
     };
 }

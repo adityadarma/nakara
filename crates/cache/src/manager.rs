@@ -42,7 +42,7 @@ impl<'a> StoreContext<'a> {
 }
 
 /// Every configured store. Built by
-/// `CacheManager::builder(..).build(container)`; `CacheModule` binds it.
+/// `CacheManager::builder(..).build(container)`; `CacheProvider` binds it.
 pub struct CacheManager {
     default: String,
     stores: HashMap<String, Arc<dyn Cache>>,
@@ -150,7 +150,7 @@ impl CacheManagerBuilder {
                     let kind = config.kind();
                     let factory = self.factories.get(kind).ok_or_else(|| {
                         format!(
-                            "store `{name}`: no store registered for kind `{kind}`; register one with CacheModule::extend"
+                            "store `{name}`: no store registered for kind `{kind}`; register one with CacheProvider::extend"
                         )
                     })?;
                     let ctx = StoreContext {

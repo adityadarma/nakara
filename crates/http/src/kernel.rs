@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nakara_core::{
-    Application, Container, ExecutionMode, FrameworkError, Lifecycle, Module, Result, Setting,
+    Application, Container, ExecutionMode, FrameworkError, Lifecycle, Provider, Result, Setting,
 };
 
 use crate::contract::{HttpRequest, HttpResponse};
@@ -75,7 +75,7 @@ impl nakara_core::Configuration for ServerConfig {
 /// fallback and also shuts the lifecycle down exactly once.
 pub struct HttpApplication {
     service: HttpService,
-    lifecycle: Option<Lifecycle<dyn Module>>,
+    lifecycle: Option<Lifecycle<dyn Provider>>,
 }
 
 impl HttpApplication {
@@ -115,7 +115,7 @@ impl Drop for HttpApplication {
 }
 
 /// Composes providers and controllers into one HTTP application. Providers
-/// (`nakara_core::Module`) run through `nakara_core::Lifecycle` in
+/// (`nakara_core::Provider`) run through `nakara_core::Lifecycle` in
 /// `ExecutionMode::Http`, with the application's configuration. Controllers
 /// only map URLs and are built after every provider has booted. The server is
 /// chosen with `adapter`; the default `axum` feature selects `AxumAdapter`.
@@ -123,7 +123,7 @@ pub struct HttpKernel {
     app: Application,
     server: ServerConfig,
     container: Container,
-    providers: Vec<Box<dyn Module>>,
+    providers: Vec<Box<dyn Provider>>,
     controllers: Vec<Box<dyn Routes>>,
     middleware: Vec<HttpMiddleware>,
     groups: MiddlewareGroups,
@@ -171,14 +171,14 @@ impl HttpKernel {
         self
     }
 
-    /// Adds a provider: a framework, third-party, or application `Module`
+    /// Adds a provider: a framework, third-party, or application `Provider`
     /// that binds services. Providers own no routes.
-    pub fn provider(mut self, provider: impl Module) -> Self {
+    pub fn provider(mut self, provider: impl Provider) -> Self {
         self.providers.push(Box::new(provider));
         self
     }
 
-    pub fn providers(mut self, providers: impl IntoIterator<Item = Box<dyn Module>>) -> Self {
+    pub fn providers(mut self, providers: impl IntoIterator<Item = Box<dyn Provider>>) -> Self {
         self.providers.extend(providers);
         self
     }
@@ -264,7 +264,7 @@ impl HttpKernel {
         })
     }
 
-    async fn prepare(self) -> Result<(Lifecycle<dyn Module>, HttpService)> {
+    async fn prepare(self) -> Result<(Lifecycle<dyn Provider>, HttpService)> {
         let Self {
             app,
             mut container,

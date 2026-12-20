@@ -1,6 +1,6 @@
 # Mail
 
-`nakara-mail` menangani pengiriman email lewat transport bernama. Aktifkan fitur `mail` pada `nakara`, lalu daftarkan loader `MailConfig` dan `MailModule`. `nakara add mail` memasang template `src/config/mail.rs`, provider, dan contoh variabel lingkungan secara otomatis.
+`nakara-mail` menangani pengiriman email lewat transport bernama. Aktifkan fitur `mail` pada `nakara`, lalu daftarkan loader `MailConfig` dan `MailProvider`. `nakara add mail` memasang template `src/config/mail.rs`, provider, dan contoh variabel lingkungan secara otomatis.
 
 Transport bawaan:
 
@@ -11,7 +11,7 @@ Transport bawaan:
 | `log` | Memvalidasi pesan dan mencatat peristiwa tanpa alamat, subjek, atau isi; **tidak mengirim** email. |
 | `array` | Menampung pesan di memori untuk pengujian; **tidak mengirim** email. |
 | `fail` | Mengembalikan kegagalan untuk menguji jalur error. |
-| `custom` | Implementasi `MailTransport` milik aplikasi, didaftarkan lewat `MailModule::extend`. Cocok untuk API penyedia email. |
+| `custom` | Implementasi `MailTransport` milik aplikasi, didaftarkan lewat `MailProvider::extend`. Cocok untuk API penyedia email. |
 
 Contoh mengirim dari service yang menerima `MailManager`:
 

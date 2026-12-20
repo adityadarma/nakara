@@ -18,13 +18,13 @@ tokio::task_local! {
 /// let page = View::render("emails.welcome", json!({ "name": "Ana" }))?;
 /// ```
 ///
-/// It uses the manager registered by `ViewModule`. `nakara::view::render` is
+/// It uses the manager registered by `ViewProvider`. `nakara::view::render` is
 /// the same call as a free function.
 pub struct View;
 
 impl View {
     /// The manager of the current task's container, else the one registered
-    /// by the last booted `ViewModule`.
+    /// by the last booted `ViewProvider`.
     pub fn manager() -> Result<Arc<ViewManager>, ViewError> {
         if let Ok(manager) = SCOPED_MANAGER.try_with(Arc::clone) {
             return Ok(manager);
@@ -36,7 +36,7 @@ impl View {
             .ok_or_else(|| {
                 ViewError::new(
                     ViewErrorKind::Unavailable,
-                    "no view manager; boot ViewModule first",
+                    "no view manager; boot ViewProvider first",
                 )
             })
     }
@@ -74,7 +74,7 @@ pub(crate) fn set_default(manager: Arc<ViewManager>) {
 }
 
 /// Makes `manager` the default of every task a runner wraps with
-/// `Container::scoped`. `ViewModule` registers it. Register it yourself when
+/// `Container::scoped`. `ViewProvider` registers it. Register it yourself when
 /// you build a container by hand, for example in tests:
 ///
 /// ```ignore

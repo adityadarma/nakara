@@ -13,7 +13,7 @@ pub async fn start_http(
 ) -> nakara_http::Response {
     let Some(manager) = container.get::<SessionManager>() else {
         return nakara_http::IntoResponse::into_response(HttpError::Internal(
-            "SessionManager is not registered; add SessionModule".into(),
+            "SessionManager is not registered; add SessionProvider".into(),
         ));
     };
     let cookie = manager

@@ -5,7 +5,7 @@
 //! - `log`, `array`, `fail`: always available, no delivery client.
 //!
 //! Other backends implement `MailTransport` in the application and register
-//! with `MailModule::extend`.
+//! with `MailProvider::extend`.
 
 use std::{future::Future, pin::Pin};
 

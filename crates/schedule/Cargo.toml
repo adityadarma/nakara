@@ -33,7 +33,7 @@ drivers = { array = { features = ["schedule"], config = "drivers/array.rs" }, re
 default_driver = "array"
 after = ["nakara-redis"]
 config = { name = "schedule", stub = "config.rs" }
-provider = { name = "schedule", import = "use nakara::schedule::ScheduleModule;", entry = "Box::new(ScheduleModule::new(){depends_on}.source(crate::schedules::ApplicationSchedules))," }
+provider = { name = "schedule", import = "use nakara::schedule::ScheduleProvider;", entry = "Box::new(ScheduleProvider::new(){depends_on}.source(crate::schedules::ApplicationSchedules))," }
 module = "schedules"
 files = [{ stub = "schedules/mod.rs", path = "src/schedules/mod.rs" }]
 env = ["SCHEDULE_STORE={default}"]

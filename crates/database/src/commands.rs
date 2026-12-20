@@ -18,7 +18,7 @@ struct Sources {
 }
 
 /// `migrate`, `migrate:status`, `migrate:rollback`, and `db:seed`. The
-/// `DatabaseModule::commands` creates these commands from the explicitly
+/// `DatabaseProvider::commands` creates these commands from the explicitly
 /// composed `DatabaseSource`s. `migrator` and `seeders` run only when one of
 /// these commands is invoked. Every command uses the default connection or
 /// `--connection <name>` from the application's `DatabaseConfig`, and runs

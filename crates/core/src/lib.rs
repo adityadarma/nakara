@@ -14,14 +14,15 @@ pub mod telemetry;
 pub use application::{Application, ApplicationBuilder, ApplicationConfig, ApplicationKey};
 pub use chrono_tz::Tz;
 pub use command::{
-    BoxError, Command, CommandContext, CommandFuture, CommandResult, ModuleSelection,
+    BoxError, Command, CommandContext, CommandFuture, CommandResult, ProviderSelection,
 };
 pub use config::{Config, Configuration};
 pub use console::ConsoleKernel;
 pub use container::Container;
 pub use error::{FrameworkError, NamedResourceError, Result};
 pub use module::{
-    ExecutionMode, InitContext, Lifecycle, Module, ModuleContext, ModuleFuture, RegisterContext,
+    ExecutionMode, InitContext, Lifecycle, Provider, ProviderContext, ProviderFuture,
+    RegisterContext,
 };
 pub use scope::{ScopedFuture, TaskScope, TaskScopes};
 pub use setting::Setting;
@@ -61,7 +62,7 @@ pub mod prelude {
     pub use crate::{
         Application, ApplicationBuilder, ApplicationConfig, ApplicationKey, Command,
         CommandContext, CommandFuture, Config, Configuration, ConsoleKernel, Container,
-        CorrelationId, ExecutionMode, FrameworkError, InitContext, Lifecycle, Module,
-        ModuleContext, ModuleFuture, ModuleSelection, RegisterContext, Result, Setting,
+        CorrelationId, ExecutionMode, FrameworkError, InitContext, Lifecycle, Provider,
+        ProviderContext, ProviderFuture, ProviderSelection, RegisterContext, Result, Setting,
     };
 }

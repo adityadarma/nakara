@@ -1,17 +1,17 @@
 use std::sync::Arc;
 
-use nakara_core::{FrameworkError, Module, RegisterContext, Result};
+use nakara_core::{FrameworkError, Provider, RegisterContext, Result};
 
 use crate::{MailConfig, MailManager, MailTransport, MailerContext, MailerFactory};
 
 /// Binds `MailManager` and the default `Arc<dyn MailTransport>` in every mode.
 #[derive(Default)]
-pub struct MailModule {
+pub struct MailProvider {
     dependencies: &'static [&'static str],
     factories: Vec<(String, MailerFactory)>,
 }
 
-impl MailModule {
+impl MailProvider {
     pub fn new() -> Self {
         Self::default()
     }
@@ -31,7 +31,7 @@ impl MailModule {
     }
 }
 
-impl Module for MailModule {
+impl Provider for MailProvider {
     fn name(&self) -> &'static str {
         "mail"
     }

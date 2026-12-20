@@ -589,7 +589,7 @@ impl ConnectionConfig {
 
 /// Migration/seeder source owned by an application or package. A package
 /// keeps its source files in its own crate and exposes one implementation;
-/// the application composes it with `DatabaseModule::source`.
+/// the application composes it with `DatabaseProvider::source`.
 pub trait DatabaseSource: Send + Sync + 'static {
     fn migrations(&self) -> Vec<Box<dyn migration::Migration>> {
         Vec::new()
@@ -604,7 +604,7 @@ pub trait DatabaseSource: Send + Sync + 'static {
 /// registration for the explicitly composed `DatabaseSource`s. No build
 /// discovery is required.
 #[derive(Default)]
-pub struct DatabaseModule {
+pub struct DatabaseProvider {
     sources: Vec<Arc<dyn DatabaseSource>>,
 }
 
@@ -648,7 +648,7 @@ fn validation_query_value(value: &nakara_validation::ValidationValue) -> QueryVa
     }
 }
 
-impl DatabaseModule {
+impl DatabaseProvider {
     pub fn new() -> Self {
         Self::default()
     }
@@ -659,12 +659,15 @@ impl DatabaseModule {
     }
 }
 
-impl nakara_core::Module for DatabaseModule {
+impl nakara_core::Provider for DatabaseProvider {
     fn name(&self) -> &'static str {
         "database"
     }
 
-    fn init<'a>(&'a self, mut ctx: nakara_core::InitContext<'a>) -> nakara_core::ModuleFuture<'a> {
+    fn init<'a>(
+        &'a self,
+        mut ctx: nakara_core::InitContext<'a>,
+    ) -> nakara_core::ProviderFuture<'a> {
         Box::pin(async move {
             if ctx.contains::<Database>() {
                 if let Ok(database) = ctx.resolve::<Database>() {
@@ -756,7 +759,7 @@ impl nakara_core::Module for DatabaseModule {
 }
 
 /// Makes `database` the default connection of every task a runner wraps with
-/// `Container::scoped`. `DatabaseModule` registers it; register it yourself
+/// `Container::scoped`. `DatabaseProvider` registers it; register it yourself
 /// when you build a container by hand, for example in tests:
 ///
 /// ```ignore
@@ -786,7 +789,7 @@ fn task_scopes(ctx: &nakara_core::InitContext<'_>, database: Database) -> nakara
 
 pub mod prelude {
     pub use crate::{
-        Conditions, ConnectionConfig, Database, DatabaseConfig, DatabaseDriver, DatabaseModule,
+        Conditions, ConnectionConfig, Database, DatabaseConfig, DatabaseDriver, DatabaseProvider,
         DatabaseSource, Db, Pools, QueryChain,
     };
 }

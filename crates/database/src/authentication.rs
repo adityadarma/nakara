@@ -4,7 +4,7 @@ use nakara_authentication::{
     AuthConfig, AuthError, AuthFuture, AuthManager, AuthManagerBuilder, Authenticatable,
     CredentialStore, DatabaseProviderConfig, ProviderConfig, PruneTokens, UserProvider,
 };
-use nakara_core::{ExecutionMode, FrameworkError, Module, RegisterContext, Result as CoreResult};
+use nakara_core::{ExecutionMode, FrameworkError, Provider, RegisterContext, Result as CoreResult};
 use nakara_hash::{Hash, HashConfig};
 #[cfg(feature = "session")]
 use nakara_session::SessionManager;
@@ -192,7 +192,7 @@ where
     }
 }
 
-impl<U> Module for DatabaseAuthModule<U>
+impl<U> Provider for DatabaseAuthModule<U>
 where
     U: Authenticatable + Model + Clone + Send + Sync + 'static,
     U::Id: Into<QueryValue>,

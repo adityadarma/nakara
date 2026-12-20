@@ -35,6 +35,6 @@ fn commands_use_scheduler_mode_and_all_modules() {
     );
     assert!(commands.iter().all(|command| {
         command.mode() == Some(ExecutionMode::Scheduler)
-            && matches!(command.modules(), ModuleSelection::All)
+            && matches!(command.modules(), ProviderSelection::All)
     }));
 }

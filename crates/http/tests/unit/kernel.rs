@@ -1,5 +1,5 @@
 // Compiled as a child module to retain access to crate-private details.
-use nakara_core::{Module, ModuleContext};
+use nakara_core::{Provider, ProviderContext};
 
 use super::*;
 use crate::contract::{Body, Request, StatusCode};
@@ -14,7 +14,7 @@ fn get(uri: &str) -> HttpRequest {
 }
 
 struct NeedsAuth;
-impl Module for NeedsAuth {
+impl Provider for NeedsAuth {
     fn name(&self) -> &'static str {
         "todos"
     }
@@ -24,11 +24,11 @@ impl Module for NeedsAuth {
 }
 
 struct ChecksMode;
-impl Module for ChecksMode {
+impl Provider for ChecksMode {
     fn name(&self) -> &'static str {
         "mode"
     }
-    fn boot(&self, ctx: &ModuleContext<'_>) -> Result<()> {
+    fn boot(&self, ctx: &ProviderContext<'_>) -> Result<()> {
         assert_eq!(ctx.mode(), ExecutionMode::Http);
         Ok(())
     }
@@ -58,11 +58,14 @@ async fn modules_boot_in_http_mode() {
 
 struct InitBindsValue;
 struct FromInit(&'static str);
-impl Module for InitBindsValue {
+impl Provider for InitBindsValue {
     fn name(&self) -> &'static str {
         "init"
     }
-    fn init<'a>(&'a self, mut ctx: nakara_core::InitContext<'a>) -> nakara_core::ModuleFuture<'a> {
+    fn init<'a>(
+        &'a self,
+        mut ctx: nakara_core::InitContext<'a>,
+    ) -> nakara_core::ProviderFuture<'a> {
         Box::pin(async move {
             assert_eq!(ctx.mode(), ExecutionMode::Http);
             ctx.bind(FromInit("ready"));
@@ -84,7 +87,7 @@ impl Routes for InitRoutes {
 async fn binds_application_and_keeps_own_values_over_base() {
     struct Value(&'static str);
     struct Reads;
-    impl Module for Reads {
+    impl Provider for Reads {
         fn name(&self) -> &'static str {
             "reads"
         }
@@ -116,7 +119,7 @@ async fn binds_application_and_keeps_own_values_over_base() {
 async fn providers_bind_services_that_route_modules_read() {
     struct PlainProvider;
     struct Provided(&'static str);
-    impl Module for PlainProvider {
+    impl Provider for PlainProvider {
         fn name(&self) -> &'static str {
             "plain-provider"
         }
@@ -259,11 +262,11 @@ async fn embedded_application_shuts_modules_down_exactly_once() {
     };
 
     struct ShutdownProbe(Arc<AtomicUsize>);
-    impl Module for ShutdownProbe {
+    impl Provider for ShutdownProbe {
         fn name(&self) -> &'static str {
             "shutdown-probe"
         }
-        fn shutdown(&self, _ctx: &ModuleContext<'_>) {
+        fn shutdown(&self, _ctx: &ProviderContext<'_>) {
             self.0.fetch_add(1, Ordering::SeqCst);
         }
     }
@@ -300,17 +303,17 @@ async fn embedded_startup_error_cleans_every_initialized_module() {
         fail_boot: bool,
         shutdowns: Arc<AtomicUsize>,
     }
-    impl Module for Probe {
+    impl Provider for Probe {
         fn name(&self) -> &'static str {
             self.name
         }
-        fn boot(&self, _ctx: &ModuleContext<'_>) -> Result<()> {
+        fn boot(&self, _ctx: &ProviderContext<'_>) -> Result<()> {
             if self.fail_boot {
                 return Err(FrameworkError::Startup("probe boot failed".into()));
             }
             Ok(())
         }
-        fn shutdown(&self, _ctx: &ModuleContext<'_>) {
+        fn shutdown(&self, _ctx: &ProviderContext<'_>) {
             self.shutdowns.fetch_add(1, Ordering::SeqCst);
         }
     }

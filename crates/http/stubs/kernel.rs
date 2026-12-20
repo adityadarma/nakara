@@ -5,7 +5,7 @@ use crate::{modules, providers};
 /// `serve` runs when no command is given. Framework modules add their own
 /// commands, such as `migrate` or `queue:work`. Controllers are only in
 /// `http`.
-pub fn console(app: Application) -> ConsoleKernel<dyn Module> {
+pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
     ConsoleKernel::new(app)
         .providers(providers::all())
         .serve(http)

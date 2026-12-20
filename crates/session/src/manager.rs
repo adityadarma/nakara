@@ -53,7 +53,7 @@ impl<'a> DriverContext<'a> {
 
 /// Loads and saves sessions for the `start` middleware, using the driver
 /// in use from `SessionConfig`. One instance lives in the container
-/// (`SessionModule` binds it).
+/// (`SessionProvider` binds it).
 pub struct SessionManager {
     driver: String,
     kind: String,
@@ -360,7 +360,7 @@ impl SessionManagerBuilder {
                 let kind = driver.kind();
                 let factory = self.factories.get(kind).ok_or_else(|| {
                     format!(
-                        "driver `{name}`: no store registered for kind `{kind}`; register one with SessionModule::extend"
+                        "driver `{name}`: no store registered for kind `{kind}`; register one with SessionProvider::extend"
                     )
                 })?;
                 let ctx = DriverContext {

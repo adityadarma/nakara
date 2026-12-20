@@ -20,10 +20,10 @@ pub use driver::{ArrayMailer, FailMailer, LogMailer, MailFuture, MailTransport};
 pub use error::{MailError, MailErrorKind};
 pub use manager::{MailManager, MailManagerBuilder, MailerContext, MailerFactory};
 pub use message::{MailAttachment, MailMessage};
-pub use module::MailModule;
+pub use module::MailProvider;
 
 pub mod prelude {
     pub use crate::{
-        MailConfig, MailManager, MailMessage, MailModule, MailTransport, MailerConfig,
+        MailConfig, MailManager, MailMessage, MailProvider, MailTransport, MailerConfig,
     };
 }

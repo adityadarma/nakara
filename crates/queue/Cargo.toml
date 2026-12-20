@@ -37,7 +37,7 @@ drivers = { sync = { features = ["queue"], config = "drivers/sync.rs" }, databas
 default_driver = "sync"
 after = ["nakara-database", "nakara-redis"]
 config = { name = "queue", stub = "config.rs" }
-provider = { name = "queue", import = "use nakara::queue::QueueModule;", entry = "Box::new(QueueModule::new(){depends_on}.source(crate::jobs::ApplicationJobs))," }
+provider = { name = "queue", import = "use nakara::queue::QueueProvider;", entry = "Box::new(QueueProvider::new(){depends_on}.source(crate::jobs::ApplicationJobs))," }
 module = "jobs"
 files = [{ stub = "jobs/mod.rs", path = "src/jobs/mod.rs" }]
 env = ["QUEUE_CONNECTION={default}"]

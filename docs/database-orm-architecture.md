@@ -92,7 +92,7 @@ parameterized equality filters, ordering, limit/offset, `get`, `first`,
 exposing bind values. Mutations support parameterized insert, update, delete,
 affected-row results, and `RETURNING` rows on PostgreSQL and SQLite.
 
-`DatabaseModule` binds the default `Database` and named `Pools`. The built-in
+`DatabaseProvider` binds the default `Database` and named `Pools`. The built-in
 session database driver uses those SQLx pools directly. Migration history,
 seeding, and CLI scaffold use the same SQLx execution path and SeaQuery schema
 compiler.
@@ -313,7 +313,7 @@ projections that do not hydrate one model type.
 
 ### Default connection and `Db`
 
-Services and repositories do not carry a `Database` handle. `DatabaseModule`
+Services and repositories do not carry a `Database` handle. `DatabaseProvider`
 registers the application's database as the default connection, and these
 entry points use it:
 
@@ -321,7 +321,7 @@ entry points use it:
 - `Db::table`, `Db::insert_into`, `Db::update`, `Db::delete_from`
 
 Resolution order is a task-scoped connection first, then the registered
-default. `DatabaseModule` registers a task scope in the container, and every
+default. `DatabaseProvider` registers a task scope in the container, and every
 runner applies it around its work through `Container::scoped`: HTTP requests,
 queue jobs, scheduled tasks, and console commands. A container built by hand
 (in tests) binds `TaskScopes::new().with(DatabaseScope::new(db))`. `database.scope(future)` sets the task-scoped one by hand. Scoping keeps several

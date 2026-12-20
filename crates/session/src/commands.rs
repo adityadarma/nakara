@@ -1,8 +1,8 @@
-//! `session:prune`, provided by `SessionModule::commands`. Run it from cron
+//! `session:prune`, provided by `SessionProvider::commands`. Run it from cron
 //! or a scheduler; requests never prune.
 
 use nakara_core::{
-    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ModuleSelection,
+    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ProviderSelection,
 };
 
 use crate::{SessionConfig, StoreFactory, module::build};
@@ -26,11 +26,11 @@ impl Command for Prune {
         Some(ExecutionMode::Console)
     }
 
-    /// `SessionModule` itself runs only in HTTP mode; selecting it starts
+    /// `SessionProvider` itself runs only in HTTP mode; selecting it starts
     /// the modules it depends on, such as `database` or `redis`, whose
     /// connections the driver uses.
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::Only(&["session"])
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::Only(&["session"])
     }
 
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
@@ -45,7 +45,7 @@ impl Command for Prune {
                 .map(nakara_core::ApplicationConfig::app_key);
             let manager = build(config, &self.0, ctx.container(), app_key).map_err(|error| -> BoxError {
                 format!(
-                    "session: {error}. session:prune starts only `session` and the modules it depends on; declare them with SessionModule::new().depends_on(&[\"database\"]) (or \"redis\") in providers.rs"
+                    "session: {error}. session:prune starts only `session` and the modules it depends on; declare them with SessionProvider::new().depends_on(&[\"database\"]) (or \"redis\") in providers.rs"
                 )
                 .into()
             })?;

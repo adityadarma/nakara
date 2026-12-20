@@ -45,7 +45,7 @@ impl RedisCache {
             None => ctx
                 .container()
                 .get::<Client>()
-                .ok_or("needs a redis::Client in the container; add RedisModule")?,
+                .ok_or("needs a redis::Client in the container; add RedisProvider")?,
         };
         Ok(Arc::new(Self::new((*client).clone(), config.key_prefix()?)))
     }

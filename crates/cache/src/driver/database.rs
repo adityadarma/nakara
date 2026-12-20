@@ -58,7 +58,7 @@ pub trait CacheDatabase: Send + Sync {
     fn prune<'a>(&'a self, target: CacheTarget<'a>, before: i64) -> CacheFuture<'a, u64>;
 }
 
-/// The `CacheDatabase` the `database` store uses. `DatabaseModule` binds it
+/// The `CacheDatabase` the `database` store uses. `DatabaseProvider` binds it
 /// with the `cache` feature of `nakara-database`; bind your own to replace it.
 #[derive(Clone)]
 pub struct CacheDatabaseService(pub Arc<dyn CacheDatabase>);

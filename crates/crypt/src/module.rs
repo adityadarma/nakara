@@ -1,14 +1,14 @@
-use nakara_core::{ApplicationConfig, FrameworkError, Module, RegisterContext, Result};
+use nakara_core::{ApplicationConfig, FrameworkError, Provider, RegisterContext, Result};
 
 use crate::{Crypt, CryptConfig};
 
 /// Binds `Crypt` for every application execution mode.
 #[derive(Default)]
-pub struct CryptModule {
+pub struct CryptProvider {
     dependencies: &'static [&'static str],
 }
 
-impl CryptModule {
+impl CryptProvider {
     pub fn new() -> Self {
         Self::default()
     }
@@ -18,7 +18,7 @@ impl CryptModule {
     }
 }
 
-impl Module for CryptModule {
+impl Provider for CryptProvider {
     fn name(&self) -> &'static str {
         "crypt"
     }

@@ -74,7 +74,7 @@ pub enum CacheStoreConfig {
     Redis(RedisStoreConfig),
     /// A table in the application's database (`DatabaseCache`).
     Database(DatabaseStoreConfig),
-    /// A kind registered with `CacheModule::extend`, for example `memcached`.
+    /// A kind registered with `CacheProvider::extend`, for example `memcached`.
     Custom(String),
 }
 

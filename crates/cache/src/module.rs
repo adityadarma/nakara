@@ -1,24 +1,24 @@
 use std::sync::Arc;
 
-use nakara_core::{FrameworkError, Module, RegisterContext, Result};
+use nakara_core::{FrameworkError, Provider, RegisterContext, Result};
 
 use crate::{Cache, CacheConfig, CacheManager, StoreContext, StoreFactory};
 
 /// Binds a `CacheManager` built from the application's `CacheConfig`, and
 /// its default store as `Arc<dyn Cache>`. Runs in every mode, so jobs and
-/// commands can cache too. List it in `providers.rs`, after `RedisModule`
+/// commands can cache too. List it in `providers.rs`, after `RedisProvider`
 /// when a store uses Redis.
 ///
 /// ```ignore
-/// CacheModule::new().extend("memcached", |ctx| Ok(Arc::new(MyMemcached::new(..)) as Arc<dyn Cache>))
+/// CacheProvider::new().extend("memcached", |ctx| Ok(Arc::new(MyMemcached::new(..)) as Arc<dyn Cache>))
 /// ```
 #[derive(Default)]
-pub struct CacheModule {
+pub struct CacheProvider {
     dependencies: &'static [&'static str],
     factories: Vec<(String, StoreFactory)>,
 }
 
-impl CacheModule {
+impl CacheProvider {
     pub fn new() -> Self {
         Self::default()
     }
@@ -45,7 +45,7 @@ impl CacheModule {
     }
 }
 
-impl Module for CacheModule {
+impl Provider for CacheProvider {
     fn name(&self) -> &'static str {
         "cache"
     }

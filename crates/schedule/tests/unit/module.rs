@@ -40,7 +40,7 @@ async fn timezones(application: Option<ApplicationConfig>) -> Vec<(String, Strin
         ExecutionMode::Scheduler,
         app.configs().clone(),
         Container::new(),
-        vec![Box::new(ScheduleModule::new().source(Source)) as Box<dyn Module>],
+        vec![Box::new(ScheduleProvider::new().source(Source)) as Box<dyn Provider>],
     )
     .await
     .unwrap();

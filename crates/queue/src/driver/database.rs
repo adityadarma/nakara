@@ -88,7 +88,7 @@ pub trait QueueDatabase: Send + Sync {
     fn stats<'a>(&'a self, target: QueueTarget<'a>, now: i64) -> QueueFuture<'a, QueueStats>;
 }
 
-/// The `QueueDatabase` the `database` driver uses. `DatabaseModule` binds it
+/// The `QueueDatabase` the `database` driver uses. `DatabaseProvider` binds it
 /// with the `queue` feature of `nakara-database`; bind your own to replace it.
 #[derive(Clone)]
 pub struct QueueDatabaseService(pub Arc<dyn QueueDatabase>);

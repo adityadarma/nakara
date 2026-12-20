@@ -1,18 +1,18 @@
 use std::sync::Arc;
 
 use minijinja::Environment;
-use nakara_core::{FrameworkError, Module, RegisterContext, Result, TaskScopes};
+use nakara_core::{FrameworkError, Provider, RegisterContext, Result, TaskScopes};
 
 use crate::{ViewConfig, ViewConfigurator, ViewManager, ViewScope};
 
 /// Binds `ViewManager` in every execution mode, so jobs and commands can render too.
 #[derive(Default)]
-pub struct ViewModule {
+pub struct ViewProvider {
     dependencies: &'static [&'static str],
     configurators: Vec<ViewConfigurator>,
 }
 
-impl ViewModule {
+impl ViewProvider {
     pub fn new() -> Self {
         Self::default()
     }
@@ -33,7 +33,7 @@ impl ViewModule {
     }
 }
 
-impl Module for ViewModule {
+impl Provider for ViewProvider {
     fn name(&self) -> &'static str {
         "view"
     }

@@ -167,7 +167,7 @@ impl<U: Authenticatable> AuthManagerBuilder<U> {
         self
     }
 
-    /// The application's `SessionManager` (bound by `SessionModule`), for
+    /// The application's `SessionManager` (bound by `SessionProvider`), for
     /// the `session` driver.
     #[cfg(feature = "session")]
     pub fn sessions(mut self, sessions: Arc<SessionManager>) -> Self {

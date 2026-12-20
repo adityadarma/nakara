@@ -30,5 +30,5 @@ serde_json.workspace = true
 drivers = { log = { features = ["mail"], config = "drivers/log.rs" }, array = { features = ["mail"], config = "drivers/array.rs" }, fail = { features = ["mail"], config = "drivers/fail.rs" }, smtp = { features = ["mail", "mail-smtp"], config = "drivers/smtp.rs", env = ["MAIL_HOST=localhost", "MAIL_ENCRYPTION=starttls"] }, sendmail = { features = ["mail", "mail-sendmail"], config = "drivers/sendmail.rs" } }
 default_driver = "log"
 config = { name = "mail", stub = "config.rs" }
-provider = { name = "mail", import = "use nakara::mail::MailModule;", entry = "Box::new(MailModule::new(){depends_on})," }
+provider = { name = "mail", import = "use nakara::mail::MailProvider;", entry = "Box::new(MailProvider::new(){depends_on})," }
 env = ["MAIL_MAILER={default}"]

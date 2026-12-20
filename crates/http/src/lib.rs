@@ -39,7 +39,7 @@ pub use inject::Inject;
 pub use kernel::{HttpApplication, HttpKernel, ServerConfig};
 pub use module::{AppRouter, HttpMiddleware, Next, Routes};
 pub use multipart::{MultipartData, MultipartError, UploadedFile, multipart_data};
-pub use nakara_core::{CorrelationId, Module};
+pub use nakara_core::{CorrelationId, Provider};
 pub use nakara_http_macros::controller;
 pub use request::{REQUEST_EVENTS, REQUEST_ID_HEADER};
 pub use throttle::{Hit, MemoryThrottleStore, Throttle, ThrottleFuture, ThrottleStore, throttle};
@@ -52,7 +52,7 @@ pub mod prelude {
     pub use crate::{
         ConsoleServe, CorrelationId, Extension, HttpApplication, HttpError, HttpKernel,
         HttpMiddleware, HttpResult, HttpServerAdapter, HttpService, Inject, IntoResponse, Json,
-        Module, MultipartData, MultipartError, Next, Path, REQUEST_EVENTS, REQUEST_ID_HEADER,
+        MultipartData, MultipartError, Next, Path, Provider, REQUEST_EVENTS, REQUEST_ID_HEADER,
         Response, Routes, ServeCommand, ServerConfig, StatusCode, Throttle, UploadedFile,
         controller, throttle,
     };

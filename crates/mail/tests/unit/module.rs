@@ -14,7 +14,7 @@ async fn binds_mail_transport_in_worker_mode() {
         ExecutionMode::Worker,
         app.configs().clone(),
         Container::new(),
-        vec![Box::new(MailModule::new()) as Box<dyn Module>],
+        vec![Box::new(MailProvider::new()) as Box<dyn Provider>],
     )
     .await
     .unwrap();

@@ -85,12 +85,12 @@ cargo test --manifest-path examples/worker/Cargo.toml
 
 ## Phase 2: provider and command composition
 
-### [x] DB-001 — Add `DatabaseModule` (P1)
+### [x] DB-001 — Add `DatabaseProvider` (P1)
 
 **Problem:** app and worker kernels duplicate database opening/binding while Redis, cache, queue, and session use providers/modules.
 
 **Work:**
-- Add `DatabaseModule` to `nakara-database`.
+- Add `DatabaseProvider` to `nakara-database`.
 - In `init`, load `DatabaseConfig`, call `open`, and bind `Connections`, the unnamed default `DatabaseConnection`, and named connections.
 - Register it in `examples/full/src/providers.rs` and `examples/worker/src/providers.rs`.
 - Remove duplicated database bootstrap functions from both kernels.
@@ -108,7 +108,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 
 **Work:**
 - Extend `Command` with required root modules, capabilities, or an equivalent selection contract.
-- Resolve transitive `Module::dependencies()` and start only that subgraph.
+- Resolve transitive `Provider::dependencies()` and start only that subgraph.
 - Preserve an explicit “all modules for this mode” option for application commands that need it.
 - Declare dependencies for built-in commands (`queue:*`, `serve`, scheduler later).
 
@@ -123,8 +123,8 @@ cargo test --manifest-path examples/worker/Cargo.toml
 **Problem:** non-HTTP providers need `NoRoutes` wrappers in an HTTP module list, which adds noise and makes provider composition differ by kernel.
 
 **Work:**
-- Choose one composition model: a kernel accepts base `Module`s plus optional HTTP route providers, or formalize a provider adapter in one central place.
-- Avoid repeating `NoRoutes(RedisModule)`, `NoRoutes(CacheModule)`, and `NoRoutes(QueueModule)` in applications.
+- Choose one composition model: a kernel accepts base `Provider`s plus optional HTTP route providers, or formalize a provider adapter in one central place.
+- Avoid repeating `NoRoutes(RedisProvider)`, `NoRoutes(CacheProvider)`, and `NoRoutes(QueueProvider)` in applications.
 - Keep non-HTTP crates independent of `nakara-http`.
 
 **Acceptance:**
@@ -195,8 +195,8 @@ cargo test --manifest-path examples/worker/Cargo.toml
 ### [x] CLI-001 — Move domain commands out of the standalone CLI (P1)
 
 **Completed:**
-- `nakara-database` owns `make:migration`, `make:seeder`, `make:model`, `migrate*`, and `db:seed` through `DatabaseModule::commands()`.
-- `nakara-queue` owns `make:job` and `queue:*` through `QueueModule::commands()`.
+- `nakara-database` owns `make:migration`, `make:seeder`, `make:model`, `migrate*`, and `db:seed` through `DatabaseProvider::commands()`.
+- `nakara-queue` owns `make:job` and `queue:*` through `QueueProvider::commands()`.
 - Domain scaffold implementations live in their respective runtime crates behind the default `scaffold` feature.
 - Standalone `nakara-cli` contains only project-level/generic commands (`about`, module/controller/service generation); all `run_example` adapters and duplicated domain command variants were removed.
 - Domain generators update explicit source registries and support optional Cargo metadata paths.
@@ -241,7 +241,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 ### [x] PKG-002 — Generate provider dependencies for selective commands (P2)
 
 **Completed:**
-- Install declarations name their module (`provider.name`), and entries may contain `{depends_on}`. The CLI renders it from the present `after` packages, so generated projects get `CacheModule::new().depends_on(&["redis"])`, `QueueModule::new().depends_on(&["redis"])`, and `SessionModule::new().depends_on(&["database", "redis"])` exactly when those modules are installed.
+- Install declarations name their module (`provider.name`), and entries may contain `{depends_on}`. The CLI renders it from the present `after` packages, so generated projects get `CacheProvider::new().depends_on(&["redis"])`, `QueueProvider::new().depends_on(&["redis"])`, and `SessionProvider::new().depends_on(&["database", "redis"])` exactly when those modules are installed.
 - `add`, `remove`, and `package:add` rewrite generated entries of the other packages when the set changes; hand-edited entries are kept with a note, and `remove` refuses while a hand-edited `depends_on` names a removed module. `doctor` reports stale lists, and any `add` repairs them.
 - Generated `providers.rs` keeps one entry per line with `#[rustfmt::skip]`; an entry split over lines is recognized by its type and never duplicated.
 
@@ -278,8 +278,8 @@ cargo test --manifest-path examples/worker/Cargo.toml
 
 **Completed:**
 - Removed `nakara-build`, `nakara-database-build`, `nakara-queue-build`, application `build.rs`, generated registries, and `nakara::discover!()`.
-- `DatabaseModule::source` composes application/package `DatabaseSource`s and owns migration/seeder commands.
-- `QueueModule::source` composes application/package `JobSource`s and owns queue commands.
+- `DatabaseProvider::source` composes application/package `DatabaseSource`s and owns migration/seeder commands.
+- `QueueProvider::source` composes application/package `JobSource`s and owns queue commands.
 - App and worker expose explicit source modules; a package can keep and register sources from its own crate.
 - CLI generators create files and update explicit `mod.rs` registries. Optional Cargo metadata controls CLI output paths only.
 
@@ -367,7 +367,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 - `file`: clear removes only this store's entry files (64 hex digits) and temporary files; prune removes expired or unreadable entries and temporary files abandoned for 10 minutes. Other files and other stores' directories stay.
 - `redis`: clear uses `SCAN MATCH <escaped prefix>*` and `UNLINK` in batches of 500 on the store's connection database, never `FLUSHDB`; prune is `Unsupported` because Redis expires keys itself.
 - `array`: clear and prune work in-process; the commands explain that a separate process cannot reach another process's memory.
-- `cache:clear [store]` and `cache:prune [store]` come from `CacheModule::commands()`, start only the `cache` module and its dependencies, and default to the default store. `CacheManager::kind(name)` reports each store's kind.
+- `cache:clear [store]` and `cache:prune [store]` come from `CacheProvider::commands()`, start only the `cache` module and its dependencies, and default to the default store. `CacheManager::kind(name)` reports each store's kind.
 
 **Acceptance:**
 - Memory, file, and Redis tests check clear (and prune where supported); the Redis test clears 1,200 keys in database 14 while a similar prefix there and the same prefix in database 15 keep theirs, and fails when pointed at an unreachable server, so it is not skipped silently.
@@ -380,7 +380,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 - `database`: repeated `DELETE` statements of at most `PRUNE_BATCH` (1,000) rows. SQLite/PostgreSQL use `WHERE id IN (SELECT ... LIMIT ?) AND expires_at <= ?`, MySQL/MariaDB `DELETE ... LIMIT ?`; each statement re-checks expiry, so a session renewed concurrently stays.
 - `file`: streams the directory (bounded memory, yields every 1,000 entries). An expired file is renamed aside atomically, re-checked, then removed; a renewed one is restored with `hard_link`, which never replaces a newer write. Corrupt session files, temporary files abandoned for 10 minutes, and stranded set-aside files are cleaned up; other files stay.
 - `redis` returns 0 (key TTLs); `array` prunes in-process; `cookie` has no server state.
-- `session:prune` comes from `SessionModule::commands()`, runs in console mode with `ModuleSelection::Only(&["session"])`, builds its own manager with the module's custom factories (the module itself is HTTP-only), and explains `depends_on` when a connection is missing. No request runs cleanup.
+- `session:prune` comes from `SessionProvider::commands()`, runs in console mode with `ProviderSelection::Only(&["session"])`, builds its own manager with the module's custom factories (the module itself is HTTP-only), and explains `depends_on` when a connection is missing. No request runs cleanup.
 
 **Acceptance:**
 - Memory, SQLite, PostgreSQL 16, and MariaDB 10.11 tests remove expired sessions across several batches and keep live ones and only those; the server tests fail when pointed at an unreachable server, so they are not skipped silently.
@@ -426,7 +426,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 
 **Completed:**
 - ADR-0001 was reviewed and accepted before implementation. `nakara-schedule` depends only on `nakara-core`; optional Redis coordination depends on the external `redis` library, not `nakara-redis`.
-- Explicit `ScheduleSource`, `ScheduledTask`, `ScheduleContext`, `ScheduleModule`, `ScheduleManager`, `ExecutionMode::Scheduler`, and `schedule:list`/`run`/`work`. Commands start all Scheduler-active application modules but no HTTP-only modules.
+- Explicit `ScheduleSource`, `ScheduledTask`, `ScheduleContext`, `ScheduleProvider`, `ScheduleManager`, `ExecutionMode::Scheduler`, and `schedule:list`/`run`/`work`. Commands start all Scheduler-active application modules but no HTTP-only modules.
 - Five-field minute cron supports wildcard/list/range/step and month/weekday names. `ScheduleConfig` has a manual IANA application timezone (UTC default), and every task can override it. Spring gaps skip; fall-back duplicate minutes run twice.
 - Overlap is allowed by default; `without_overlapping` uses a renewable owner-token lease. `on_one_server` uses retained per-occurrence claims and requires a distributed store. Timeout/panic/error isolation, UUID v4 correlation, bounded in-process catch-up, safe telemetry, injected clocks, and graceful shutdown are implemented.
 - Stores: process-local `array`; Redis with `SET NX PX` and owner-checked Lua renew/release. Custom stores use `ScheduleStore`/`ScheduleStoreContext` and typed app config without framework coupling.
@@ -465,7 +465,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 - `nakara-storage` pulls in no framework crate except `nakara-core`; builds without S3 do not pull AWS SDK crates.
 
 **Completed:**
-- `crates/storage`: `Storage` contract, `StorageConfig`/`StorageManager`/`StorageModule` (default disk bound as `Arc<dyn Storage>`, active in every execution mode), `StorageModule::extend` for custom drivers with `DiskContext::app_config`, typed `StorageError`/`StorageErrorKind` with redacted messages.
+- `crates/storage`: `Storage` contract, `StorageConfig`/`StorageManager`/`StorageProvider` (default disk bound as `Arc<dyn Storage>`, active in every execution mode), `StorageProvider::extend` for custom drivers with `DiskContext::app_config`, typed `StorageError`/`StorageErrorKind` with redacted messages.
 - `local`: shared path normalization (`path.rs`), symlinks rejected on every component, listing never follows symlinks, atomic `.nakara-tmp-<uuid>` + rename writes.
 - `s3` (feature `s3`): lazy AWS SDK client, explicit credentials or the default provider chain, validated http/https endpoint without credentials/query/fragment, path-style, prefix isolation, `list_objects_v2` pagination, encoded copy source, move as copy+delete; errors are always `Backend`/`NotFound` without SDK text; `Debug` redacts credentials.
 - Facade features `storage` and `storage-s3`; package-owned `stubs/config.rs` and install metadata; `examples/full` wiring with optional `s3` feature; consumer contract; CI feature matrix; CLI roundtrip.

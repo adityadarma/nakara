@@ -43,10 +43,10 @@ default_driver = "log"
 # `pub fn mail()`, the loader named like the config.
 config = { name = "mail", stub = "config.rs" }
 # One import and one `vec!` entry in src/providers.rs. `name` is the
-# module's `Module::name()`. `{depends_on}` becomes
+# module's `Provider::name()`. `{depends_on}` becomes
 # `.depends_on(&["redis"])` for the present `after` packages that declare a
 # provider name, or nothing when none is present.
-provider = { name = "mail", import = "use nakara_mailer::MailModule;", entry = "Box::new(MailModule::new(){depends_on})," }
+provider = { name = "mail", import = "use nakara_mailer::MailProvider;", entry = "Box::new(MailProvider::new(){depends_on})," }
 # `pub mod mail;` in src/lib.rs, for files under src/mail/.
 module = "mail"
 # Further files, created only when missing.
@@ -83,7 +83,7 @@ Packages are sorted so that each one comes after the present packages in its `af
 
 ## Removing
 
-`nakara remove <feature>` removes exactly the lines a declaration inserted. It deletes a generated file only while the file still equals its stub, so edited files are kept and reported. It refuses to continue when a hand-edited line still uses the package. For example, it refuses when `CacheModule::new().depends_on(..)` remains in `providers.rs`.
+`nakara remove <feature>` removes exactly the lines a declaration inserted. It deletes a generated file only while the file still equals its stub, so edited files are kept and reported. It refuses to continue when a hand-edited line still uses the package. For example, it refuses when `CacheProvider::new().depends_on(..)` remains in `providers.rs`.
 
 The application's profile is stored in `[package.metadata.nakara] profile`. When a removed package provides that profile, an unchanged kernel switches to the `console` profile. An edited kernel makes the command stop, so the developer can move it by hand.
 

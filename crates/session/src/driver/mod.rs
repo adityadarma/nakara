@@ -13,7 +13,7 @@
 //! `database`, `redis`, `file`, and `array` keep sessions on the server and
 //! implement `SessionStore`. Stores the framework does not ship (DynamoDB,
 //! Redis, ...) implement `SessionStore` in the application and are
-//! registered with `SessionModule::extend`. The cookie driver has no
+//! registered with `SessionProvider::extend`. The cookie driver has no
 //! server-side state, so it is not a `SessionStore`.
 
 pub(crate) mod cookie;
@@ -53,7 +53,7 @@ pub struct StoredSession {
 /// Built in: `DatabaseSessionStore`, `RedisSessionStore`, `FileStore`, and
 /// `MemoryStore`.
 /// Implement it for other backends and register it with
-/// `SessionModule::extend`.
+/// `SessionProvider::extend`.
 ///
 /// `key` is the SHA-256 hex digest of the session id, so stored data never
 /// contains a usable id. Stores enforce expiry: `read` returns `None` for an

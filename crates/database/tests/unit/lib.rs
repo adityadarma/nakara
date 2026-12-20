@@ -265,7 +265,7 @@ async fn opens_default_now_and_named_pools_are_selectable() {
 
 #[tokio::test]
 async fn database_module_binds_default_and_named_connections() {
-    use nakara_core::{Application, ExecutionMode, Lifecycle, Module};
+    use nakara_core::{Application, ExecutionMode, Lifecycle, Provider};
 
     let app = Application::builder()
         .config(|| {
@@ -288,7 +288,7 @@ async fn database_module_binds_default_and_named_connections() {
         ExecutionMode::Worker,
         app.configs().clone(),
         Container::new(),
-        vec![Box::new(DatabaseModule::new()) as Box<dyn Module>],
+        vec![Box::new(DatabaseProvider::new()) as Box<dyn Provider>],
     )
     .await
     .unwrap();
@@ -302,7 +302,7 @@ async fn database_module_binds_default_and_named_connections() {
 
 #[tokio::test]
 async fn database_module_preserves_an_injected_database() {
-    use nakara_core::{Application, ExecutionMode, Lifecycle, Module};
+    use nakara_core::{Application, ExecutionMode, Lifecycle, Provider};
 
     let injected = Database::new(
         connect_pool(&ConnectionConfig::new(DatabaseDriver::Sqlite).url("sqlite::memory:"))
@@ -316,7 +316,7 @@ async fn database_module_preserves_an_injected_database() {
         ExecutionMode::Http,
         app.configs().clone(),
         container,
-        vec![Box::new(DatabaseModule::new()) as Box<dyn Module>],
+        vec![Box::new(DatabaseProvider::new()) as Box<dyn Provider>],
     )
     .await
     .unwrap();

@@ -2,7 +2,7 @@
 use std::sync::{Arc, Mutex};
 
 use super::*;
-use crate::{CommandFuture, ExecutionMode, ModuleContext, ModuleSelection, RegisterContext};
+use crate::{CommandFuture, ExecutionMode, ProviderContext, ProviderSelection, RegisterContext};
 
 type Log = Arc<Mutex<Vec<String>>>;
 
@@ -57,9 +57,9 @@ fn probe(name: &'static str, mode: Option<ExecutionMode>, log: &Log) -> Box<Prob
     })
 }
 
-struct ProbeModule(Log);
+struct ProbeProvider(Log);
 
-impl Module for ProbeModule {
+impl Provider for ProbeProvider {
     fn name(&self) -> &'static str {
         "probe"
     }
@@ -67,11 +67,11 @@ impl Module for ProbeModule {
         push(&self.0, format!("register:{:?}", ctx.mode()));
         Ok(())
     }
-    fn boot(&self, _ctx: &ModuleContext<'_>) -> Result<()> {
+    fn boot(&self, _ctx: &ProviderContext<'_>) -> Result<()> {
         push(&self.0, "boot");
         Ok(())
     }
-    fn shutdown(&self, _ctx: &ModuleContext<'_>) {
+    fn shutdown(&self, _ctx: &ProviderContext<'_>) {
         push(&self.0, "shutdown");
     }
     fn commands(&self) -> Vec<Box<dyn Command>> {
@@ -89,7 +89,7 @@ async fn kernel(log: &Log) -> ConsoleKernel {
     let app = Application::builder().name("test").build().await.unwrap();
     let bootstrap_log = log.clone();
     ConsoleKernel::new(app)
-        .providers([Box::new(ProbeModule(log.clone())) as Box<dyn Module>])
+        .providers([Box::new(ProbeProvider(log.clone())) as Box<dyn Provider>])
         .bootstrap(move |app, mut container, command| {
             let log = bootstrap_log.clone();
             async move {
@@ -130,8 +130,8 @@ impl Command for Selective {
     fn description(&self) -> &'static str {
         "probe selected modules"
     }
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::Only(&["required"])
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::Only(&["required"])
     }
     fn run<'a>(&'a self, _ctx: CommandContext<'a>) -> CommandFuture<'a> {
         Box::pin(async move {
@@ -141,12 +141,12 @@ impl Command for Selective {
     }
 }
 
-struct NamedModule {
+struct NamedProvider {
     name: &'static str,
     dependencies: &'static [&'static str],
     log: Log,
 }
-impl Module for NamedModule {
+impl Provider for NamedProvider {
     fn name(&self) -> &'static str {
         self.name
     }
@@ -157,7 +157,7 @@ impl Module for NamedModule {
         push(&self.log, format!("register:{}", self.name));
         Ok(())
     }
-    fn shutdown(&self, _ctx: &ModuleContext<'_>) {
+    fn shutdown(&self, _ctx: &ProviderContext<'_>) {
         push(&self.log, format!("shutdown:{}", self.name));
     }
 }
@@ -168,17 +168,17 @@ async fn command_starts_only_selected_modules_and_dependencies() {
     let app = Application::builder().build().await.unwrap();
     ConsoleKernel::new(app)
         .providers([
-            Box::new(NamedModule {
+            Box::new(NamedProvider {
                 name: "unrelated",
                 dependencies: &[],
                 log: log.clone(),
-            }) as Box<dyn Module>,
-            Box::new(NamedModule {
+            }) as Box<dyn Provider>,
+            Box::new(NamedProvider {
                 name: "required",
                 dependencies: &["dependency"],
                 log: log.clone(),
             }),
-            Box::new(NamedModule {
+            Box::new(NamedProvider {
                 name: "dependency",
                 dependencies: &[],
                 log: log.clone(),

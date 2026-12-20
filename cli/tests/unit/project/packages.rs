@@ -61,7 +61,7 @@ fn rejects_unsafe_declarations() {
             .is_err()
     );
     assert!(load_json(
-            r#"{"provider": {"import": "use nakara::cache::CacheModule;", "entry": "Box::new(nakara::cache::CacheModule::new()),"}}"#
+            r#"{"provider": {"import": "use nakara::cache::CacheProvider;", "entry": "Box::new(nakara::cache::CacheProvider::new()),"}}"#
         )
         .is_ok());
     assert!(serde_json::from_str::<Install>(r#"{"providers": []}"#).is_err());
@@ -73,10 +73,10 @@ fn imported_names_cover_groups_and_aliases() {
     let mut package = package("p", &[]);
     package.install.provider = Some(ProviderStub {
         name: None,
-        import: "use mail::{MailModule, Other as Alias};".into(),
-        entry: "Box::new(MailModule),".into(),
+        import: "use mail::{MailProvider, Other as Alias};".into(),
+        entry: "Box::new(MailProvider),".into(),
     });
-    assert_eq!(package.imported_names(), ["MailModule", "Alias"]);
+    assert_eq!(package.imported_names(), ["MailProvider", "Alias"]);
 }
 
 fn provider(name: &str, after: &[&str], entry: &str) -> Package {
@@ -94,7 +94,7 @@ fn renders_depends_on_from_present_after_packages() {
     let session = provider(
         "nakara-session",
         &["nakara-database", "nakara-redis"],
-        "Box::new(SessionModule::new(){depends_on}),",
+        "Box::new(SessionProvider::new(){depends_on}),",
     );
     let graph = |names: &[&str]| Graph {
         features: BTreeMap::new(),
@@ -108,24 +108,24 @@ fn renders_depends_on_from_present_after_packages() {
     assert_eq!(session.dependencies(&both), ["database", "redis"]);
     assert_eq!(
         session.entry(&session.dependencies(&both)).unwrap(),
-        r#"Box::new(SessionModule::new().depends_on(&["database", "redis"])),"#
+        r#"Box::new(SessionProvider::new().depends_on(&["database", "redis"])),"#
     );
     assert_eq!(
         session.entry(&[]).unwrap(),
-        "Box::new(SessionModule::new()),"
+        "Box::new(SessionProvider::new()),"
     );
     for line in [
-        "Box::new(SessionModule::new()),",
-        r#"Box::new(SessionModule::new().depends_on(&["redis"])),"#,
-        r#"Box::new(SessionModule::new().depends_on(&["mailer", "redis"])),"#,
+        "Box::new(SessionProvider::new()),",
+        r#"Box::new(SessionProvider::new().depends_on(&["redis"])),"#,
+        r#"Box::new(SessionProvider::new().depends_on(&["mailer", "redis"])),"#,
     ] {
         assert!(session.is_entry(line), "{line}");
     }
     for line in [
-        r#"Box::new(SessionModule::new().depends_on(&[])),"#,
-        r#"Box::new(SessionModule::new().depends_on(&["redis"]).extend("x", x)),"#,
-        r#"Box::new(SessionModule::new().depends_on(&[REDIS])),"#,
-        "Box::new(CacheModule::new()),",
+        r#"Box::new(SessionProvider::new().depends_on(&[])),"#,
+        r#"Box::new(SessionProvider::new().depends_on(&["redis"]).extend("x", x)),"#,
+        r#"Box::new(SessionProvider::new().depends_on(&[REDIS])),"#,
+        "Box::new(CacheProvider::new()),",
     ] {
         assert!(!session.is_entry(line), "{line}");
     }

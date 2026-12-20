@@ -113,7 +113,7 @@ pub struct ConfigStub {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderStub {
-    /// The module's `Module::name()`, used in other packages'
+    /// The module's `Provider::name()`, used in other packages'
     /// `.depends_on(&[...])`.
     pub name: Option<String>,
     pub import: String,
@@ -154,7 +154,7 @@ pub struct Package {
 }
 
 impl Package {
-    /// Module names of the present `after` packages, sorted so the
+    /// Provider names of the present `after` packages, sorted so the
     /// rendering does not depend on install order: what `{depends_on}`
     /// renders to in `graph`.
     pub fn dependencies<'a>(&'a self, graph: &'a Graph) -> Vec<&'a str> {
@@ -338,7 +338,7 @@ impl Package {
             .collect()
     }
 
-    /// Names a `use` line imports, for example `DatabaseModule`.
+    /// Names a `use` line imports, for example `DatabaseProvider`.
     pub fn imported_names(&self) -> Vec<String> {
         let Some(provider) = &self.install.provider else {
             return Vec::new();

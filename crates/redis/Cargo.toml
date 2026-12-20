@@ -21,7 +21,7 @@ tokio.workspace=true
 # Stub paths are relative to `stubs/`; see docs/packages.md.
 [package.metadata.nakara.install]
 config = { name = "redis", stub = "config.rs" }
-provider = { name = "redis", import = "use nakara::redis::RedisModule;", entry = "Box::new(RedisModule)," }
+provider = { name = "redis", import = "use nakara::redis::RedisProvider;", entry = "Box::new(RedisProvider)," }
 env = [
     "REDIS_DEFAULT_HOST=127.0.0.1",
     "REDIS_DEFAULT_PORT=6379",

@@ -24,12 +24,12 @@ pub trait ScheduleSource: Send + Sync + 'static {
     fn schedules(&self) -> Vec<Schedule>;
 }
 
-ScheduleModule::new()
+ScheduleProvider::new()
     .source(ApplicationSchedules)
     .store("redis", RedisScheduleStore::factory)
 ```
 
-`ScheduleModule` validates unique task names, expressions, timezones, lock requirements, and store capabilities before a command starts. Packages can contribute another `ScheduleSource`; the application composes each source in `providers.rs`. There is no `build.rs`, inventory, linker registration, or source scanning.
+`ScheduleProvider` validates unique task names, expressions, timezones, lock requirements, and store capabilities before a command starts. Packages can contribute another `ScheduleSource`; the application composes each source in `providers.rs`. There is no `build.rs`, inventory, linker registration, or source scanning.
 
 A task receives a read-only context:
 
@@ -83,13 +83,13 @@ Every occurrence gets a fresh UUID v4 `CorrelationId`. Task telemetry and queue 
 
 Add `ExecutionMode::Scheduler`. Modules participate in it by default, like Console and Worker; HTTP-only modules remain excluded.
 
-`ScheduleModule` provides:
+`ScheduleProvider` provides:
 
 - `schedule:run [--at <RFC3339>]`: evaluate one UTC minute (current minute by default), launch every due task, wait for them, then exit nonzero if any task fails. `--at` is for operations/tests and is rejected unless it is minute-aligned.
 - `schedule:work`: a long-running process. It sleeps until a minute boundary, evaluates due tasks, and launches different tasks concurrently. It keeps running after individual task errors.
 - `schedule:list`: print task name, expression, timezone, and policies without running tasks.
 
-`run` and `work` use `ExecutionMode::Scheduler` and `ModuleSelection::All`, because any registered scheduled task may resolve any Scheduler-active application module. They do not start HTTP-only modules and do not pull HTTP crates into a scheduler-only application.
+`run` and `work` use `ExecutionMode::Scheduler` and `ProviderSelection::All`, because any registered scheduled task may resolve any Scheduler-active application module. They do not start HTTP-only modules and do not pull HTTP crates into a scheduler-only application.
 
 ### 4. Overlap policy
 
@@ -127,7 +127,7 @@ Built-in initial stores:
 - `array`: process-local, suitable for tests and a single scheduler process; overlap only, never `on_one_server`;
 - `redis` behind an `nakara-schedule/redis` feature, using the external `redis` crate and a named `redis::Client` from the container. It does not depend on `nakara-redis`. `SET NX PX` claims/leases; Lua scripts renew/release only for the matching owner token.
 
-Other stores are application/package integrations registered through `ScheduleModule::extend`, with typed configuration read through `ScheduleStoreContext::app_config<T>()`. An integration may resolve a library client from the container by name, but the scheduler contract never imports the framework crate that placed it there. For example, the Redis store resolves `redis::Client`; an application may bind that client itself or compose `RedisModule`, while `nakara-schedule` knows neither path.
+Other stores are application/package integrations registered through `ScheduleProvider::extend`, with typed configuration read through `ScheduleStoreContext::app_config<T>()`. An integration may resolve a library client from the container by name, but the scheduler contract never imports the framework crate that placed it there. For example, the Redis store resolves `redis::Client`; an application may bind that client itself or compose `RedisProvider`, while `nakara-schedule` knows neither path.
 
 Keys use a configurable namespace and a hash of the task name; telemetry records the task name but never credentials, connection URLs, or backend keys containing deployment details.
 

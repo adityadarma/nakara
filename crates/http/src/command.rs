@@ -1,5 +1,5 @@
 use nakara_core::{
-    Application, Command, CommandContext, CommandFuture, ConsoleKernel, ExecutionMode, Module,
+    Application, Command, CommandContext, CommandFuture, ConsoleKernel, ExecutionMode, Provider,
 };
 
 use crate::{HttpKernel, ServerConfig};
@@ -9,7 +9,7 @@ type KernelFactory = dyn Fn(Application) -> HttpKernel + Send + Sync;
 /// `serve`: builds the application's `HttpKernel` and serves it until
 /// SIGINT/SIGTERM. The kernel receives the console command's base container
 /// (which contains the `Application`) and runs the HTTP module lifecycle;
-/// providers such as `DatabaseModule` open their resources there. The
+/// providers such as `DatabaseProvider` open their resources there. The
 /// address comes from the application's `ServerConfig` and replaces any
 /// `server(..)` set by the factory. Runs without the console lifecycle
 /// because `HttpKernel` owns the lifecycle in `ExecutionMode::Http`.
@@ -55,7 +55,7 @@ pub trait ConsoleServe {
     fn serve(self, kernel: impl Fn(Application) -> HttpKernel + Send + Sync + 'static) -> Self;
 }
 
-impl<M: ?Sized + Module> ConsoleServe for ConsoleKernel<M> {
+impl<M: ?Sized + Provider> ConsoleServe for ConsoleKernel<M> {
     fn serve(self, kernel: impl Fn(Application) -> HttpKernel + Send + Sync + 'static) -> Self {
         let kernel = self.command(ServeCommand::new(kernel));
         #[cfg(feature = "scaffold")]

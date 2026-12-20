@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nakara_core::{
-    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ModuleSelection,
+    BoxError, Command, CommandContext, CommandFuture, ExecutionMode, ProviderSelection,
 };
 
 use crate::{FailedJob, JobHandler, QueueManager, QueueStats, Unsupported};
@@ -10,11 +10,11 @@ type HandlerFactory = dyn Fn() -> Vec<Arc<dyn JobHandler>> + Send + Sync;
 
 /// `queue:work`, `queue:failed`, `queue:retry`, `queue:stats`, and
 /// `queue:health`. The application does not call this directly:
-/// `QueueModule::commands` creates these commands from its explicitly
+/// `QueueProvider::commands` creates these commands from its explicitly
 /// composed `JobSource`s. `handlers` runs only for `queue:work`, after the
 /// modules have booted in `ExecutionMode::Worker`; handlers receive that
 /// container in `JobHandler::handle`. Every command uses the `QueueManager`
-/// bound by `QueueModule`, so the commands boot the modules first.
+/// bound by `QueueProvider`, so the commands boot the modules first.
 pub fn queue_commands(
     handlers: impl Fn() -> Vec<Arc<dyn JobHandler>> + Send + Sync + 'static,
 ) -> Vec<Box<dyn Command>> {
@@ -34,7 +34,7 @@ pub fn queue_commands(
 fn manager(ctx: &CommandContext<'_>) -> std::result::Result<Arc<QueueManager>, BoxError> {
     ctx.container()
         .get::<QueueManager>()
-        .ok_or_else(|| "QueueManager is not registered; add QueueModule to the modules".into())
+        .ok_or_else(|| "QueueManager is not registered; add QueueProvider to the modules".into())
 }
 
 struct QueueWork(Arc<HandlerFactory>);
@@ -84,8 +84,8 @@ impl Command for QueueFailed {
     fn mode(&self) -> Option<ExecutionMode> {
         Some(ExecutionMode::Console)
     }
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::Only(&["queue"])
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::Only(&["queue"])
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
         Box::pin(async move {
@@ -132,8 +132,8 @@ impl Command for QueueRetry {
     fn mode(&self) -> Option<ExecutionMode> {
         Some(ExecutionMode::Console)
     }
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::Only(&["queue"])
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::Only(&["queue"])
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
         Box::pin(async move {
@@ -211,8 +211,8 @@ impl Command for QueueStatsCommand {
         Some(ExecutionMode::Console)
     }
 
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::Only(&["queue"])
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::Only(&["queue"])
     }
 
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
@@ -317,8 +317,8 @@ impl Command for QueueHealth {
         Some(ExecutionMode::Console)
     }
 
-    fn modules(&self) -> ModuleSelection {
-        ModuleSelection::Only(&["queue"])
+    fn modules(&self) -> ProviderSelection {
+        ProviderSelection::Only(&["queue"])
     }
 
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {

@@ -44,7 +44,7 @@ impl<'a> ConnectionContext<'a> {
 }
 
 /// Every configured queue connection. Built by
-/// `QueueManager::builder(..).build(container)`; `QueueModule` binds it.
+/// `QueueManager::builder(..).build(container)`; `QueueProvider` binds it.
 pub struct QueueManager {
     default: String,
     connections: HashMap<String, Arc<dyn Queue>>,
@@ -187,7 +187,7 @@ impl QueueManagerBuilder {
                     let kind = config.kind();
                     let factory = self.factories.get(kind).ok_or_else(|| {
                         format!(
-                            "connection `{name}`: no driver registered for kind `{kind}`; register one with QueueModule::extend"
+                            "connection `{name}`: no driver registered for kind `{kind}`; register one with QueueProvider::extend"
                         )
                     })?;
                     let ctx = ConnectionContext {

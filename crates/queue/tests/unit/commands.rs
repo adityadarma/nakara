@@ -25,7 +25,7 @@ fn provides_queue_commands() {
     assert!(
         commands[1..5]
             .iter()
-            .all(|command| matches!(command.modules(), ModuleSelection::Only(&["queue"])))
+            .all(|command| matches!(command.modules(), ProviderSelection::Only(&["queue"])))
     );
     #[cfg(feature = "scaffold")]
     assert!(commands[5].mode().is_none());
