@@ -102,6 +102,7 @@ Run `cargo run -- list` to see the commands your application includes.
 Generators place files inside a module or at the top level:
 
 ```bash
+cd examples/full    # generators run from the application root
 cargo run -- make:service --module blog --single                # modules/blog/service.rs
 cargo run -- make:service PostPublisher --module blog --folder  # modules/blog/services/post_publisher.rs
 cargo run -- make:service Mailer                                # src/services/mailer.rs
