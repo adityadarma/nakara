@@ -1,9 +1,2 @@
-use nakara::prelude::*;
-
-pub struct {{ struct }}Routes;
-
-impl RouteModule for {{ struct }}Routes {
-    fn routes(&self, router: &mut AppRouter) {
-        router.group("/{{ name }}", |_module| {});
-    }
-}
+//! The {{ name }} feature. Add its parts with `make:controller`, `make:service`,
+//! `make:middleware`, and `make:model`, each with `--module {{ name }}`.

@@ -7,7 +7,7 @@ fn args(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
 }
 
-const REGISTRY: &str = "use nakara::prelude::*;\n\npub fn routes() -> Vec<Box<dyn RouteModule>> {\n    vec![\n        // nakara:routes:end\n    ]\n}\n";
+const REGISTRY: &str = "use nakara::prelude::*;\n\npub fn controllers() -> Vec<Box<dyn Controller>> {\n    vec![\n        // nakara:controllers:end\n    ]\n}\n";
 
 fn application(tag: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("nakara-http-{tag}-{}", std::process::id()));
@@ -18,12 +18,12 @@ fn application(tag: &str) -> PathBuf {
 }
 
 #[test]
-fn module_is_created_declared_and_registered() {
+fn module_is_a_folder_declared_in_the_registry() {
     let src = application("module");
     make_module(&src, &args(&["BlogPosts"])).unwrap();
     let module = fs::read_to_string(src.join("modules/blog_posts/mod.rs")).unwrap();
-    assert!(module.contains("pub struct BlogPostsRoutes;"), "{module}");
-    assert!(module.contains("router.group(\"/blog_posts\""), "{module}");
+    assert!(!module.contains("Routes"), "{module}");
+    assert!(!module.contains("RouteModule"), "{module}");
     let files: Vec<_> = fs::read_dir(src.join("modules/blog_posts"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
@@ -32,16 +32,14 @@ fn module_is_created_declared_and_registered() {
     let registry = fs::read_to_string(src.join("modules/mod.rs")).unwrap();
     assert!(registry.contains("pub mod blog_posts;"), "{registry}");
     assert!(
-        registry.contains(
-            "        Box::new(blog_posts::BlogPostsRoutes),\n        // nakara:routes:end"
-        ),
-        "{registry}"
+        !registry.contains("Box::new"),
+        "a module has no controller yet: {registry}"
     );
     fs::remove_dir_all(src).unwrap();
 }
 
 #[test]
-fn module_rejects_bad_names_duplicates_and_a_missing_marker() {
+fn module_rejects_bad_names_duplicates_and_a_missing_registry() {
     let src = application("module-errors");
     make_module(&src, &args(&["posts"])).unwrap();
     let message = |values: &[&str]| make_module(&src, &args(values)).unwrap_err().to_string();
@@ -52,8 +50,8 @@ fn module_rejects_bad_names_duplicates_and_a_missing_marker() {
     assert!(message(&["a", "b"]).contains("usage"));
     assert!(message(&["--force", "x"]).contains("unknown option"));
 
-    fs::write(src.join("modules/mod.rs"), "pub fn routes() {}\n").unwrap();
-    assert!(message(&["other"]).contains("nakara:routes:end"));
+    fs::remove_file(src.join("modules/mod.rs")).unwrap();
+    assert!(message(&["other"]).contains("not found"));
     assert!(!src.join("modules/other").exists());
     fs::remove_dir_all(src).unwrap();
 }
@@ -71,38 +69,106 @@ fn module_dry_run_writes_nothing() {
 }
 
 #[test]
-fn controller_of_plain_functions_names_the_route_path() {
+fn controller_is_a_struct_with_route_attributes_and_is_registered() {
     let src = application("controller");
     make_module(&src, &args(&["blog"])).unwrap();
     make_controller(&src, &args(&["post", "--module", "blog", "--folder"])).unwrap();
     let source = fs::read_to_string(src.join("modules/blog/controllers/post.rs")).unwrap();
-    assert!(source.contains("controllers::post::index"), "{source}");
-    assert!(!source.contains("#[controller"), "{source}");
-    fs::remove_dir_all(src).unwrap();
-}
-
-#[test]
-fn macro_controller_is_a_struct_with_route_attributes() {
-    let src = application("controller-macro");
-    make_module(&src, &args(&["blog"])).unwrap();
-    make_controller(
-        &src,
-        &args(&["post", "--module", "blog", "--folder", "--macro"]),
-    )
-    .unwrap();
-    let source = fs::read_to_string(src.join("modules/blog/controllers/post.rs")).unwrap();
     assert!(source.contains("pub struct PostController;"), "{source}");
     assert!(source.contains("#[controller(\"/post\")]"), "{source}");
     assert!(source.contains("#[get(\"/\")]"), "{source}");
+    assert!(!source.contains("RouteModule"), "{source}");
+    // The registry reaches the controller from outside its module.
     assert!(
-        source.contains("controllers::post::PostController.routes(router)"),
-        "{source}"
+        fs::read_to_string(src.join("modules/blog/mod.rs"))
+            .unwrap()
+            .contains("pub mod controllers;")
     );
     assert!(
         fs::read_to_string(src.join("modules/blog/controllers/mod.rs"))
             .unwrap()
             .contains("pub mod post;")
     );
+    let registry = fs::read_to_string(src.join("modules/mod.rs")).unwrap();
+    assert!(
+        registry.contains(
+            "        Box::new(blog::controllers::post::PostController),\n        // nakara:controllers:end"
+        ),
+        "{registry}"
+    );
+    // A second run registers nothing twice.
+    let again = make_controller(
+        &src,
+        &args(&["post", "--module", "blog", "--folder", "--force"]),
+    );
+    again.unwrap();
+    let registry = fs::read_to_string(src.join("modules/mod.rs")).unwrap();
+    assert_eq!(registry.matches("PostController").count(), 1, "{registry}");
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn single_controller_is_named_after_its_module() {
+    let src = application("controller-single");
+    make_module(&src, &args(&["blog"])).unwrap();
+    make_controller(&src, &args(&["--module", "blog", "--single"])).unwrap();
+    let source = fs::read_to_string(src.join("modules/blog/controller.rs")).unwrap();
+    assert!(source.contains("pub struct BlogController;"), "{source}");
+    assert!(
+        fs::read_to_string(src.join("modules/blog/mod.rs"))
+            .unwrap()
+            .contains("pub mod controller;")
+    );
+    assert!(
+        fs::read_to_string(src.join("modules/mod.rs"))
+            .unwrap()
+            .contains("Box::new(blog::controller::BlogController),")
+    );
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn controller_without_a_module_goes_to_src_controllers() {
+    let src = application("controller-plain");
+    make_controller(&src, &args(&["health"])).unwrap();
+    assert!(src.join("controllers/health.rs").is_file());
+    assert!(
+        fs::read_to_string(src.join("modules/mod.rs"))
+            .unwrap()
+            .contains("Box::new(crate::controllers::health::HealthController),")
+    );
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn controller_dry_run_writes_and_registers_nothing() {
+    let src = application("controller-dry");
+    make_module(&src, &args(&["blog"])).unwrap();
+    let before = fs::read_to_string(src.join("modules/mod.rs")).unwrap();
+    make_controller(
+        &src,
+        &args(&["post", "--module", "blog", "--folder", "--dry-run"]),
+    )
+    .unwrap();
+    assert!(!src.join("modules/blog/controllers").exists());
+    assert_eq!(
+        fs::read_to_string(src.join("modules/mod.rs")).unwrap(),
+        before
+    );
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn controller_no_longer_takes_the_macro_option() {
+    let src = application("controller-macro-option");
+    make_module(&src, &args(&["blog"])).unwrap();
+    let message = make_controller(
+        &src,
+        &args(&["post", "--module", "blog", "--folder", "--macro"]),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(message.contains("unknown option `--macro`"), "{message}");
     fs::remove_dir_all(src).unwrap();
 }
 
@@ -118,6 +184,11 @@ fn controller_needs_an_existing_module_and_a_layout() {
     make_module(&src, &args(&["blog"])).unwrap();
     assert!(message(&["post", "--module", "blog"]).contains("--single"));
     assert!(message(&["a", "b"]).contains("usage"));
+
+    fs::write(src.join("modules/mod.rs"), "pub mod blog;\n").unwrap();
+    let missing = message(&["post", "--module", "blog", "--folder"]);
+    assert!(missing.contains("nakara:controllers:end"), "{missing}");
+    assert!(!src.join("modules/blog/controllers").exists());
     fs::remove_dir_all(src).unwrap();
 }
 

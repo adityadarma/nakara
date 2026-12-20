@@ -92,7 +92,7 @@ Everything else runs through the application binary (`cargo run -- <command>`), 
 | --- | --- |
 | Core | `make:service` |
 | Database | `migrate`, `migrate:status`, `migrate:rollback`, `db:seed`, `make:model`, `make:migration`, `make:seeder`, `make:{session,cache,queue}-table` |
-| HTTP | `serve`, `make:module`, `make:controller [--macro]`, `make:middleware` |
+| HTTP | `serve`, `make:module`, `make:controller`, `make:middleware` |
 | Queue | `queue:work`, `queue:failed`, `queue:retry`, `queue:stats`, `queue:health`, `make:job` |
 | Schedule | `schedule:work`, `schedule:run`, `schedule:list` |
 | Cache / Session | `cache:clear`, `session:prune` |

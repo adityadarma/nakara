@@ -3,7 +3,7 @@ use nakara::prelude::*;
 use crate::{modules, providers};
 
 /// `serve` runs when no command is given. Framework modules add their own
-/// commands, such as `migrate` or `queue:work`. Route modules are only in
+/// commands, such as `migrate` or `queue:work`. Controllers are only in
 /// `http`.
 pub fn console(app: Application) -> ConsoleKernel<dyn Module> {
     ConsoleKernel::new(app)
@@ -11,9 +11,9 @@ pub fn console(app: Application) -> ConsoleKernel<dyn Module> {
         .serve(http)
 }
 
-/// HTTP kernel for `serve`: providers bind services, route modules map URLs.
+/// HTTP kernel for `serve`: providers bind services, controllers map URLs.
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
         .providers(providers::all())
-        .routes(modules::routes())
+        .controllers(modules::controllers())
 }

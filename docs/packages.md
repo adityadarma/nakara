@@ -10,7 +10,7 @@ The CLI reads declarations with `cargo metadata` and never runs package code. It
 | --- | --- |
 | `nakara-cli` | Application skeleton only: `src/lib.rs`, `src/providers.rs`, `src/config/mod.rs` (`cli/stubs/`) |
 | `nakara-core` | `console` profile: `kernel.rs`, `modules.rs`, `make/service.stub` |
-| `nakara-http` | `http` profile: `kernel.rs`, `modules.rs`, `make/module.stub`, `make/controller.stub`, `make/controller_attributes.stub`, `make/middleware.stub` |
+| `nakara-http` | `http` profile: `kernel.rs`, `modules.rs`, `make/module.stub`, `make/controller.stub`, `make/middleware.stub` |
 | `nakara-queue` | `config.rs`, `jobs/mod.rs`, `worker` profile, `make/job.stub` |
 | `nakara-schedule` | `config.rs`, `schedules/mod.rs`, `scheduler` profile |
 | `nakara-database` | `config.rs`, `mod.rs`, `migrations/mod.rs`, `seeders/mod.rs`, `make/migration.stub`, `make/seeder.stub` |

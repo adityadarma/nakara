@@ -19,15 +19,15 @@ const MIDDLEWARE: Kind = Kind {
     singular: "middleware",
     plural: "middleware",
 };
-const ROUTES_MARKER: &str = "// nakara:routes:end";
+const CONTROLLERS_MARKER: &str = "// nakara:controllers:end";
 const MODULE_STUB: &str = include_str!("../stubs/make/module.stub");
 const CONTROLLER_STUB: &str = include_str!("../stubs/make/controller.stub");
-const ATTRIBUTE_STUB: &str = include_str!("../stubs/make/controller_attributes.stub");
 const MIDDLEWARE_STUB: &str = include_str!("../stubs/make/middleware.stub");
 const MODULE_USAGE: &str = "usage: make:module <name> [--dry-run]";
 const MIDDLEWARE_USAGE: &str =
     "usage: make:middleware [name] [--module <module> --single|--folder] [--force] [--dry-run]";
-const CONTROLLER_USAGE: &str = "usage: make:controller [name] [--module <module> --single|--folder] [--macro] [--force] [--dry-run]";
+const CONTROLLER_USAGE: &str =
+    "usage: make:controller [name] [--module <module> --single|--folder] [--force] [--dry-run]";
 
 struct Make {
     name: &'static str,
@@ -37,13 +37,13 @@ struct Make {
 
 const MAKE_MODULE: Make = Make {
     name: "make:module",
-    description: "Create an HTTP route module and register it: make:module <name> [--dry-run]",
+    description: "Create a module folder for one feature: make:module <name> [--dry-run]",
     run: make_module,
 };
 
 const MAKE_CONTROLLER: Make = Make {
     name: "make:controller",
-    description: "Create a controller: make:controller [name] [--module <module> --single|--folder] [--macro]",
+    description: "Create a controller and register it: make:controller [name] [--module <module> --single|--folder]",
     run: make_controller,
 };
 
@@ -83,9 +83,9 @@ pub fn commands() -> Vec<Box<dyn Command>> {
     ]
 }
 
-/// Creates `modules/<name>/mod.rs` with a `<Name>Routes` route module,
-/// declares it in `modules/mod.rs`, and adds it to `routes()` before the
-/// `nakara:routes:end` marker. `src` is the application's `src/` directory.
+/// Creates `modules/<name>/mod.rs` and declares it in `modules/mod.rs`. A
+/// module is the folder of one feature; its controllers, services, and models
+/// come from the other `make:*` commands with `--module <name>`.
 fn make_module(src: &Path, args: &[String]) -> CommandResult {
     let mut dry_run = false;
     let mut names = Vec::new();
@@ -106,11 +106,9 @@ fn make_module(src: &Path, args: &[String]) -> CommandResult {
 
     let modules = src.join("modules");
     let index = modules.join("mod.rs");
-    let contents =
-        fs::read_to_string(&index).map_err(|error| format!("read {}: {error}", index.display()))?;
-    if !contents.lines().any(|line| line.trim() == ROUTES_MARKER) {
+    if !index.is_file() {
         return Err(format!(
-            "{} has no `{ROUTES_MARKER}` marker; restore the HTTP route registry before generating a module",
+            "{} not found; run this in an HTTP application",
             index.display()
         )
         .into());
@@ -120,41 +118,38 @@ fn make_module(src: &Path, args: &[String]) -> CommandResult {
         return Err(format!("module already exists: {}", dir.display()).into());
     }
 
-    let type_name = scaffold::pascal(&name);
     let target = Target {
         file: dir.join("mod.rs"),
         name: name.clone(),
-        type_name: type_name.clone(),
+        type_name: scaffold::pascal(&name),
         path: name.clone(),
-        declarations: vec![(index.clone(), format!("pub mod {name};"))],
+        declarations: vec![(index, format!("pub mod {name};"))],
         registry_header: "",
     };
-    let source = scaffold::fill(MODULE_STUB, &[("name", &name), ("struct", &type_name)]);
+    let source = scaffold::fill(MODULE_STUB, &[("name", &name)]);
     scaffold::write(&target, &source, false, dry_run)?;
-    let route = format!("Box::new({name}::{type_name}Routes),");
-    if dry_run {
-        println!("would add `{route}` to {}", index.display());
-        return Ok(());
+    if !dry_run {
+        println!(
+            "Next: `make:controller|service|middleware|model --module {name} --single|--folder`."
+        );
     }
-    insert_route(&index, &route)?;
-    println!("Registered {type_name}Routes in {}.", index.display());
-    println!("Next: `make:service|controller|middleware|model --module {name} --single|--folder`.");
     Ok(())
 }
 
-fn insert_route(index: &Path, route: &str) -> CommandResult {
+/// Adds `entry` before the `nakara:controllers:end` marker of `modules/mod.rs`.
+fn register_controller(index: &Path, entry: &str) -> CommandResult {
     let contents =
         fs::read_to_string(index).map_err(|error| format!("read {}: {error}", index.display()))?;
-    if contents.lines().any(|line| line.trim() == route) {
+    if contents.lines().any(|line| line.trim() == entry) {
         return Ok(());
     }
     let mut lines: Vec<String> = contents.lines().map(str::to_owned).collect();
     let at = lines
         .iter()
-        .position(|line| line.trim() == ROUTES_MARKER)
+        .position(|line| line.trim() == CONTROLLERS_MARKER)
         .ok_or_else(|| {
             format!(
-                "{} has no `{ROUTES_MARKER}` marker; add `{route}` by hand or restore the marker",
+                "{} has no `{CONTROLLERS_MARKER}` marker; add `{entry}` by hand or restore the marker",
                 index.display()
             )
         })?;
@@ -162,48 +157,58 @@ fn insert_route(index: &Path, route: &str) -> CommandResult {
         .chars()
         .take_while(|character| character.is_whitespace())
         .collect();
-    lines.insert(at, format!("{indent}{route}"));
+    lines.insert(at, format!("{indent}{entry}"));
     fs::write(index, lines.join("\n") + "\n")
         .map_err(|error| format!("write {}: {error}", index.display()))?;
     Ok(())
 }
 
-/// Writes a controller of plain handler functions, or with `--macro` a struct
-/// that uses the `#[controller]` route attributes.
+/// Writes a `<Name>Controller` struct whose routes are declared with the
+/// `#[controller]` attributes, and registers it in `modules::controllers()`.
 fn make_controller(src: &Path, args: &[String]) -> CommandResult {
-    let attributes = args.iter().any(|arg| arg == "--macro");
-    let rest: Vec<String> = args
-        .iter()
-        .filter(|arg| *arg != "--macro")
-        .cloned()
-        .collect();
-    let request = Request::parse(&rest)?;
+    let request = Request::parse(args)?;
     let name = match request.args.as_slice() {
         [] => None,
         [name] => Some(name.as_str()),
         _ => return Err(CONTROLLER_USAGE.into()),
     };
-    let target = scaffold::target(src, CONTROLLER, &request, name)?;
-    let (stub, struct_name) = if attributes {
-        (ATTRIBUTE_STUB, format!("{}Controller", target.type_name))
-    } else {
-        (CONTROLLER_STUB, target.type_name.clone())
+    let index = src.join("modules/mod.rs");
+    let registry =
+        fs::read_to_string(&index).map_err(|error| format!("read {}: {error}", index.display()))?;
+    if !registry
+        .lines()
+        .any(|line| line.trim() == CONTROLLERS_MARKER)
+    {
+        return Err(format!(
+            "{} has no `{CONTROLLERS_MARKER}` marker; restore the controller registry before generating a controller",
+            index.display()
+        )
+        .into());
+    }
+
+    let mut target = scaffold::target(src, CONTROLLER, &request, name)?;
+    // `modules::controllers()` names the controller from outside its module.
+    for (_, declaration) in &mut target.declarations {
+        if declaration.starts_with("mod ") {
+            *declaration = format!("pub {declaration}");
+        }
+    }
+    let struct_name = format!("{}Controller", target.type_name);
+    let entry = match &request.module {
+        Some(module) => format!("Box::new({module}::{}::{struct_name}),", target.path),
+        None => format!("Box::new({}::{struct_name}),", target.path),
     };
     let source = scaffold::fill(
-        stub,
-        &[
-            ("name", &target.name),
-            ("struct", &struct_name),
-            ("path", &target.path),
-        ],
+        CONTROLLER_STUB,
+        &[("name", &target.name), ("struct", &struct_name)],
     );
     scaffold::write(&target, &source, request.force, request.dry_run)?;
-    if attributes && !request.dry_run {
-        println!(
-            "Next: mount it from the module's `routes()`: `{}::{struct_name}.routes(router);`",
-            target.path
-        );
+    if request.dry_run {
+        println!("would add `{entry}` to {}", index.display());
+        return Ok(());
     }
+    register_controller(&index, &entry)?;
+    println!("Registered {struct_name} in {}.", index.display());
     Ok(())
 }
 

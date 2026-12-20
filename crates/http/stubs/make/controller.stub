@@ -1,7 +1,12 @@
 use nakara::prelude::*;
 
-/// HTTP handlers for {{ name }}. Route them in `routes()` of the module, for
-/// example `module.get("/", {{ path }}::index);`.
-pub async fn index() -> HttpResult<Json<serde_json::Value>> {
-    Ok(Json(serde_json::json!([])))
+/// HTTP routes for {{ name }}. Registered in `modules::controllers()`.
+pub struct {{ struct }};
+
+#[controller("/{{ name }}")]
+impl {{ struct }} {
+    #[get("/")]
+    async fn index() -> HttpResult<Json<serde_json::Value>> {
+        Ok(Json(serde_json::json!([])))
+    }
 }
