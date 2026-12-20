@@ -19,7 +19,7 @@ all-features = true
 # it off again when one of them goes. The interactive pickers do not list them;
 # `--with` still accepts them. Data only: the CLI reads it with `cargo metadata`.
 [package.metadata.nakara]
-bridges = ["view-http", "validation-http", "validation-multipart", "validation-database", "authentication-database", "database-http"]
+bridges = ["view-http", "validation-http", "validation-multipart", "validation-database", "authentication-database", "database-http", "authorization-authentication"]
 
 # Features a connector also waits for, although its definition does not enable
 # them. `validation-database` works with another ORM, so it does not enable
@@ -29,7 +29,7 @@ validation-database = ["database"]
 
 [features]
 default = ["logging"]
-full = ["logging", "http-axum", "view", "view-http", "database", "hash-argon2id", "hash-bcrypt", "hash-scrypt", "database-sqlite", "database-postgres", "database-mysql", "crypt", "authorization", "session", "authentication", "validation-database", "queue", "schedule", "storage", "storage-s3", "mail-smtp", "mail-sendmail", "cache", "redis"]
+full = ["logging", "http-axum", "view", "view-http", "database", "hash-argon2id", "hash-bcrypt", "hash-scrypt", "database-sqlite", "database-postgres", "database-mysql", "crypt", "authorization", "session", "authentication", "authorization-authentication", "validation-database", "queue", "schedule", "storage", "storage-s3", "mail-smtp", "mail-sendmail", "cache", "redis"]
 logging = ["nakara-core/logging", "dep:nakara-logging"]
 # HTTP kernel, router, and middleware. It has no server: enable `http-axum` or
 # `http-actix` too, or pass your own adapter to `HttpKernel::adapter`.
@@ -52,6 +52,9 @@ hash-bcrypt = ["hash", "nakara-hash/bcrypt"]
 hash-scrypt = ["hash", "nakara-hash/scrypt"]
 crypt = ["dep:nakara-crypt"]
 authorization = ["dep:nakara-authorization"]
+# `nakara::authorization::{abilities, ability}`: route middleware that reads
+# what `nakara::authentication::auth` accepted.
+authorization-authentication = ["authorization", "authentication", "nakara-authorization/authentication"]
 # With `authentication`, also enables its `session` guard.
 # With `database`, also binds the SQL `SessionDatabase` for the `database` driver.
 session = ["http", "dep:nakara-session", "nakara-authentication?/session", "nakara-database?/session"]

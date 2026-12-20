@@ -6,7 +6,8 @@
 //! - `UserProvider<U>` and `Authenticatable`: how guards find and verify users;
 //! - `AuthManager<U>`: named guards from `AuthConfig`, plus event listeners;
 //! - `Auth<U>`: per-request API (`check`, `user`, `attempt`, `login`, `logout`, ...);
-//! - `auth`, `guest`, `abilities`, `ability`: route middleware;
+//! - `auth`, `guest`: route middleware (`abilities` and `ability` are in
+//!   `nakara-authorization`);
 //! - `ThrottleConfig`: limits on failed logins.
 
 mod auth;
@@ -40,7 +41,7 @@ pub use error::{AuthError, AuthFuture};
 pub use event::AuthEvent;
 pub use extractor::{CurrentUser, GuardName, GuardUser};
 pub use manager::{AuthManager, AuthManagerBuilder, GuardContext};
-pub use middleware::{AuthenticatedGuard, abilities, ability, auth, guest};
+pub use middleware::{AuthenticatedGuard, auth, guest};
 pub use nakara_authentication_macros::Authenticatable;
 pub use provider::{Authenticatable, UserProvider};
 pub use store::{AccessToken, CredentialStore, NewAccessToken, StoreFuture};

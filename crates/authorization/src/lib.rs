@@ -1,3 +1,11 @@
+//! Role and permission checks. With the `authentication` feature it also has
+//! the `abilities` and `ability` route middleware.
+
+#[cfg(feature = "authentication")]
+mod middleware;
+#[cfg(feature = "authentication")]
+pub use middleware::{abilities, ability};
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Role(pub String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

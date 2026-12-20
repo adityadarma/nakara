@@ -2951,6 +2951,11 @@ dependencies = [
 name = "nakara-authorization"
 version = "0.1.0"
 dependencies = [
+ "http 1.5.0",
+ "nakara-authentication",
+ "nakara-core",
+ "nakara-http",
+ "tokio",
  "ulid",
  "uuid",
 ]
