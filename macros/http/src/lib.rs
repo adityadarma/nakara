@@ -28,6 +28,11 @@ use syn::{Attribute, Expr, Ident, ImplItem, ItemImpl, LitStr, spanned::Spanned};
 ///   wrap every route; on a function they wrap that route only. They run in
 ///   the order written, and the `impl`'s run before a function's. `expr` is
 ///   any expression of type `HttpMiddleware`.
+/// - `#[skip_middleware("name")]` leaves out every middleware named `name`
+///   (`HttpMiddleware::named`) from the route, or from every route when it is
+///   on the `impl`. It also removes middleware that arrives through a
+///   `#[middleware_group]`. A name the route does not use fails startup, and
+///   global middleware (`HttpKernel::middleware`) cannot be skipped.
 ///
 /// Place the other attributes below `#[controller]`: it removes them. Register
 /// the controller in `modules::controllers()`, for example
@@ -56,13 +61,14 @@ fn http_path() -> TokenStream2 {
 enum Layer {
     Middleware(Expr),
     Group(LitStr),
+    Skip(LitStr),
 }
 
 impl Layer {
     fn span(&self) -> Span {
         match self {
             Self::Middleware(expr) => expr.span(),
-            Self::Group(name) => name.span(),
+            Self::Group(name) | Self::Skip(name) => name.span(),
         }
     }
 }
@@ -72,6 +78,7 @@ impl ToTokens for Layer {
         match self {
             Self::Middleware(expr) => quote!(.middleware(#expr)).to_tokens(tokens),
             Self::Group(name) => quote!(.middleware_group(#name)).to_tokens(tokens),
+            Self::Skip(name) => quote!(.skip_middleware(#name)).to_tokens(tokens),
         }
     }
 }
@@ -174,7 +181,8 @@ fn route_attributes(attrs: &mut Vec<Attribute>) -> syn::Result<Vec<(Ident, LitSt
     Ok(routes)
 }
 
-/// Removes `#[middleware(..)]` and `#[middleware_group("..")]`, keeping order.
+/// Removes `#[middleware(..)]`, `#[middleware_group("..")]`, and
+/// `#[skip_middleware("..")]`, keeping order.
 fn layers(attrs: &mut Vec<Attribute>) -> syn::Result<Vec<Layer>> {
     let mut layers = Vec::new();
     let mut kept = Vec::new();
@@ -183,6 +191,8 @@ fn layers(attrs: &mut Vec<Attribute>) -> syn::Result<Vec<Layer>> {
             layers.push(Layer::Middleware(attr.parse_args()?));
         } else if attr.path().is_ident("middleware_group") {
             layers.push(Layer::Group(attr.parse_args()?));
+        } else if attr.path().is_ident("skip_middleware") {
+            layers.push(Layer::Skip(attr.parse_args()?));
         } else {
             kept.push(attr);
         }

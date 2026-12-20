@@ -157,3 +157,233 @@ async fn unknown_middleware_group_fails_startup() {
         .await;
     assert!(result.is_err_and(|error| error.to_string().contains("unknown middleware group")));
 }
+
+fn named(
+    name: &'static str,
+    run: fn(HttpRequest, Next) -> crate::dispatch::BoxFuture<HttpResponse>,
+) -> HttpMiddleware {
+    HttpMiddleware::new(run).named(name)
+}
+
+fn tag_layer(request: HttpRequest, next: Next) -> crate::dispatch::BoxFuture<HttpResponse> {
+    Box::pin(tag(request, next))
+}
+
+fn outer_layer(request: HttpRequest, next: Next) -> crate::dispatch::BoxFuture<HttpResponse> {
+    Box::pin(outer(request, next))
+}
+
+struct Skips;
+
+#[controller("/s")]
+#[middleware(named("outer", outer_layer))]
+impl Skips {
+    #[get("/all")]
+    async fn all() -> &'static str {
+        "all"
+    }
+
+    #[get("/plain")]
+    #[skip_middleware("outer")]
+    async fn plain() -> &'static str {
+        "plain"
+    }
+
+    #[get("/tagged")]
+    #[middleware(named("tag", tag_layer))]
+    #[skip_middleware("tag")]
+    async fn tagged() -> &'static str {
+        "tagged"
+    }
+}
+
+async fn serve_with_web(controller: impl Controller) -> crate::HttpApplication {
+    let app = Application::builder().build().await.unwrap();
+    HttpKernel::new(app)
+        .middleware_group(
+            "web",
+            [named("tag", tag_layer), named("outer", outer_layer)],
+        )
+        .controller(controller)
+        .into_application()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn skip_middleware_removes_a_named_middleware_from_one_route() {
+    let application = serve(Skips).await;
+    let all = application.handle(request(Method::GET, "/s/all")).await;
+    assert_eq!(layers(&all), ["outer"]);
+    let plain = application.handle(request(Method::GET, "/s/plain")).await;
+    assert_eq!(&plain.body[..], b"plain");
+    assert!(layers(&plain).is_empty(), "{:?}", layers(&plain));
+    // A skip also removes middleware the same route adds, wherever it is written.
+    let tagged = application.handle(request(Method::GET, "/s/tagged")).await;
+    assert_eq!(layers(&tagged), ["outer"]);
+}
+
+struct SkipsGroupMember;
+
+#[controller("/g")]
+#[middleware_group("web")]
+impl SkipsGroupMember {
+    #[get("/both")]
+    async fn both() -> &'static str {
+        "both"
+    }
+
+    #[get("/no-tag")]
+    #[skip_middleware("tag")]
+    async fn no_tag() -> &'static str {
+        "no tag"
+    }
+}
+
+#[tokio::test]
+async fn skip_middleware_removes_one_member_of_a_named_group() {
+    let application = serve_with_web(SkipsGroupMember).await;
+    let both = application.handle(request(Method::GET, "/g/both")).await;
+    assert_eq!(layers(&both), ["outer", "tag"]);
+    let no_tag = application.handle(request(Method::GET, "/g/no-tag")).await;
+    assert_eq!(layers(&no_tag), ["outer"]);
+}
+
+struct SkipsOnImpl;
+
+#[controller("/i")]
+#[middleware_group("web")]
+#[skip_middleware("tag")]
+impl SkipsOnImpl {
+    #[get("/a")]
+    async fn a() -> &'static str {
+        "a"
+    }
+
+    #[get("/b")]
+    async fn b() -> &'static str {
+        "b"
+    }
+}
+
+#[tokio::test]
+async fn skip_middleware_on_the_impl_applies_to_every_route() {
+    let application = serve_with_web(SkipsOnImpl).await;
+    for uri in ["/i/a", "/i/b"] {
+        let response = application.handle(request(Method::GET, uri)).await;
+        assert_eq!(layers(&response), ["outer"], "{uri}");
+    }
+}
+
+async fn startup_error(controller: impl Controller) -> String {
+    let app = Application::builder().build().await.unwrap();
+    HttpKernel::new(app)
+        .controller(controller)
+        .into_application()
+        .await
+        .err()
+        .expect("startup fails")
+        .to_string()
+}
+
+#[tokio::test]
+async fn skipping_a_middleware_the_route_does_not_use_fails_startup() {
+    struct Typo;
+    #[controller("/t")]
+    #[middleware(named("outer", outer_layer))]
+    impl Typo {
+        #[get("/")]
+        #[skip_middleware("oter")]
+        async fn index() -> &'static str {
+            "never"
+        }
+    }
+    let message = startup_error(Typo).await;
+    assert!(message.contains("GET /t"), "{message}");
+    assert!(message.contains("skips middleware \"oter\""), "{message}");
+}
+
+#[tokio::test]
+async fn middleware_without_a_name_cannot_be_skipped() {
+    struct Unnamed;
+    #[controller("/u")]
+    #[middleware(HttpMiddleware::new(outer))]
+    impl Unnamed {
+        #[get("/")]
+        #[skip_middleware("outer")]
+        async fn index() -> &'static str {
+            "never"
+        }
+    }
+    let message = startup_error(Unnamed).await;
+    assert!(message.contains("skips middleware \"outer\""), "{message}");
+}
+
+#[tokio::test]
+async fn global_middleware_is_not_skipped() {
+    struct Global;
+    #[controller("/x")]
+    impl Global {
+        #[get("/")]
+        #[skip_middleware("outer")]
+        async fn index() -> &'static str {
+            "never"
+        }
+    }
+    let app = Application::builder().build().await.unwrap();
+    let result = HttpKernel::new(app)
+        .middleware(named("outer", outer_layer))
+        .controller(Global)
+        .into_application()
+        .await;
+    assert!(result.is_err_and(|error| error.to_string().contains("skips middleware")));
+}
+
+#[tokio::test]
+async fn throttle_is_named_and_can_be_skipped() {
+    struct Limited;
+    #[controller("/l")]
+    #[middleware(crate::throttle(1, 1))]
+    impl Limited {
+        #[get("/limited")]
+        async fn limited() -> &'static str {
+            "limited"
+        }
+
+        #[get("/free")]
+        #[skip_middleware("throttle")]
+        async fn free() -> &'static str {
+            "free"
+        }
+    }
+    let application = serve(Limited).await;
+    let from_client = |uri| {
+        let mut request = request(Method::GET, uri);
+        request
+            .parts
+            .extensions
+            .insert(crate::ClientAddress("203.0.113.7".into()));
+        request
+    };
+    let statuses = |responses: Vec<HttpResponse>| {
+        responses
+            .iter()
+            .map(|response| response.parts.status)
+            .collect::<Vec<_>>()
+    };
+    let mut limited = Vec::new();
+    let mut free = Vec::new();
+    for _ in 0..3 {
+        limited.push(application.handle(from_client("/l/limited")).await);
+        free.push(application.handle(from_client("/l/free")).await);
+    }
+    assert_eq!(
+        statuses(limited),
+        [
+            StatusCode::OK,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::TOO_MANY_REQUESTS
+        ]
+    );
+    assert_eq!(statuses(free), [StatusCode::OK; 3]);
+}

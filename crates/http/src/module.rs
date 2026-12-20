@@ -22,16 +22,20 @@ impl Next {
 }
 type MiddlewareFn = Arc<dyn Fn(HttpRequest, Next) -> BoxFuture<HttpResponse> + Send + Sync>;
 #[derive(Clone)]
-pub struct HttpMiddleware(MiddlewareFn);
+pub struct HttpMiddleware {
+    run: MiddlewareFn,
+    name: Option<Arc<str>>,
+}
 impl HttpMiddleware {
     pub fn new<F, Fut>(middleware: F) -> Self
     where
         F: Fn(HttpRequest, Next) -> Fut + Clone + Send + Sync + 'static,
         Fut: Future<Output = HttpResponse> + Send + 'static,
     {
-        Self(Arc::new(move |request, next| {
-            Box::pin(middleware.clone()(request, next))
-        }))
+        Self {
+            run: Arc::new(move |request, next| Box::pin(middleware.clone()(request, next))),
+            name: None,
+        }
     }
     pub fn container<F, Fut>(middleware: F) -> Self
     where
@@ -48,8 +52,16 @@ impl HttpMiddleware {
     {
         Self::new(move |request, next| middleware.clone()(state.clone(), request, next))
     }
+    /// Names the middleware so a route can leave it out with
+    /// `#[skip_middleware("name")]`. Middleware without a name cannot be
+    /// skipped. `auth`, `guest`, `abilities`, `ability`, and `throttle` are
+    /// named after themselves.
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(Arc::from(name.into()));
+        self
+    }
     fn apply(&self, endpoint: Endpoint) -> Endpoint {
-        let middleware = self.0.clone();
+        let middleware = self.run.clone();
         Arc::new(move |request, state| {
             let next = Next {
                 endpoint: endpoint.clone(),
@@ -80,6 +92,8 @@ impl MiddlewareGroups {
 enum Layer {
     Middleware(HttpMiddleware),
     Group(String),
+    /// Removes every middleware of that name from the route's stack.
+    Skip(String),
 }
 /// Collects the routes of every controller. It is public only because
 /// `#[controller]` expands in the application's crate; applications declare
@@ -197,6 +211,14 @@ impl Route<'_> {
         self.middleware.push(Layer::Group(name.into()));
         self
     }
+    /// Leaves out every middleware named `name` (see `HttpMiddleware::named`),
+    /// wherever it came from: the route, its group, or a named group. A name
+    /// the route does not use fails startup. Global middleware cannot be left
+    /// out.
+    pub fn skip_middleware(mut self, name: impl Into<String>) -> Self {
+        self.middleware.push(Layer::Skip(name.into()));
+        self
+    }
 }
 impl Drop for Route<'_> {
     fn drop(&mut self) {
@@ -223,6 +245,11 @@ impl Group<'_> {
     /// group. An unknown name fails startup.
     pub fn middleware_group(mut self, name: impl Into<String>) -> Self {
         self.middleware.push(Layer::Group(name.into()));
+        self
+    }
+    /// Like `Route::skip_middleware`, for every route of the group.
+    pub fn skip_middleware(mut self, name: impl Into<String>) -> Self {
+        self.middleware.push(Layer::Skip(name.into()));
         self
     }
 }
@@ -253,6 +280,7 @@ impl AppRouter {
         let mut routes = self.routes;
         for route in &mut routes {
             let mut stack = Vec::new();
+            let mut skipped: Vec<String> = Vec::new();
             for layer in std::mem::take(&mut route.layers) {
                 match layer {
                     Layer::Middleware(middleware) => stack.push(middleware),
@@ -265,6 +293,21 @@ impl AppRouter {
                         })?;
                         stack.extend(items.iter().cloned());
                     }
+                    Layer::Skip(name) => {
+                        if !skipped.contains(&name) {
+                            skipped.push(name)
+                        }
+                    }
+                }
+            }
+            for name in &skipped {
+                let before = stack.len();
+                stack.retain(|middleware| middleware.name.as_deref() != Some(name.as_str()));
+                if stack.len() == before {
+                    return Err(format!(
+                        "{} {} skips middleware \"{name}\", which it does not use; only named middleware of the route or its groups can be skipped",
+                        route.method, route.path
+                    ));
                 }
             }
             for middleware in stack.iter().rev() {

@@ -189,12 +189,14 @@ impl Throttle {
         self
     }
 
+    /// The middleware, named `throttle` for `#[skip_middleware("throttle")]`.
     pub fn middleware(self) -> HttpMiddleware {
         let throttle = Arc::new(self);
         HttpMiddleware::new(move |request, next| {
             let throttle = throttle.clone();
             async move { throttle.handle(request, next).await }
         })
+        .named("throttle")
     }
 
     async fn handle(&self, request: HttpRequest, next: Next) -> HttpResponse {

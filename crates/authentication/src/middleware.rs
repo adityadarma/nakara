@@ -42,7 +42,7 @@ fn manager<U: Authenticatable>(next: &Next) -> Result<Arc<AuthManager<U>>, AuthE
 pub fn auth<U: Authenticatable>(
     guards: impl IntoIterator<Item = impl Into<String>>,
 ) -> HttpMiddleware {
-    HttpMiddleware::state(names(guards), authenticate::<U>)
+    HttpMiddleware::state(names(guards), authenticate::<U>).named("auth")
 }
 
 async fn authenticate<U: Authenticatable>(
@@ -74,7 +74,7 @@ async fn authenticate<U: Authenticatable>(
 pub fn guest<U: Authenticatable>(
     guards: impl IntoIterator<Item = impl Into<String>>,
 ) -> HttpMiddleware {
-    HttpMiddleware::state(names(guards), reject_authenticated::<U>)
+    HttpMiddleware::state(names(guards), reject_authenticated::<U>).named("guest")
 }
 
 async fn reject_authenticated<U: Authenticatable>(

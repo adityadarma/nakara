@@ -158,3 +158,40 @@ fn rejects_trait_impls_and_other_items() {
     assert!(message.contains("inherent `impl`"), "{message}");
     assert!(!error(quote!("/a"), quote! { fn index() {} }).is_empty());
 }
+
+#[test]
+fn skip_middleware_keeps_its_place_in_the_written_order() {
+    let output = expanded(
+        quote!("/a"),
+        quote! {
+            #[middleware_group("web")]
+            #[skip_middleware("csrf")]
+            impl A {
+                #[post("/")]
+                #[middleware(first())]
+                #[skip_middleware("tag")]
+                async fn store() {}
+            }
+        },
+    );
+    assert!(
+        output.contains(
+            "__group.post(\"/\",Self::store).middleware(first()).skip_middleware(\"tag\")"
+        ),
+        "{output}"
+    );
+    assert!(
+        output.contains(".middleware_group(\"web\").skip_middleware(\"csrf\")"),
+        "{output}"
+    );
+    assert!(!output.contains("#[skip_middleware"), "{output}");
+}
+
+#[test]
+fn rejects_skip_middleware_without_a_route() {
+    let message = error(
+        quote!("/a"),
+        quote! { impl A { #[skip_middleware("tag")] async fn index() {} } },
+    );
+    assert!(message.contains("needs a route attribute"), "{message}");
+}

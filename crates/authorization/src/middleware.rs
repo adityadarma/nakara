@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use nakara_authentication::{Auth, AuthError, AuthManager, AuthenticatedGuard, Authenticatable};
+use nakara_authentication::{Auth, AuthError, AuthManager, Authenticatable, AuthenticatedGuard};
 use nakara_http::{
     HttpMiddleware, IntoResponse, Next,
     contract::{HttpRequest, HttpResponse},
@@ -26,14 +26,14 @@ fn names(list: impl IntoIterator<Item = impl Into<String>>) -> Arc<Vec<String>> 
 pub fn abilities<U: Authenticatable>(
     list: impl IntoIterator<Item = impl Into<String>>,
 ) -> HttpMiddleware {
-    HttpMiddleware::state((names(list), true), check_abilities::<U>)
+    HttpMiddleware::state((names(list), true), check_abilities::<U>).named("abilities")
 }
 
 /// Like `abilities`, but at least one ability of `list` is enough.
 pub fn ability<U: Authenticatable>(
     list: impl IntoIterator<Item = impl Into<String>>,
 ) -> HttpMiddleware {
-    HttpMiddleware::state((names(list), false), check_abilities::<U>)
+    HttpMiddleware::state((names(list), false), check_abilities::<U>).named("ability")
 }
 
 async fn check_abilities<U: Authenticatable>(

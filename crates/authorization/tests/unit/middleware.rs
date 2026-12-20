@@ -1,7 +1,7 @@
 // Compiled as a child module to retain access to crate-private details.
 use nakara_authentication::{
     AuthConfig, AuthFuture, AuthManager, AuthTicket, Authenticatable, DriverConfig, Guard,
-    ProviderConfig, UserProvider, auth,
+    ProviderConfig, UserProvider, auth, guest,
 };
 use nakara_core::{Application, Container};
 use nakara_http::{
@@ -96,10 +96,33 @@ impl Controller for Routes {
     fn routes(&self, router: &mut AppRouter) {
         router
             .get("/all", || async { "ok" })
+            .middleware_group("api")
             .middleware(abilities::<User>(["orders:read", "orders:pay"]));
         router
             .get("/any", || async { "ok" })
+            .middleware_group("api")
             .middleware(ability::<User>(["orders:read", "orders:pay"]));
+        router
+            .get("/skip-abilities", || async { "ok" })
+            .middleware_group("api")
+            .middleware(abilities::<User>(["orders:read"]))
+            .skip_middleware("abilities");
+        router
+            .get("/skip-ability", || async { "ok" })
+            .middleware_group("api")
+            .middleware(ability::<User>(["orders:read"]))
+            .skip_middleware("ability");
+        router
+            .get("/guest-blocks", || async { "ok" })
+            .middleware(guest::<User>(["gateway"]));
+        router
+            .get("/guest", || async { "ok" })
+            .middleware(guest::<User>(["gateway"]))
+            .skip_middleware("guest");
+        router
+            .get("/skip-auth", || async { "ok" })
+            .middleware_group("api")
+            .skip_middleware("auth");
     }
 }
 
@@ -116,12 +139,11 @@ async fn application() -> HttpApplication {
     let mut container = Container::new();
     container.bind(manager);
     let app = Application::builder().build().await.unwrap();
-    // `auth` is the outer layer, so it runs first and stores the guard that
-    // `abilities` reads.
+    // `auth` is in a group, not global: global middleware cannot be skipped.
     HttpKernel::new(app)
         .base_container(container)
+        .middleware_group("api", [auth::<User>(["gateway"])])
         .controller(Routes)
-        .middleware(auth::<User>(["gateway"]))
         .into_application()
         .await
         .unwrap()
@@ -152,7 +174,10 @@ async fn abilities_needs_every_ability_and_ability_needs_one() {
     let user = ("x-user-id", "1");
 
     let both = ("x-abilities", "orders:read,orders:pay");
-    assert_eq!(get(&application, "/all", &[user, both]).await.0, StatusCode::OK);
+    assert_eq!(
+        get(&application, "/all", &[user, both]).await.0,
+        StatusCode::OK
+    );
 
     let one = ("x-abilities", "orders:read");
     let (status, challenge) = get(&application, "/all", &[user, one]).await;
@@ -161,7 +186,10 @@ async fn abilities_needs_every_ability_and_ability_needs_one() {
         challenge.unwrap().contains("insufficient_scope"),
         "a missing ability names the scope"
     );
-    assert_eq!(get(&application, "/any", &[user, one]).await.0, StatusCode::OK);
+    assert_eq!(
+        get(&application, "/any", &[user, one]).await.0,
+        StatusCode::OK
+    );
 
     let other = ("x-abilities", "todos:read");
     assert_eq!(
@@ -169,7 +197,9 @@ async fn abilities_needs_every_ability_and_ability_needs_one() {
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        get(&application, "/all", &[user, ("x-abilities", "*")]).await.0,
+        get(&application, "/all", &[user, ("x-abilities", "*")])
+            .await
+            .0,
         StatusCode::OK,
         "`*` holds every ability"
     );
@@ -187,4 +217,33 @@ async fn without_auth_the_request_is_unauthorized() {
     let application = application().await;
     let (status, _) = get(&application, "/all", &[]).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn built_in_middleware_carry_their_names() {
+    // Startup fails when a route skips a name its stack does not hold, so a
+    // successful `application()` shows `abilities`, `ability`, `guest`, and
+    // `auth` are named.
+    let application = application().await;
+    let user = ("x-user-id", "1");
+    let limited = ("x-abilities", "todos:read");
+    for uri in ["/skip-abilities", "/skip-ability"] {
+        assert_eq!(
+            get(&application, uri, &[user, limited]).await.0,
+            StatusCode::OK,
+            "{uri} skips its ability check"
+        );
+    }
+    // `guest` rejects an authenticated request unless it is skipped.
+    assert_eq!(
+        get(&application, "/guest-blocks", &[user]).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(get(&application, "/guest", &[user]).await.0, StatusCode::OK);
+    // Without the skip, `auth` in the group would answer 401.
+    assert_eq!(get(&application, "/skip-auth", &[]).await.0, StatusCode::OK);
+    assert_eq!(
+        get(&application, "/all", &[]).await.0,
+        StatusCode::UNAUTHORIZED
+    );
 }
