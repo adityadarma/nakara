@@ -3,10 +3,10 @@ use actix_web::{App, test};
 use nakara_core::Application;
 
 use super::*;
-use crate::{AppRouter, Controller, HttpKernel, REQUEST_ID_HEADER};
+use crate::{AppRouter, HttpKernel, REQUEST_ID_HEADER, Routes};
 
 struct Echo;
-impl Controller for Echo {
+impl Routes for Echo {
     fn routes(&self, router: &mut AppRouter) {
         router.post(
             "/echo",
@@ -23,7 +23,7 @@ impl Controller for Echo {
 async fn application() -> crate::HttpApplication {
     let app = Application::builder().build().await.unwrap();
     HttpKernel::new(app)
-        .controller(Echo)
+        .route(Echo)
         .into_application()
         .await
         .unwrap()

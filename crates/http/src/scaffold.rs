@@ -19,7 +19,7 @@ const MIDDLEWARE: Kind = Kind {
     singular: "middleware",
     plural: "middleware",
 };
-const CONTROLLERS_MARKER: &str = "// nakara:controllers:end";
+const ROUTES_MARKER: &str = "// nakara:routes:end";
 const MODULE_STUB: &str = include_str!("../stubs/make/module.stub");
 const CONTROLLER_STUB: &str = include_str!("../stubs/make/controller.stub");
 const MIDDLEWARE_STUB: &str = include_str!("../stubs/make/middleware.stub");
@@ -133,7 +133,7 @@ fn make_module(src: &Path, args: &[String]) -> CommandResult {
     Ok(())
 }
 
-/// Adds `entry` before the `nakara:controllers:end` marker of `modules/mod.rs`.
+/// Adds `entry` before the `nakara:routes:end` marker of `modules/mod.rs`.
 fn register_controller(index: &Path, entry: &str) -> CommandResult {
     let contents =
         fs::read_to_string(index).map_err(|error| format!("read {}: {error}", index.display()))?;
@@ -143,10 +143,10 @@ fn register_controller(index: &Path, entry: &str) -> CommandResult {
     let mut lines: Vec<String> = contents.lines().map(str::to_owned).collect();
     let at = lines
         .iter()
-        .position(|line| line.trim() == CONTROLLERS_MARKER)
+        .position(|line| line.trim() == ROUTES_MARKER)
         .ok_or_else(|| {
             format!(
-                "{} has no `{CONTROLLERS_MARKER}` marker; add `{entry}` by hand or restore the marker",
+                "{} has no `{ROUTES_MARKER}` marker; add `{entry}` by hand or restore the marker",
                 index.display()
             )
         })?;
@@ -161,7 +161,7 @@ fn register_controller(index: &Path, entry: &str) -> CommandResult {
 }
 
 /// Writes a `<Name>Controller` struct whose routes are declared with the
-/// `#[controller]` attributes, and registers it in `modules::controllers()`.
+/// `#[controller]` attributes, and registers it in `modules::routes()`.
 fn make_controller(src: &Path, args: &[String]) -> CommandResult {
     let request = Request::parse(args)?;
     let name = match request.args.as_slice() {
@@ -172,19 +172,16 @@ fn make_controller(src: &Path, args: &[String]) -> CommandResult {
     let index = src.join("modules/mod.rs");
     let registry =
         fs::read_to_string(&index).map_err(|error| format!("read {}: {error}", index.display()))?;
-    if !registry
-        .lines()
-        .any(|line| line.trim() == CONTROLLERS_MARKER)
-    {
+    if !registry.lines().any(|line| line.trim() == ROUTES_MARKER) {
         return Err(format!(
-            "{} has no `{CONTROLLERS_MARKER}` marker; restore the controller registry before generating a controller",
+            "{} has no `{ROUTES_MARKER}` marker; restore the controller registry before generating a controller",
             index.display()
         )
         .into());
     }
 
     let mut target = scaffold::target(src, CONTROLLER, &request, name)?;
-    // `modules::controllers()` names the controller from outside its module.
+    // `modules::routes()` names the controller from outside its module.
     for (_, declaration) in &mut target.declarations {
         if declaration.starts_with("mod ") {
             *declaration = format!("pub {declaration}");

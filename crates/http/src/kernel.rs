@@ -6,7 +6,7 @@ use nakara_core::{
 
 use crate::contract::{HttpRequest, HttpResponse};
 use crate::module::MiddlewareGroups;
-use crate::{AppRouter, Controller, HttpMiddleware, HttpServerAdapter, HttpService};
+use crate::{AppRouter, HttpMiddleware, HttpServerAdapter, HttpService, Routes};
 
 /// Address `serve` listens on. Unset values use `DEFAULT_HOST` and
 /// `DEFAULT_PORT`; setters take a value or an env reader:
@@ -124,7 +124,7 @@ pub struct HttpKernel {
     server: ServerConfig,
     container: Container,
     providers: Vec<Box<dyn Module>>,
-    controllers: Vec<Box<dyn Controller>>,
+    controllers: Vec<Box<dyn Routes>>,
     middleware: Vec<HttpMiddleware>,
     groups: MiddlewareGroups,
     adapter: Option<Arc<dyn HttpServerAdapter>>,
@@ -184,15 +184,12 @@ impl HttpKernel {
     }
 
     /// Adds a controller. Controllers only exist in HTTP.
-    pub fn controller(mut self, controller: impl Controller) -> Self {
+    pub fn route(mut self, controller: impl Routes) -> Self {
         self.controllers.push(Box::new(controller));
         self
     }
 
-    pub fn controllers(
-        mut self,
-        controllers: impl IntoIterator<Item = Box<dyn Controller>>,
-    ) -> Self {
+    pub fn routes(mut self, controllers: impl IntoIterator<Item = Box<dyn Routes>>) -> Self {
         self.controllers.extend(controllers);
         self
     }

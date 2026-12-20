@@ -37,7 +37,7 @@ pub use dispatch::{
 pub use error::{HttpError, HttpResult};
 pub use inject::Inject;
 pub use kernel::{HttpApplication, HttpKernel, ServerConfig};
-pub use module::{AppRouter, Controller, HttpMiddleware, Next};
+pub use module::{AppRouter, HttpMiddleware, Next, Routes};
 pub use multipart::{MultipartData, MultipartError, UploadedFile, multipart_data};
 pub use nakara_core::{CorrelationId, Module};
 pub use nakara_http_macros::controller;
@@ -50,10 +50,10 @@ pub mod prelude {
     #[cfg(feature = "axum")]
     pub use crate::AxumAdapter;
     pub use crate::{
-        ConsoleServe, Controller, CorrelationId, Extension, HttpApplication, HttpError, HttpKernel,
+        ConsoleServe, CorrelationId, Extension, HttpApplication, HttpError, HttpKernel,
         HttpMiddleware, HttpResult, HttpServerAdapter, HttpService, Inject, IntoResponse, Json,
         Module, MultipartData, MultipartError, Next, Path, REQUEST_EVENTS, REQUEST_ID_HEADER,
-        Response, ServeCommand, ServerConfig, StatusCode, Throttle, UploadedFile, controller,
-        throttle,
+        Response, Routes, ServeCommand, ServerConfig, StatusCode, Throttle, UploadedFile,
+        controller, throttle,
     };
 }

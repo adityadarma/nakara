@@ -3,8 +3,8 @@ use nakara::prelude::*;
 
 /// URLs only, built after every framework provider has booted. Services are
 /// plain structs that controllers create; they need no provider.
-pub fn controllers() -> Vec<Box<dyn Controller>> {
+pub fn routes() -> Vec<Box<dyn Routes>> {
     vec![
-        // nakara:controllers:end
+        // nakara:routes:end
     ]
 }

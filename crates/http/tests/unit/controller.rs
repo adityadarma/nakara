@@ -2,7 +2,7 @@
 use nakara_core::Application;
 
 use crate::{
-    Controller, HttpKernel, HttpMiddleware, Next, StatusCode,
+    HttpKernel, HttpMiddleware, Next, Routes, StatusCode,
     contract::{Body, HeaderValue, HttpRequest, HttpResponse, Method, Request},
     controller,
 };
@@ -68,10 +68,10 @@ impl Root {
     }
 }
 
-async fn serve(module: impl Controller) -> crate::HttpApplication {
+async fn serve(module: impl Routes) -> crate::HttpApplication {
     let app = Application::builder().build().await.unwrap();
     HttpKernel::new(app)
-        .controller(module)
+        .route(module)
         .into_application()
         .await
         .unwrap()
@@ -126,7 +126,7 @@ async fn controller_without_a_prefix_mounts_at_the_root() {
 #[tokio::test]
 async fn controllers_and_router_calls_share_one_router() {
     struct Mixed;
-    impl Controller for Mixed {
+    impl Routes for Mixed {
         fn routes(&self, router: &mut crate::AppRouter) {
             Todos.routes(router);
             router.get("/plain", || async { "plain" });
@@ -151,10 +151,7 @@ async fn unknown_middleware_group_fails_startup() {
         }
     }
     let app = Application::builder().build().await.unwrap();
-    let result = HttpKernel::new(app)
-        .controller(Grouped)
-        .into_application()
-        .await;
+    let result = HttpKernel::new(app).route(Grouped).into_application().await;
     assert!(result.is_err_and(|error| error.to_string().contains("unknown middleware group")));
 }
 
@@ -197,14 +194,14 @@ impl Skips {
     }
 }
 
-async fn serve_with_web(controller: impl Controller) -> crate::HttpApplication {
+async fn serve_with_web(controller: impl Routes) -> crate::HttpApplication {
     let app = Application::builder().build().await.unwrap();
     HttpKernel::new(app)
         .middleware_group(
             "web",
             [named("tag", tag_layer), named("outer", outer_layer)],
         )
-        .controller(controller)
+        .route(controller)
         .into_application()
         .await
         .unwrap()
@@ -275,10 +272,10 @@ async fn skip_middleware_on_the_impl_applies_to_every_route() {
     }
 }
 
-async fn startup_error(controller: impl Controller) -> String {
+async fn startup_error(controller: impl Routes) -> String {
     let app = Application::builder().build().await.unwrap();
     HttpKernel::new(app)
-        .controller(controller)
+        .route(controller)
         .into_application()
         .await
         .err()
@@ -333,7 +330,7 @@ async fn global_middleware_is_not_skipped() {
     let app = Application::builder().build().await.unwrap();
     let result = HttpKernel::new(app)
         .middleware(named("outer", outer_layer))
-        .controller(Global)
+        .route(Global)
         .into_application()
         .await;
     assert!(result.is_err_and(|error| error.to_string().contains("skips middleware")));

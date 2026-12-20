@@ -15,5 +15,5 @@ pub fn console(app: Application) -> ConsoleKernel<dyn Module> {
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
         .providers(providers::all())
-        .controllers(modules::controllers())
+        .routes(modules::routes())
 }

@@ -8,7 +8,7 @@ use nakara_core::Application;
 
 use super::*;
 use crate::{
-    AppRouter, Controller, HttpApplication, HttpKernel,
+    AppRouter, HttpApplication, HttpKernel, Routes,
     contract::{Body, Request, StatusCode},
 };
 
@@ -34,7 +34,7 @@ fn with_api_key(path: &str, key: &str) -> HttpRequest {
 /// `/api/a` and `/api/b` share one limit through their group; `/open` has none.
 struct Limited(Throttle);
 
-impl Controller for Limited {
+impl Routes for Limited {
     fn routes(&self, router: &mut AppRouter) {
         router
             .group("/api", |api| {
@@ -49,7 +49,7 @@ impl Controller for Limited {
 async fn serve(throttle: Throttle) -> HttpApplication {
     let app = Application::builder().build().await.unwrap();
     HttpKernel::new(app)
-        .controller(Limited(throttle))
+        .route(Limited(throttle))
         .into_application()
         .await
         .unwrap()

@@ -4,7 +4,7 @@ use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
 use syn::{Attribute, Expr, Ident, ImplItem, ItemImpl, LitStr, spanned::Spanned};
 
-/// Turns an inherent `impl` into a `Controller`.
+/// Turns an inherent `impl` into a `Routes`.
 ///
 /// ```ignore
 /// #[controller("/todos")]
@@ -35,8 +35,8 @@ use syn::{Attribute, Expr, Ident, ImplItem, ItemImpl, LitStr, spanned::Spanned};
 ///   global middleware (`HttpKernel::middleware`) cannot be skipped.
 ///
 /// Place the other attributes below `#[controller]`: it removes them. Register
-/// the controller in `modules::controllers()`, for example
-/// `Box::new(TodosController)`, or with `HttpKernel::controller`.
+/// the controller in `modules::routes()`, for example
+/// `Box::new(TodosController)`, or with `HttpKernel::route`.
 #[proc_macro_attribute]
 pub fn controller(args: TokenStream, item: TokenStream) -> TokenStream {
     match expand(args.into(), item.into()) {
@@ -125,7 +125,7 @@ fn expand(args: TokenStream2, item: TokenStream2) -> syn::Result<TokenStream2> {
     let self_ty = &item.self_ty;
     Ok(quote! {
         #item
-        impl #generics #http::Controller for #self_ty #where_clause {
+        impl #generics #http::Routes for #self_ty #where_clause {
             fn routes(&self, __router: &mut #http::AppRouter) {
                 __router.group(#prefix, |__group| {
                     #(#routes)*

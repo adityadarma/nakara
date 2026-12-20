@@ -267,9 +267,9 @@ impl Drop for Group<'_> {
         }
     }
 }
-/// A set of routes mounted by `HttpKernel::controller`. Write one with
+/// A set of routes mounted by `HttpKernel::route`. Write one with
 /// `#[controller]`, which generates `routes`.
-pub trait Controller: Send + Sync + 'static {
+pub trait Routes: Send + Sync + 'static {
     #[doc(hidden)]
     fn routes(&self, router: &mut AppRouter);
 }

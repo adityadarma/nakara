@@ -522,7 +522,7 @@ fn guards_dependents_profiles_and_unknown_features() {
     // An unchanged HTTP kernel moves to the console profile.
     remove_features(&http, &strings(&["session", "http"]), false).unwrap();
     assert!(!read(http.join("src/kernel.rs")).contains("HttpKernel"));
-    assert!(!read(http.join("src/modules/mod.rs")).contains("Controller"));
+    assert!(!read(http.join("src/modules/mod.rs")).contains("dyn Routes"));
     assert!(doctor(&http).unwrap().contains("status: ok"));
 
     // An edited one is left to the developer.

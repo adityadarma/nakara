@@ -7,7 +7,7 @@ fn args(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
 }
 
-const REGISTRY: &str = "use nakara::prelude::*;\n\npub fn controllers() -> Vec<Box<dyn Controller>> {\n    vec![\n        // nakara:controllers:end\n    ]\n}\n";
+const REGISTRY: &str = "use nakara::prelude::*;\n\npub fn routes() -> Vec<Box<dyn Routes>> {\n    vec![\n        // nakara:routes:end\n    ]\n}\n";
 
 fn application(tag: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("nakara-http-{tag}-{}", std::process::id()));
@@ -92,7 +92,7 @@ fn controller_is_a_struct_with_route_attributes_and_is_registered() {
     let registry = fs::read_to_string(src.join("modules/mod.rs")).unwrap();
     assert!(
         registry.contains(
-            "        Box::new(blog::controllers::post::PostController),\n        // nakara:controllers:end"
+            "        Box::new(blog::controllers::post::PostController),\n        // nakara:routes:end"
         ),
         "{registry}"
     );
@@ -187,7 +187,7 @@ fn controller_needs_an_existing_module_and_a_layout() {
 
     fs::write(src.join("modules/mod.rs"), "pub mod blog;\n").unwrap();
     let missing = message(&["post", "--module", "blog", "--folder"]);
-    assert!(missing.contains("nakara:controllers:end"), "{missing}");
+    assert!(missing.contains("nakara:routes:end"), "{missing}");
     assert!(!src.join("modules/blog/controllers").exists());
     fs::remove_dir_all(src).unwrap();
 }

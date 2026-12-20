@@ -5,7 +5,7 @@ use nakara_authentication::{
 };
 use nakara_core::{Application, Container};
 use nakara_http::{
-    AppRouter, Controller, HttpApplication, HttpKernel,
+    AppRouter, HttpApplication, HttpKernel, Routes,
     contract::{Body, Request, RequestParts as Parts, StatusCode},
 };
 
@@ -90,9 +90,9 @@ impl Guard<User> for HeaderGuard {
     }
 }
 
-struct Routes;
+struct Fixture;
 
-impl Controller for Routes {
+impl Routes for Fixture {
     fn routes(&self, router: &mut AppRouter) {
         router
             .get("/all", || async { "ok" })
@@ -143,7 +143,7 @@ async fn application() -> HttpApplication {
     HttpKernel::new(app)
         .base_container(container)
         .middleware_group("api", [auth::<User>(["gateway"])])
-        .controller(Routes)
+        .route(Fixture)
         .into_application()
         .await
         .unwrap()

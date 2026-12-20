@@ -71,7 +71,7 @@ impl Module for InitBindsValue {
     }
 }
 struct InitRoutes;
-impl Controller for InitRoutes {
+impl Routes for InitRoutes {
     fn routes(&self, router: &mut AppRouter) {
         router.get(
             "/init",
@@ -127,7 +127,7 @@ async fn providers_bind_services_that_route_modules_read() {
     }
 
     struct ProvidedRoutes;
-    impl Controller for ProvidedRoutes {
+    impl Routes for ProvidedRoutes {
         fn routes(&self, router: &mut AppRouter) {
             router.get(
                 "/provided",
@@ -139,7 +139,7 @@ async fn providers_bind_services_that_route_modules_read() {
     let app = Application::builder().build().await.unwrap();
     let application = HttpKernel::new(app)
         .provider(PlainProvider)
-        .controller(ProvidedRoutes)
+        .route(ProvidedRoutes)
         .into_application()
         .await
         .unwrap();
@@ -154,7 +154,7 @@ async fn values_bound_in_init_reach_handlers() {
     let app = Application::builder().build().await.unwrap();
     let router = HttpKernel::new(app)
         .provider(InitBindsValue)
-        .controller(InitRoutes)
+        .route(InitRoutes)
         .into_application()
         .await
         .unwrap();
@@ -185,7 +185,7 @@ async fn global_middleware_sees_module_bindings_in_registration_order() {
     let app = Application::builder().build().await.unwrap();
     let application = HttpKernel::new(app)
         .provider(InitBindsValue)
-        .controller(InitRoutes)
+        .route(InitRoutes)
         .middleware(HttpMiddleware::container(tag))
         .middleware(HttpMiddleware::new(outer))
         .into_application()
@@ -243,7 +243,7 @@ async fn custom_adapter_receives_the_service() {
         .server(ServerConfig::new().port(4321))
         .adapter(recording.clone())
         .provider(InitBindsValue)
-        .controller(InitRoutes)
+        .route(InitRoutes)
         .serve()
         .await
         .unwrap();
@@ -358,7 +358,7 @@ fn server_config_uses_defaults_for_unset_values() {
 }
 
 struct Probe;
-impl Controller for Probe {
+impl Routes for Probe {
     fn routes(&self, router: &mut AppRouter) {
         router.get("/ping", || async { "pong" });
         router.post(
@@ -376,7 +376,7 @@ impl Controller for Probe {
 }
 
 struct Duplicate;
-impl Controller for Duplicate {
+impl Routes for Duplicate {
     fn routes(&self, router: &mut AppRouter) {
         router.get("/dup", || async { "a" });
         router.get("/dup", || async { "b" });
@@ -395,7 +395,7 @@ fn request(method: &str, uri: &str, content_type: Option<&str>, body: &'static s
 async fn probe() -> HttpApplication {
     let app = Application::builder().build().await.unwrap();
     HttpKernel::new(app)
-        .controller(Probe)
+        .route(Probe)
         .into_application()
         .await
         .unwrap()
@@ -405,7 +405,7 @@ async fn probe() -> HttpApplication {
 async fn duplicate_routes_fail_startup_instead_of_panicking() {
     let app = Application::builder().build().await.unwrap();
     let result = HttpKernel::new(app)
-        .controller(Duplicate)
+        .route(Duplicate)
         .into_application()
         .await;
     assert!(result.is_err_and(|error| error.to_string().contains("GET /dup")));
@@ -482,8 +482,8 @@ mod groups {
         HttpMiddleware::state((log.clone(), name), record)
     }
 
-    struct Routes(Log);
-    impl Controller for Routes {
+    struct Fixture(Log);
+    impl Routes for Fixture {
         fn routes(&self, router: &mut AppRouter) {
             router
                 .group("/api", |api| {
@@ -501,7 +501,7 @@ mod groups {
         let log = Log::default();
         let app = Application::builder().build().await.unwrap();
         let application = HttpKernel::new(app)
-            .controller(Routes(log.clone()))
+            .route(Fixture(log.clone()))
             .middleware(tag(&log, "global"))
             .middleware_group("web", [tag(&log, "web1"), tag(&log, "web2")])
             .append_to_group("web", tag(&log, "web3"))
@@ -523,7 +523,7 @@ mod groups {
     #[tokio::test]
     async fn append_creates_a_group_that_does_not_exist_yet() {
         struct One;
-        impl Controller for One {
+        impl Routes for One {
             fn routes(&self, router: &mut AppRouter) {
                 router
                     .get("/one", || async { "one" })
@@ -533,7 +533,7 @@ mod groups {
         let log = Log::default();
         let app = Application::builder().build().await.unwrap();
         let application = HttpKernel::new(app)
-            .controller(One)
+            .route(One)
             .append_to_group("api", tag(&log, "throttle"))
             .into_application()
             .await
@@ -546,16 +546,13 @@ mod groups {
     #[tokio::test]
     async fn unknown_group_fails_startup_and_names_the_route() {
         struct Unknown;
-        impl Controller for Unknown {
+        impl Routes for Unknown {
             fn routes(&self, router: &mut AppRouter) {
                 router.get("/y", || async { "y" }).middleware_group("nope");
             }
         }
         let app = Application::builder().build().await.unwrap();
-        let result = HttpKernel::new(app)
-            .controller(Unknown)
-            .into_application()
-            .await;
+        let result = HttpKernel::new(app).route(Unknown).into_application().await;
         let error = result.err().expect("startup must fail").to_string();
         assert!(
             error.contains("unknown middleware group \"nope\"") && error.contains("GET /y"),

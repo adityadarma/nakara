@@ -1,6 +1,6 @@
 use nakara::prelude::*;
 
-/// HTTP routes for {{ name }}. Registered in `modules::controllers()`.
+/// HTTP routes for {{ name }}. Registered in `modules::routes()`.
 pub struct {{ struct }};
 
 #[controller("/{{ name }}")]
