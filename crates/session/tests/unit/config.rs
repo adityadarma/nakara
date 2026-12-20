@@ -39,6 +39,17 @@ fn unset_values_use_framework_defaults() {
         FileDriverConfig::new().directory(),
         Ok(PathBuf::from("storage/sessions"))
     );
+    assert_eq!(FileDriverConfig::new().fsync_enabled(), Ok(true));
+    assert_eq!(
+        FileDriverConfig::new().fsync(false).fsync_enabled(),
+        Ok(false)
+    );
+    assert_eq!(
+        FileDriverConfig::new()
+            .fsync(env::parse(missing))
+            .fsync_enabled(),
+        Ok(true)
+    );
     assert!(SessionConfig::fallback().is_none());
 }
 

@@ -15,13 +15,22 @@ use crate::SessionError;
 /// that are never read again are removed by `prune` (`session:prune`).
 pub struct FileStore {
     directory: PathBuf,
+    fsync: bool,
 }
 
 impl FileStore {
+    /// Flushes every write to disk; see `with_fsync`.
     pub fn new(directory: impl Into<PathBuf>) -> Self {
         Self {
             directory: directory.into(),
+            fsync: true,
         }
+    }
+
+    /// `false` skips the flush after each write (`FileDriverConfig::fsync`).
+    pub fn with_fsync(mut self, fsync: bool) -> Self {
+        self.fsync = fsync;
+        self
     }
 
     /// Accepts only a SHA-256 hex digest, so a key never points outside
@@ -136,14 +145,17 @@ async fn create_private_dir(directory: &Path) -> io::Result<()> {
     builder.create(directory).await
 }
 
-async fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+async fn write_private(path: &Path, contents: &[u8], fsync: bool) -> io::Result<()> {
     let mut options = tokio::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
     options.mode(0o600);
     let mut file = options.open(path).await?;
     file.write_all(contents).await?;
-    file.sync_all().await
+    if fsync {
+        file.sync_all().await?;
+    }
+    Ok(())
 }
 
 impl FileStore {
@@ -208,7 +220,7 @@ impl SessionStore for FileStore {
             let contents = format!("{expires_at}\n{payload}");
             // Write then rename, so readers never see a partial file.
             let temporary = path.with_extension(format!("tmp-{}", uuid::Uuid::new_v4().simple()));
-            let written = match write_private(&temporary, contents.as_bytes()).await {
+            let written = match write_private(&temporary, contents.as_bytes(), self.fsync).await {
                 Ok(()) => tokio::fs::rename(&temporary, &path).await,
                 Err(error) => Err(error),
             };

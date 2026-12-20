@@ -347,9 +347,9 @@ impl SessionManagerBuilder {
         let (name, driver) = self.config.current_driver()?;
         let backend = match driver {
             SessionDriverConfig::Memory => Backend::Store(Arc::new(MemoryStore::new())),
-            SessionDriverConfig::File(file) => {
-                Backend::Store(Arc::new(FileStore::new(file.directory()?)))
-            }
+            SessionDriverConfig::File(file) => Backend::Store(Arc::new(
+                FileStore::new(file.directory()?).with_fsync(file.fsync_enabled()?),
+            )),
             SessionDriverConfig::Cookie(cookie) => {
                 let secret = cookie.secret(self.app_key.as_ref())?;
                 Backend::Cookie(CookieDriver::new(secret, &resolved.cookie))

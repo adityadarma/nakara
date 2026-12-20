@@ -93,6 +93,29 @@ async fn prune_removes_expired_and_orphaned_files_only() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+#[tokio::test]
+async fn file_store_without_fsync_round_trips_and_stays_private() {
+    let directory = scratch();
+    let store = FileStore::new(&directory).with_fsync(false);
+    super::super::test_support::exercise(&store).await;
+    let key = "d".repeat(64);
+    store.write(&key, "{\"a\":1}", now() + 60).await.unwrap();
+    assert_eq!(
+        store.read(&key).await.unwrap().unwrap().payload,
+        "{\"a\":1}"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(directory.join(&key))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0);
+    }
+    let _ = std::fs::remove_dir_all(directory);
+}
+
 /// The race `prune_session` guards against: a request renews the
 /// session after the first expiry check. The renewed file survives.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

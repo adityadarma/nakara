@@ -14,7 +14,7 @@ use nakara_core::Setting;
 ///     .lifetime_seconds(env::parse("SESSION_LIFETIME"))
 ///     .secure(env::parse("SESSION_COOKIE_SECURE"))
 ///     .driver("database", DatabaseDriverConfig::new().table(env::string("SESSION_TABLE")))
-///     .driver("file", FileDriverConfig::new().path(env::string("SESSION_FILES_PATH")))
+///     .driver("file", FileDriverConfig::new().path(env::string("SESSION_FILES_PATH")).fsync(env::parse("SESSION_FILES_FSYNC")))
 ///     .driver("cookie", CookieDriverConfig::new().key(env::string("SESSION_KEY")))
 /// ```
 ///
@@ -85,7 +85,7 @@ impl SessionDriverConfig {
                 config.connection_name()?;
                 config.key_prefix().map(|_| ())
             }
-            Self::File(config) => config.directory().map(|_| ()),
+            Self::File(config) => config.directory().and(config.fsync_enabled()).map(|_| ()),
             Self::Cookie(config) => config.check(),
             Self::Memory => Ok(()),
             Self::Custom(kind) => {
@@ -258,10 +258,12 @@ impl RedisDriverConfig {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileDriverConfig {
     path: Setting<String>,
+    fsync: Setting<bool>,
 }
 
 impl FileDriverConfig {
     pub const DEFAULT_PATH: &'static str = "storage/sessions";
+    pub const DEFAULT_FSYNC: bool = true;
 
     pub fn new() -> Self {
         Self::default()
@@ -272,6 +274,21 @@ impl FileDriverConfig {
     pub fn path(mut self, path: impl Into<Setting<String>>) -> Self {
         self.path = path.into();
         self
+    }
+
+    /// Whether every session write is flushed to disk before it returns.
+    /// Defaults to `true`: a session survives a crash or power loss. `false`
+    /// skips the flush, which costs milliseconds per write on some systems
+    /// (macOS `F_FULLFSYNC`, network and cloud disks). After a crash, the
+    /// newest sessions can then be missing or unreadable; `session:prune`
+    /// removes unreadable files.
+    pub fn fsync(mut self, fsync: impl Into<Setting<bool>>) -> Self {
+        self.fsync = fsync.into();
+        self
+    }
+
+    pub fn fsync_enabled(&self) -> Result<bool, String> {
+        self.fsync.resolve(Self::DEFAULT_FSYNC).map_err(env)
     }
 
     pub fn directory(&self) -> Result<PathBuf, String> {
