@@ -16,7 +16,7 @@ A task is complete only when its acceptance criteria and its own tests pass. Eve
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features
 cargo test --workspace --all-features
-cargo test --manifest-path examples/app/Cargo.toml
+cargo test --manifest-path examples/full/Cargo.toml
 cargo test --manifest-path examples/worker/Cargo.toml
 ```
 
@@ -92,7 +92,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 **Work:**
 - Add `DatabaseModule` to `nakara-database`.
 - In `init`, load `DatabaseConfig`, call `open`, and bind `Connections`, the unnamed default `DatabaseConnection`, and named connections.
-- Register it in `examples/app/src/providers.rs` and `examples/worker/src/providers.rs`.
+- Register it in `examples/full/src/providers.rs` and `examples/worker/src/providers.rs`.
 - Remove duplicated database bootstrap functions from both kernels.
 - Keep migration commands as a documented lightweight exception that opens the default connection directly before the application lifecycle.
 
@@ -168,7 +168,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 
 **Work:**
 - Let driver factories access application `Config`, or define another typed extension-config mechanism.
-- Move DynamoDB table/region/endpoint parsing into a `DynamoDbSessionConfig` loader under `examples/app/src/config/`.
+- Move DynamoDB table/region/endpoint parsing into a `DynamoDbSessionConfig` loader under `examples/full/src/config/`.
 - Apply the same mechanism to custom session, cache, and queue drivers.
 - Factories must construct services only; they must not read environment variables.
 
@@ -253,7 +253,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 
 **Completed:**
 - `nakara::core::configs![module::loader, ...]` expands to `pub mod module;` and `pub fn register(builder)`, so `src/config/mod.rs` lists each config once. Attributes such as `#[cfg(feature = "dynamodb")]` apply to the module and its registration.
-- The CLI skeleton, `nakara add`/`remove`, and `examples/app` and `examples/worker` use it; `add` stops with a message on a config registry in the old `mod` + `register` format.
+- The CLI skeleton, `nakara add`/`remove`, and `examples/full` and `examples/worker` use it; `add` stops with a message on a config registry in the old `mod` + `register` format.
 - `src/lib.rs` keeps plain `pub mod` lines: it has no second list to keep in sync.
 
 **Acceptance:**
@@ -385,7 +385,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 **Acceptance:**
 - Memory, SQLite, PostgreSQL 16, and MariaDB 10.11 tests remove expired sessions across several batches and keep live ones and only those; the server tests fail when pointed at an unreachable server, so they are not skipped silently.
 - File tests remove expired, corrupt, and abandoned files, keep foreign files and writes in progress, restore a session renewed during pruning, and keep every session when renewals run concurrently with a prune.
-- `examples/app session:prune` removed 2,500 expired rows and kept the live one.
+- `examples/full session:prune` removed 2,500 expired rows and kept the live one.
 
 ### [x] OBS-001 — Add queue metrics and health (P2)
 
@@ -468,7 +468,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 - `crates/storage`: `Storage` contract, `StorageConfig`/`StorageManager`/`StorageModule` (default disk bound as `Arc<dyn Storage>`, active in every execution mode), `StorageModule::extend` for custom drivers with `DiskContext::app_config`, typed `StorageError`/`StorageErrorKind` with redacted messages.
 - `local`: shared path normalization (`path.rs`), symlinks rejected on every component, listing never follows symlinks, atomic `.nakara-tmp-<uuid>` + rename writes.
 - `s3` (feature `s3`): lazy AWS SDK client, explicit credentials or the default provider chain, validated http/https endpoint without credentials/query/fragment, path-style, prefix isolation, `list_objects_v2` pagination, encoded copy source, move as copy+delete; errors are always `Backend`/`NotFound` without SDK text; `Debug` redacts credentials.
-- Facade features `storage` and `storage-s3`; package-owned `stubs/config.rs` and install metadata; `examples/app` wiring with optional `s3` feature; consumer contract; CI feature matrix; CLI roundtrip.
+- Facade features `storage` and `storage-s3`; package-owned `stubs/config.rs` and install metadata; `examples/full` wiring with optional `s3` feature; consumer contract; CI feature matrix; CLI roundtrip.
 - Tests: local operations, atomic replacement, traversal, symlink escape, root isolation, concurrency; in-process S3 protocol mock (real signed SDK requests) for every operation, prefixes, pagination, metadata, missing objects, and secret-free errors; opt-in `live_s3_bucket_when_configured` (`NAKARA_TEST_S3_BUCKET`) against a real bucket using a random `nakara-storage-test/<uuid>/` prefix with cleanup on failure.
 - Docs: README *Storage*, feature table, dependency direction; `docs/architecture.md`; `docs/packages.md`.
 

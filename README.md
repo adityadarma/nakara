@@ -60,7 +60,7 @@ cargo run -- serve
 Or run the example application, which uses SQLite and needs no other service:
 
 ```bash
-cargo run --manifest-path examples/app/Cargo.toml     # serve on http://127.0.0.1:3000/health
+cargo run --manifest-path examples/full/Cargo.toml     # serve on http://127.0.0.1:3000/health
 ```
 
 `examples/worker` is a queue worker without HTTP, and `examples/scheduler` is a scheduler without HTTP.
@@ -130,7 +130,7 @@ Generated code is plain Rust. Registration is explicit and sits above `// nakara
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features
 cargo test --workspace --all-features
-cargo test --manifest-path examples/app/Cargo.toml
+cargo test --manifest-path examples/full/Cargo.toml
 cargo test --manifest-path examples/worker/Cargo.toml
 ```
 
