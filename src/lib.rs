@@ -69,8 +69,8 @@ pub mod prelude {
     pub use crate::hash::Hash;
     #[cfg(feature = "http")]
     pub use crate::http::{
-        AppRouter, ConsoleServe, HttpApplication, HttpError, HttpKernel, HttpMiddleware,
-        HttpResult, Inject, Json, RouteModule, ServeCommand, ServerConfig, controller,
+        ConsoleServe, Controller, HttpApplication, HttpError, HttpKernel, HttpMiddleware,
+        HttpResult, Inject, Json, ServeCommand, ServerConfig, controller,
     };
     #[cfg(feature = "logging")]
     pub use crate::logging::LoggingConfig;

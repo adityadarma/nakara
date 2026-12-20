@@ -40,7 +40,7 @@ fn registers_each_route_under_the_prefix() {
         "{output}"
     );
     assert!(!output.contains("Self::helper"), "{output}");
-    assert!(output.contains("RouteModuleforTodos"), "{output}");
+    assert!(output.contains("ControllerforTodos"), "{output}");
 }
 
 #[test]

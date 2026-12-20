@@ -318,12 +318,12 @@ pub fn require_json_content_type(headers: &contract::HeaderMap) -> Result<(), Ht
     }
 }
 
-pub trait Controller<Args, S>: Clone + Send + Sync + 'static {
+pub trait Handler<Args, S>: Clone + Send + Sync + 'static {
     type Output: IntoResponse;
     fn call(&self, args: Args) -> BoxFuture<Self::Output>;
 }
-macro_rules! controllers { ($(($($T:ident $v:ident),*)),*) => { $(impl<F,Fut,Out,$($T,)*> Controller<($($T,)*),Container> for F where F: Fn($($T),*) -> Fut + Clone + Send + Sync + 'static, Fut: Future<Output=Out> + Send + 'static, Out: IntoResponse + 'static, $($T: Send + 'static,)* { type Output=Out; fn call(&self,($($v,)*):($($T,)*))->BoxFuture<Out>{Box::pin((self)($($v),*))} })* }; }
-controllers!(
+macro_rules! handlers { ($(($($T:ident $v:ident),*)),*) => { $(impl<F,Fut,Out,$($T,)*> Handler<($($T,)*),Container> for F where F: Fn($($T),*) -> Fut + Clone + Send + Sync + 'static, Fut: Future<Output=Out> + Send + 'static, Out: IntoResponse + 'static, $($T: Send + 'static,)* { type Output=Out; fn call(&self,($($v,)*):($($T,)*))->BoxFuture<Out>{Box::pin((self)($($v),*))} })* }; }
+handlers!(
     (),
     (A a),
     (A a, B b),
@@ -338,7 +338,7 @@ controllers!(
 pub trait Dispatch<Args>: Clone + Send + Sync + 'static {
     fn endpoint(self) -> Endpoint;
 }
-macro_rules! dispatch { ($(($($T:ident $v:ident),*)),*) => { $(impl<F,$($T,)*> Dispatch<($($T,)*)> for F where F: Controller<($($T,)*),Container>, $($T: contract::FromRequestParts<Container> + Send + 'static, <$T as contract::FromRequestParts<Container>>::Rejection: IntoResponse,)* { fn endpoint(self)->Endpoint { Arc::new(move |mut request,state| { let handler=self.clone(); Box::pin(async move { request.parts.extensions.insert(request.body.clone()); $(let $v=match <$T as contract::FromRequestParts<Container>>::from_request_parts(&mut request.parts,&state).await {Ok(value)=>value,Err(error)=>return error.into_response()};)* let _ = &state; handler.call(($($v,)* )).await.into_response() }) }) } })* }; }
+macro_rules! dispatch { ($(($($T:ident $v:ident),*)),*) => { $(impl<F,$($T,)*> Dispatch<($($T,)*)> for F where F: Handler<($($T,)*),Container>, $($T: contract::FromRequestParts<Container> + Send + 'static, <$T as contract::FromRequestParts<Container>>::Rejection: IntoResponse,)* { fn endpoint(self)->Endpoint { Arc::new(move |mut request,state| { let handler=self.clone(); Box::pin(async move { request.parts.extensions.insert(request.body.clone()); $(let $v=match <$T as contract::FromRequestParts<Container>>::from_request_parts(&mut request.parts,&state).await {Ok(value)=>value,Err(error)=>return error.into_response()};)* let _ = &state; handler.call(($($v,)* )).await.into_response() }) }) } })* }; }
 dispatch!(
     (),
     (A a),

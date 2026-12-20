@@ -88,7 +88,7 @@ pub trait Module: Send + Sync + 'static {
 }
 
 /// A boxed module forwards the lifecycle contract to its inner module. This
-/// lets kernels store route modules as plain providers without requiring
+/// lets kernels store modules as plain providers without requiring
 /// application-level adapters.
 impl<M: ?Sized + Module> Module for Box<M> {
     fn name(&self) -> &'static str {

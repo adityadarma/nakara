@@ -43,15 +43,15 @@ impl<M: ?Sized + Module> ConsoleKernel<M> {
     }
 
     /// Registers framework or integration providers for console command
-    /// lifecycles. Route modules belong exclusively to `HttpKernel::routes`.
+    /// lifecycles. Controllers belong exclusively to `HttpKernel::controllers`.
     pub fn providers(mut self, providers: impl IntoIterator<Item = Box<M>>) -> Self {
         self.providers.extend(providers);
         self
     }
 
     /// Registers application modules for console/worker/scheduler lifecycles.
-    /// These are not HTTP route modules; applications that serve HTTP register
-    /// route modules through `HttpKernel::routes` instead.
+    /// These are not HTTP controllers; applications that serve HTTP register
+    /// controllers through `HttpKernel::controllers` instead.
     pub fn modules(mut self, modules: impl IntoIterator<Item = Box<M>>) -> Self {
         self.modules.extend(modules);
         self

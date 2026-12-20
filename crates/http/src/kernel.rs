@@ -6,7 +6,7 @@ use nakara_core::{
 
 use crate::contract::{HttpRequest, HttpResponse};
 use crate::module::MiddlewareGroups;
-use crate::{AppRouter, HttpMiddleware, HttpServerAdapter, HttpService, RouteModule};
+use crate::{AppRouter, Controller, HttpMiddleware, HttpServerAdapter, HttpService};
 
 /// Address `serve` listens on. Unset values use `DEFAULT_HOST` and
 /// `DEFAULT_PORT`; setters take a value or an env reader:
@@ -114,9 +114,9 @@ impl Drop for HttpApplication {
     }
 }
 
-/// Composes providers and route modules into one HTTP application. Providers
+/// Composes providers and controllers into one HTTP application. Providers
 /// (`nakara_core::Module`) run through `nakara_core::Lifecycle` in
-/// `ExecutionMode::Http`, with the application's configuration. Route modules
+/// `ExecutionMode::Http`, with the application's configuration. Controllers
 /// only map URLs and are built after every provider has booted. The server is
 /// chosen with `adapter`; the default `axum` feature selects `AxumAdapter`.
 pub struct HttpKernel {
@@ -124,7 +124,7 @@ pub struct HttpKernel {
     server: ServerConfig,
     container: Container,
     providers: Vec<Box<dyn Module>>,
-    routes: Vec<Box<dyn RouteModule>>,
+    controllers: Vec<Box<dyn Controller>>,
     middleware: Vec<HttpMiddleware>,
     groups: MiddlewareGroups,
     adapter: Option<Arc<dyn HttpServerAdapter>>,
@@ -137,7 +137,7 @@ impl HttpKernel {
             server: ServerConfig::new(),
             container: Container::new(),
             providers: Vec::new(),
-            routes: Vec::new(),
+            controllers: Vec::new(),
             middleware: Vec::new(),
             groups: MiddlewareGroups::default(),
             adapter: default_adapter(),
@@ -149,8 +149,8 @@ impl HttpKernel {
         self
     }
 
-    /// Selects the server that `serve` runs. Route modules, middleware, and
-    /// controllers do not change with the adapter.
+    /// Selects the server that `serve` runs. Controllers and middleware do
+    /// not change with the adapter.
     pub fn adapter(mut self, adapter: impl HttpServerAdapter) -> Self {
         self.adapter = Some(Arc::new(adapter));
         self
@@ -183,14 +183,17 @@ impl HttpKernel {
         self
     }
 
-    /// Adds a route module. Route modules only exist in HTTP.
-    pub fn route(mut self, module: impl RouteModule) -> Self {
-        self.routes.push(Box::new(module));
+    /// Adds a controller. Controllers only exist in HTTP.
+    pub fn controller(mut self, controller: impl Controller) -> Self {
+        self.controllers.push(Box::new(controller));
         self
     }
 
-    pub fn routes(mut self, modules: impl IntoIterator<Item = Box<dyn RouteModule>>) -> Self {
-        self.routes.extend(modules);
+    pub fn controllers(
+        mut self,
+        controllers: impl IntoIterator<Item = Box<dyn Controller>>,
+    ) -> Self {
+        self.controllers.extend(controllers);
         self
     }
 
@@ -269,7 +272,7 @@ impl HttpKernel {
             app,
             mut container,
             providers,
-            routes,
+            controllers,
             middleware,
             groups,
             ..
@@ -279,8 +282,8 @@ impl HttpKernel {
         }
 
         let mut router = AppRouter::new();
-        for module in &routes {
-            module.routes(&mut router);
+        for controller in &controllers {
+            controller.routes(&mut router);
         }
         let routes = router
             .compile(&groups)

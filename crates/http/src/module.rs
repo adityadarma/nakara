@@ -81,6 +81,10 @@ enum Layer {
     Middleware(HttpMiddleware),
     Group(String),
 }
+/// Collects the routes of every controller. It is public only because
+/// `#[controller]` expands in the application's crate; applications declare
+/// routes with that attribute and never call these methods.
+#[doc(hidden)]
 #[derive(Clone, Default)]
 pub struct AppRouter {
     pub(crate) routes: Vec<RouteEntry>,
@@ -98,39 +102,46 @@ pub struct CompiledRoutes {
     matchers: Arc<Vec<(Method, matchit::Router<usize>)>>,
 }
 impl AppRouter {
+    #[doc(hidden)]
     pub fn new() -> Self {
         Self::default()
     }
+    #[doc(hidden)]
     pub fn get<H, A>(&mut self, path: impl Into<String>, h: H) -> Route<'_>
     where
         H: Dispatch<A>,
     {
         self.route(Method::GET, path, h)
     }
+    #[doc(hidden)]
     pub fn post<H, A>(&mut self, path: impl Into<String>, h: H) -> Route<'_>
     where
         H: Dispatch<A>,
     {
         self.route(Method::POST, path, h)
     }
+    #[doc(hidden)]
     pub fn put<H, A>(&mut self, path: impl Into<String>, h: H) -> Route<'_>
     where
         H: Dispatch<A>,
     {
         self.route(Method::PUT, path, h)
     }
+    #[doc(hidden)]
     pub fn patch<H, A>(&mut self, path: impl Into<String>, h: H) -> Route<'_>
     where
         H: Dispatch<A>,
     {
         self.route(Method::PATCH, path, h)
     }
+    #[doc(hidden)]
     pub fn delete<H, A>(&mut self, path: impl Into<String>, h: H) -> Route<'_>
     where
         H: Dispatch<A>,
     {
         self.route(Method::DELETE, path, h)
     }
+    #[doc(hidden)]
     pub fn head<H, A>(&mut self, path: impl Into<String>, h: H) -> Route<'_>
     where
         H: Dispatch<A>,
@@ -152,6 +163,7 @@ impl AppRouter {
             middleware: Vec::new(),
         }
     }
+    #[doc(hidden)]
     pub fn group(
         &mut self,
         prefix: impl Into<String>,
@@ -228,8 +240,11 @@ impl Drop for Group<'_> {
         }
     }
 }
-pub trait RouteModule: Send + Sync + 'static {
-    fn routes(&self, _: &mut AppRouter) {}
+/// A set of routes mounted by `HttpKernel::controller`. Write one with
+/// `#[controller]`, which generates `routes`.
+pub trait Controller: Send + Sync + 'static {
+    #[doc(hidden)]
+    fn routes(&self, router: &mut AppRouter);
 }
 impl AppRouter {
     /// Wraps every handler in its middleware stack, resolving group names

@@ -3,10 +3,10 @@ use nakara_core::Application;
 use tower::ServiceExt;
 
 use super::*;
-use crate::{AppRouter, HttpKernel, REQUEST_ID_HEADER, RouteModule};
+use crate::{AppRouter, Controller, HttpKernel, REQUEST_ID_HEADER};
 
 struct Echo;
-impl RouteModule for Echo {
+impl Controller for Echo {
     fn routes(&self, router: &mut AppRouter) {
         router.post(
             "/echo",
@@ -18,7 +18,7 @@ impl RouteModule for Echo {
 async fn router() -> (crate::HttpApplication, Router) {
     let app = Application::builder().build().await.unwrap();
     let application = HttpKernel::new(app)
-        .route(Echo)
+        .controller(Echo)
         .into_application()
         .await
         .unwrap();

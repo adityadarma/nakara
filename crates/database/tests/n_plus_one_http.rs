@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use nakara_core::Application;
 use nakara_database::{Conditions, ConnectionConfig, Database, DatabaseDriver, connect_pool};
-use nakara_http::{AppRouter, HttpKernel, HttpMiddleware, RouteModule, contract};
+use nakara_http::{AppRouter, Controller, HttpKernel, HttpMiddleware, contract};
 use tracing_subscriber::fmt::MakeWriter;
 
 #[derive(Clone, Default)]
@@ -29,7 +29,7 @@ impl<'a> MakeWriter<'a> for Captured {
 
 struct Routes(Database);
 
-impl RouteModule for Routes {
+impl Controller for Routes {
     fn routes(&self, router: &mut AppRouter) {
         let repeated = self.0.clone();
         router.get("/repeated", move || {
@@ -84,7 +84,7 @@ async fn call(path: &str, log: &Captured) -> (u16, String) {
     let app = Application::builder().build().await.unwrap();
     let application = HttpKernel::new(app)
         .middleware(HttpMiddleware::new(nakara_database::observe_queries_http))
-        .route(Routes(database))
+        .controller(Routes(database))
         .into_application()
         .await
         .unwrap();

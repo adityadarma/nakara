@@ -2,7 +2,7 @@
 use nakara_core::Application;
 
 use crate::{
-    HttpKernel, HttpMiddleware, Next, RouteModule, StatusCode,
+    Controller, HttpKernel, HttpMiddleware, Next, StatusCode,
     contract::{Body, HeaderValue, HttpRequest, HttpResponse, Method, Request},
     controller,
 };
@@ -68,10 +68,10 @@ impl Root {
     }
 }
 
-async fn serve(module: impl RouteModule) -> crate::HttpApplication {
+async fn serve(module: impl Controller) -> crate::HttpApplication {
     let app = Application::builder().build().await.unwrap();
     HttpKernel::new(app)
-        .route(module)
+        .controller(module)
         .into_application()
         .await
         .unwrap()
@@ -126,7 +126,7 @@ async fn controller_without_a_prefix_mounts_at_the_root() {
 #[tokio::test]
 async fn controllers_and_router_calls_share_one_router() {
     struct Mixed;
-    impl RouteModule for Mixed {
+    impl Controller for Mixed {
         fn routes(&self, router: &mut crate::AppRouter) {
             Todos.routes(router);
             router.get("/plain", || async { "plain" });
@@ -151,6 +151,9 @@ async fn unknown_middleware_group_fails_startup() {
         }
     }
     let app = Application::builder().build().await.unwrap();
-    let result = HttpKernel::new(app).route(Grouped).into_application().await;
+    let result = HttpKernel::new(app)
+        .controller(Grouped)
+        .into_application()
+        .await;
     assert!(result.is_err_and(|error| error.to_string().contains("unknown middleware group")));
 }

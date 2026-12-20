@@ -31,13 +31,13 @@ pub use adapter::{HttpServerAdapter, HttpService, ServeFuture};
 pub use command::{ConsoleServe, ServeCommand};
 pub use contract::{ClientAddress, StatusCode};
 pub use dispatch::{
-    Controller, Extension, Form, IntoResponse, Json, Path, Response, RouteParams, State,
-    form_field, is_form_content_type, require_json_content_type,
+    Extension, Form, IntoResponse, Json, Path, Response, RouteParams, State, form_field,
+    is_form_content_type, require_json_content_type,
 };
 pub use error::{HttpError, HttpResult};
 pub use inject::Inject;
 pub use kernel::{HttpApplication, HttpKernel, ServerConfig};
-pub use module::{AppRouter, HttpMiddleware, Next, RouteModule};
+pub use module::{AppRouter, Controller, HttpMiddleware, Next};
 pub use multipart::{MultipartData, MultipartError, UploadedFile, multipart_data};
 pub use nakara_core::{CorrelationId, Module};
 pub use nakara_http_macros::controller;
@@ -50,10 +50,10 @@ pub mod prelude {
     #[cfg(feature = "axum")]
     pub use crate::AxumAdapter;
     pub use crate::{
-        AppRouter, ConsoleServe, CorrelationId, Extension, HttpApplication, HttpError, HttpKernel,
+        ConsoleServe, Controller, CorrelationId, Extension, HttpApplication, HttpError, HttpKernel,
         HttpMiddleware, HttpResult, HttpServerAdapter, HttpService, Inject, IntoResponse, Json,
         Module, MultipartData, MultipartError, Next, Path, REQUEST_EVENTS, REQUEST_ID_HEADER,
-        Response, RouteModule, ServeCommand, ServerConfig, StatusCode, Throttle, UploadedFile,
-        controller, throttle,
+        Response, ServeCommand, ServerConfig, StatusCode, Throttle, UploadedFile, controller,
+        throttle,
     };
 }

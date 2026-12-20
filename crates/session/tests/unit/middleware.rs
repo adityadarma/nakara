@@ -1,7 +1,7 @@
 // Compiled as a child module to retain access to crate-private details.
 use nakara_core::Application;
 use nakara_http::{
-    AppRouter, HttpApplication, HttpKernel, HttpMiddleware, RouteModule,
+    AppRouter, HttpApplication, HttpKernel, HttpMiddleware, Controller,
     contract::{Body, Request, StatusCode, header},
 };
 
@@ -10,7 +10,7 @@ use crate::{CSRF_HEADER, CsrfToken, SessionConfig, SessionDriverConfig, Verified
 
 struct Routes;
 
-impl RouteModule for Routes {
+impl Controller for Routes {
     fn routes(&self, router: &mut AppRouter) {
         router.get("/token", |CsrfToken(token): CsrfToken| async move { token });
         router.post("/visit", |session: Session| async move {
@@ -30,7 +30,7 @@ async fn application(container: Container, middleware: Vec<HttpMiddleware>) -> H
     middleware
         .into_iter()
         .fold(
-            HttpKernel::new(app).base_container(container).route(Routes),
+            HttpKernel::new(app).base_container(container).controller(Routes),
             |kernel, item| kernel.middleware(item),
         )
         .into_application()
