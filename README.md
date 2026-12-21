@@ -90,7 +90,7 @@ Everything else runs through the application binary (`cargo run -- <command>`), 
 
 | Owner | Commands |
 | --- | --- |
-| Core | `make:service` |
+| Core | `make:service`, `make:provider` |
 | Database | `migrate`, `migrate:status`, `migrate:rollback`, `db:seed`, `make:model`, `make:migration`, `make:seeder`, `make:{session,cache,queue}-table` |
 | HTTP | `serve`, `make:module`, `make:controller`, `make:middleware` |
 | Queue | `queue:work`, `queue:failed`, `queue:retry`, `queue:stats`, `queue:health`, `make:job` |
@@ -116,7 +116,7 @@ Inside a module, `--single` or `--folder` is required, except for `make:model`, 
 ```text
 src/
   config/       one file per config, listed once in config/mod.rs
-  providers.rs  framework modules (database, redis, cache, queue, session, ...)
+  providers/    framework providers (database, redis, cache, queue, session, ...)
   modules/      feature modules: controller, service, model, routes
   database/     migrations/ and seeders/
   kernel.rs     joins providers and modules for each process kind

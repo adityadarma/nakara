@@ -28,7 +28,7 @@ const SKELETON: &[&str] = &[
     "src/main.rs",
     "src/lib.rs",
     "src/kernel.rs",
-    "src/providers.rs",
+    "src/providers/mod.rs",
     "src/config/mod.rs",
     "src/modules/mod.rs",
 ];
@@ -55,7 +55,7 @@ pub struct Install {
     pub after: Vec<String>,
     /// `src/config/<name>.rs` from `stub`, registered in `config/mod.rs`.
     pub config: Option<ConfigStub>,
-    /// Import and `vec!` entry in `src/providers.rs`.
+    /// Import and `vec!` entry in `src/providers/mod.rs`.
     pub provider: Option<ProviderStub>,
     /// `pub mod <module>;` in `src/lib.rs`.
     pub module: Option<String>,

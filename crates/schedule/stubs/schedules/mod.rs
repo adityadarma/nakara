@@ -1,4 +1,4 @@
-//! Application-owned schedule source, registered in `providers.rs` with
+//! Application-owned schedule source, registered in `providers/mod.rs` with
 //! `ScheduleProvider::source`. Each task explicitly chooses its expression,
 //! timezone, overlap, and one-server policy.
 

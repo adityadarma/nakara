@@ -8,7 +8,7 @@ The CLI reads declarations with `cargo metadata` and never runs package code. It
 
 | Owner | Stubs |
 | --- | --- |
-| `nakara-cli` | Application skeleton only: `src/lib.rs`, `src/providers.rs`, `src/config/mod.rs` (`cli/stubs/`) |
+| `nakara-cli` | Application skeleton only: `src/lib.rs`, `src/providers/mod.rs`, `src/config/mod.rs` (`cli/stubs/`) |
 | `nakara-core` | `console` profile: `kernel.rs`, `modules.rs`, `make/service.stub` |
 | `nakara-http` | `http` profile: `kernel.rs`, `modules.rs`, `make/module.stub`, `make/controller.stub`, `make/middleware.stub` |
 | `nakara-queue` | `config.rs`, `jobs/mod.rs`, `worker` profile, `make/job.stub` |
@@ -42,7 +42,7 @@ default_driver = "log"
 # `nakara::core::configs![...]` of src/config/mod.rs. The stub defines
 # `pub fn mail()`, the loader named like the config.
 config = { name = "mail", stub = "config.rs" }
-# One import and one `vec!` entry in src/providers.rs. `name` is the
+# One import and one `vec!` entry in src/providers/mod.rs. `name` is the
 # module's `Provider::name()`. `{depends_on}` becomes
 # `.depends_on(&["redis"])` for the present `after` packages that declare a
 # provider name, or nothing when none is present.
@@ -68,7 +68,7 @@ Every key is optional. Unknown keys are rejected, so a typo fails instead of bei
 A declaration comes from a dependency, so the CLI treats it as untrusted input.
 
 - Stub paths are relative paths without `..`. After symlinks are resolved they must still point inside `stubs/`. Each stub is at most 256 KiB.
-- `files[].path` must be a `.rs` file under `src/`. It may not be a skeleton file such as `src/lib.rs`, `src/kernel.rs`, or `src/providers.rs`.
+- `files[].path` must be a `.rs` file under `src/`. It may not be a skeleton file such as `src/lib.rs`, `src/kernel.rs`, or `src/providers/mod.rs`.
 - `config.name` and `module` are snake_case identifiers.
 - `provider.import` is one `use ...;` line, and `provider.entry` is one expression followed by `,`. Neither may contain an `nakara:` marker. `provider.entry` contains `{depends_on}` at most once, and `provider.name` is 1-64 characters of `a-z`, `0-9`, `_`, or `-`.
 - `env` entries are `KEY=value` with an upper-case key.
@@ -83,7 +83,7 @@ Packages are sorted so that each one comes after the present packages in its `af
 
 ## Removing
 
-`nakara remove <feature>` removes exactly the lines a declaration inserted. It deletes a generated file only while the file still equals its stub, so edited files are kept and reported. It refuses to continue when a hand-edited line still uses the package. For example, it refuses when `CacheProvider::new().depends_on(..)` remains in `providers.rs`.
+`nakara remove <feature>` removes exactly the lines a declaration inserted. It deletes a generated file only while the file still equals its stub, so edited files are kept and reported. It refuses to continue when a hand-edited line still uses the package. For example, it refuses when `CacheProvider::new().depends_on(..)` remains in `providers/mod.rs`.
 
 The application's profile is stored in `[package.metadata.nakara] profile`. When a removed package provides that profile, an unchanged kernel switches to the `console` profile. An edited kernel makes the command stop, so the developer can move it by hand.
 

@@ -167,7 +167,7 @@ fn new_writes_package_stubs_and_gitignore() {
     for line in ["/target", ".env", "*.db.migrate.lock"] {
         assert!(ignore.lines().any(|found| found == line), "{ignore}");
     }
-    let providers = read(project.join("src/providers.rs"));
+    let providers = read(project.join("src/providers/mod.rs"));
     let database = providers.find("DatabaseProvider::new()").unwrap();
     let session = providers.find("SessionProvider::new()").unwrap();
     assert!(database < session);
@@ -247,7 +247,7 @@ fn add_matches_new_and_remove_restores_the_project() {
     assert!(
         report
             .changes
-            .contains(&"update src/providers.rs".to_owned())
+            .contains(&"update src/providers/mod.rs".to_owned())
     );
     assert_eq!(tree(&plain), tree(&full));
     assert!(doctor(&plain).unwrap().contains("status: ok"));
@@ -268,7 +268,7 @@ fn add_matches_new_and_remove_restores_the_project() {
 fn doctor_finds_missing_wiring_and_add_restores_it() {
     let root = scratch("repair");
     let project = new_project(&root, "repair", Profile::Http, &["cache"]);
-    let providers = project.join("src/providers.rs");
+    let providers = project.join("src/providers/mod.rs");
     let generated = read(&providers);
     fs::write(
         &providers,
@@ -283,7 +283,7 @@ fn doctor_finds_missing_wiring_and_add_restores_it() {
     .unwrap();
     let report = doctor(&project).unwrap();
     assert!(
-        report.contains("problem: missing for nakara-cache: CacheProvider in src/providers.rs")
+        report.contains("problem: missing for nakara-cache: CacheProvider in src/providers/mod.rs")
     );
     add_features(&project, &strings(&["cache"]), &[], false).unwrap();
     assert_eq!(read(&providers), generated);
@@ -323,7 +323,7 @@ fn providers_depend_on_installed_connection_modules() {
         Profile::Http,
         &["database", "redis", "cache", "queue", "session"],
     );
-    let providers = read(full.join("src/providers.rs"));
+    let providers = read(full.join("src/providers/mod.rs"));
     for line in [
         r#"Box::new(CacheProvider::new().depends_on(&["redis"])),"#,
         r#"Box::new(QueueProvider::new().depends_on(&["database", "redis"]).source(crate::jobs::ApplicationJobs)),"#,
@@ -335,7 +335,7 @@ fn providers_depend_on_installed_connection_modules() {
     // Only installed modules are named, because depends_on on a module
     // that is not registered fails at startup.
     let project = new_project(&root, "plain", Profile::Http, &["cache", "session"]);
-    let path = project.join("src/providers.rs");
+    let path = project.join("src/providers/mod.rs");
     let plain = read(&path);
     assert!(plain.contains("Box::new(CacheProvider::new()),"));
     assert!(plain.contains("Box::new(SessionProvider::new()),"));
@@ -432,7 +432,7 @@ fn scheduler_profile_comes_from_schedule_package_without_http() {
         read(framework().join("crates/schedule/stubs/kernel.rs"))
     );
     assert!(project.join("src/schedules/mod.rs").is_file());
-    assert!(read(project.join("src/providers.rs")).contains("ScheduleProvider::new()"));
+    assert!(read(project.join("src/providers/mod.rs")).contains("ScheduleProvider::new()"));
     assert!(!manifest.contains("\"http\""));
     assert!(doctor(&project).unwrap().contains("status: ok"));
 
@@ -469,7 +469,7 @@ fn remove_keeps_edited_files_and_refuses_hand_written_references() {
     // `session` names `nakara-database?/session`, a weak feature; `database`
     // alone must not bring session wiring along.
     assert!(!project.join("src/config/session.rs").exists());
-    assert!(!read(project.join("src/providers.rs")).contains("SessionProvider"));
+    assert!(!read(project.join("src/providers/mod.rs")).contains("SessionProvider"));
     let migrations = project.join("src/database/migrations/mod.rs");
     let edited = read(&migrations).replace(
         "    // nakara:items:end",
@@ -495,7 +495,7 @@ fn remove_keeps_edited_files_and_refuses_hand_written_references() {
     assert!(read(project.join("Cargo.toml")).contains("profile = \"console\""));
     assert!(!read(project.join("src/lib.rs")).contains("pub mod database;"));
 
-    let providers = project.join("src/providers.rs");
+    let providers = project.join("src/providers/mod.rs");
     let customized = read(&providers).replace(
         "CacheProvider::new()",
         "CacheProvider::new().depends_on(&[])",
@@ -601,7 +601,7 @@ fn package_add_wires_third_party_packages_and_rolls_back_bad_ones() {
             .changes
             .contains(&"create src/config/newsletter.rs".to_owned())
     );
-    let providers = read(project.join("src/providers.rs"));
+    let providers = read(project.join("src/providers/mod.rs"));
     assert!(providers.contains("use nakara_mailer::NewsletterProvider;"));
     let redis = providers.find("Box::new(RedisProvider),").unwrap();
     let mail = providers.find("Box::new(NewsletterProvider),").unwrap();

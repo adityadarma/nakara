@@ -12,7 +12,7 @@ pub trait JobSource: Send + Sync + 'static {
 
 /// Binds a `QueueManager` built from the application's `QueueConfig`. Runs
 /// in every mode, so HTTP handlers, commands, and jobs can dispatch. List
-/// it in `providers.rs`, after `RedisProvider` when a connection uses Redis.
+/// it in `providers/mod.rs`, after `RedisProvider` when a connection uses Redis.
 ///
 /// ```ignore
 /// QueueProvider::new().extend("sqs", |ctx| Ok(Arc::new(SqsQueue::new(..)) as Arc<dyn Queue>))

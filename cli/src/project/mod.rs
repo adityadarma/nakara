@@ -333,8 +333,8 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
         include_str!("../../../crates/core/stubs/config/app.rs").into(),
     );
     changes.write(
-        "src/providers.rs",
-        include_str!("../../stubs/providers.rs").into(),
+        "src/providers/mod.rs",
+        include_str!("../../stubs/providers/mod.rs").into(),
     );
     changes.write(
         ".env.example",
@@ -495,7 +495,7 @@ pub fn remove_features(root: &Path, removals: &[String], dry_run: bool) -> Resul
     sync_providers(&mut changes, &after, &known)?;
     // A hand-edited depends_on that still names a removed module would
     // fail at startup with "requires module".
-    if let Some(contents) = changes.read("src/providers.rs")? {
+    if let Some(contents) = changes.read("src/providers/mod.rs")? {
         for package in &removed {
             let Some(name) = package
                 .install
@@ -511,7 +511,7 @@ pub fn remove_features(root: &Path, removals: &[String], dry_run: bool) -> Resul
                 .any(|line| line.contains("depends_on") && line.contains(&quoted))
             {
                 bail!(
-                    "src/providers.rs still names module `{name}` in a depends_on list after removing {}; remove it there by hand, then rerun",
+                    "src/providers/mod.rs still names module `{name}` in a depends_on list after removing {}; remove it there by hand, then rerun",
                     package.name
                 );
             }
@@ -625,7 +625,7 @@ pub fn doctor(root: &Path) -> Result<String> {
         features.iter().cloned().collect::<Vec<_>>().join(", ")
     );
     let config = changes.read("src/config/mod.rs")?.unwrap_or_default();
-    let providers = changes.read("src/providers.rs")?.unwrap_or_default();
+    let providers = changes.read("src/providers/mod.rs")?.unwrap_or_default();
     let library = changes.read("src/lib.rs")?.unwrap_or_default();
     let mut problems = Vec::new();
     let mut mismatches = Vec::new();
@@ -659,7 +659,7 @@ pub fn doctor(root: &Path) -> Result<String> {
             let names = package.imported_names();
             check(
                 names.iter().any(|name| providers.contains(name.as_str())),
-                format!("{} in src/providers.rs", names.join(", ")),
+                format!("{} in src/providers/mod.rs", names.join(", ")),
             );
             // A generated entry whose depends_on list no longer matches the
             // enabled packages, for example after editing Cargo.toml.
@@ -672,7 +672,7 @@ pub fn doctor(root: &Path) -> Result<String> {
                     .map(str::to_owned);
                 if let (Some(stale), Some(expected)) = (stale, expected) {
                     mismatches.push(format!(
-                        "src/providers.rs has `{stale}` but the enabled packages call for `{expected}`; `nakara add` with any feature updates it"
+                        "src/providers/mod.rs has `{stale}` but the enabled packages call for `{expected}`; `nakara add` with any feature updates it"
                     ));
                 }
             }
@@ -841,7 +841,7 @@ fn disconnect(changes: &mut Changes, package: &Package) -> Result<()> {
         changes.delete_generated_any(&format!("src/config/{name}.rs"), &package.config_stubs())?;
     }
     if let Some(provider) = &install.provider {
-        let path = "src/providers.rs";
+        let path = "src/providers/mod.rs";
         if let Some(contents) = changes.read(path)? {
             let updated: String = contents
                 .lines()
@@ -889,7 +889,7 @@ fn disconnect(changes: &mut Changes, package: &Package) -> Result<()> {
     Ok(())
 }
 
-/// Puts the provider entry of `package` in `src/providers.rs` with the
+/// Puts the provider entry of `package` in `src/providers/mod.rs` with the
 /// `depends_on` list `graph` calls for. A line the CLI generated earlier,
 /// with whichever packages `known` had, is rewritten in place; with
 /// `insert`, a missing entry is added. A hand-edited entry is kept, with a
@@ -907,7 +907,7 @@ fn wire_provider(
     ) else {
         return Ok(());
     };
-    let path = "src/providers.rs";
+    let path = "src/providers/mod.rs";
     if let Some(contents) = changes.read(path)? {
         if let Some(current) = contents
             .lines()

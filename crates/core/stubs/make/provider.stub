@@ -1,0 +1,15 @@
+use nakara::prelude::*;
+
+/// {{ name }} provider. `name()` is what other providers list in `depends_on`;
+/// bind services in `register`, open connections in `init`.
+pub struct {{ struct }};
+
+impl Provider for {{ struct }} {
+    fn name(&self) -> &'static str {
+        "{{ name }}"
+    }
+
+    fn register(&self, _ctx: &mut RegisterContext<'_>) -> Result<()> {
+        Ok(())
+    }
+}

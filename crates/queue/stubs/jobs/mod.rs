@@ -1,4 +1,4 @@
-//! Application-owned queue source, registered in `providers.rs` with
+//! Application-owned queue source, registered in `providers/mod.rs` with
 //! `QueueProvider::source`. `make:job` adds entries to the list below.
 
 use std::sync::Arc;

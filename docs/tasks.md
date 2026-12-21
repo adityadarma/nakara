@@ -92,7 +92,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 **Work:**
 - Add `DatabaseProvider` to `nakara-database`.
 - In `init`, load `DatabaseConfig`, call `open`, and bind `Connections`, the unnamed default `DatabaseConnection`, and named connections.
-- Register it in `examples/full/src/providers.rs` and `examples/worker/src/providers.rs`.
+- Register it in `examples/full/src/providers/mod.rs` and `examples/worker/src/providers/mod.rs`.
 - Remove duplicated database bootstrap functions from both kernels.
 - Keep migration commands as a documented lightweight exception that opens the default connection directly before the application lifecycle.
 
@@ -210,7 +210,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 
 **Completed:**
 - `nakara new <name> --profile http|worker|console --with <features>` creates a project with facade features, `src/{main,lib,kernel,providers}.rs`, `src/config/`, `src/modules/`, source registries, `.env.example`, and `.gitignore`.
-- `nakara add` and `nakara remove` edit the Cargo features and the wiring each feature owns: `src/config/<name>.rs` and its `configs!` entry in `config/mod.rs`, the import and entry in `providers.rs`, `pub mod database;`/`pub mod jobs;` in `lib.rs`, the source registries, and `.env.example` keys. Lines go above the `// nakara:*:end` markers; providers keep a fixed order (database, redis, cache, queue, session).
+- `nakara add` and `nakara remove` edit the Cargo features and the wiring each feature owns: `src/config/<name>.rs` and its `configs!` entry in `config/mod.rs`, the import and entry in `providers/mod.rs`, `pub mod database;`/`pub mod jobs;` in `lib.rs`, the source registries, and `.env.example` keys. Lines go above the `// nakara:*:end` markers; providers keep a fixed order (database, redis, cache, queue, session).
 - `new` and `add` share one code path, so `new --with X` and `new` followed by `add X` produce the same files.
 - Changes are prepared in memory and written only after every check passes. `--dry-run` lists them. `remove` refuses `logging`, refuses `http` while session/authentication/validation or `HttpKernel` remain, and refuses when a hand-edited line still uses the feature.
 - `remove` deletes generated files only while they equal their template; edited files (for example a migration registry with migrations) are kept with a note. It reports other files under `src/` that still use `nakara::<feature>`.
@@ -243,7 +243,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 **Completed:**
 - Install declarations name their module (`provider.name`), and entries may contain `{depends_on}`. The CLI renders it from the present `after` packages, so generated projects get `CacheProvider::new().depends_on(&["redis"])`, `QueueProvider::new().depends_on(&["redis"])`, and `SessionProvider::new().depends_on(&["database", "redis"])` exactly when those modules are installed.
 - `add`, `remove`, and `package:add` rewrite generated entries of the other packages when the set changes; hand-edited entries are kept with a note, and `remove` refuses while a hand-edited `depends_on` names a removed module. `doctor` reports stale lists, and any `add` repairs them.
-- Generated `providers.rs` keeps one entry per line with `#[rustfmt::skip]`; an entry split over lines is recognized by its type and never duplicated.
+- Generated `providers/mod.rs` keeps one entry per line with `#[rustfmt::skip]`; an entry split over lines is recognized by its type and never duplicated.
 
 **Acceptance:**
 - CLI tests cover rendering per installed set, add/remove round trips, stale-list detection and repair, hand-edited entries, the removal guard, and split entries.

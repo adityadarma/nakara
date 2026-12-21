@@ -1,4 +1,4 @@
-//! Application-owned database source, registered in `providers.rs` with
+//! Application-owned database source, registered in `providers/mod.rs` with
 //! `DatabaseProvider::source`. `make:migration` and `make:seeder` add entries
 //! to the registries in `migrations/` and `seeders/`.
 

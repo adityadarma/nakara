@@ -205,6 +205,99 @@ fn names_convert_between_cases() {
 #[test]
 fn commands_run_without_the_module_lifecycle() {
     let names: Vec<_> = commands().iter().map(|command| command.name()).collect();
-    assert_eq!(names, ["make:service"]);
+    assert_eq!(names, ["make:service", "make:provider"]);
     assert!(commands().iter().all(|command| command.mode().is_none()));
+}
+
+const PROVIDERS: &str = "use nakara::core::Provider;\n// nakara:imports:end\n\npub fn all() -> Vec<Box<dyn Provider>> {\n    vec![\n        Box::new(RedisProvider),\n        // nakara:providers:end\n    ]\n}\n";
+
+fn providers_application(tag: &str) -> PathBuf {
+    let root = application(tag);
+    fs::create_dir_all(root.join("src/providers")).unwrap();
+    fs::write(root.join("src/providers/mod.rs"), PROVIDERS).unwrap();
+    fs::write(root.join("src/lib.rs"), "pub mod providers;\n").unwrap();
+    root
+}
+
+fn make_provider(root: &Path, values: &[&str]) -> CommandResult {
+    MakeProvider.generate(&root.join("src"), &args(values))
+}
+
+#[test]
+fn provider_is_written_declared_and_registered() {
+    let root = providers_application("provider");
+    make_provider(&root, &["AuditTrail"]).unwrap();
+    let source = fs::read_to_string(root.join("src/providers/audit_trail.rs")).unwrap();
+    assert!(
+        source.contains("pub struct AuditTrailProvider;"),
+        "{source}"
+    );
+    assert!(
+        source.contains("impl Provider for AuditTrailProvider"),
+        "{source}"
+    );
+    assert!(source.contains("\"audit_trail\""), "{source}");
+    let index = fs::read_to_string(root.join("src/providers/mod.rs")).unwrap();
+    assert!(index.contains("pub mod audit_trail;"), "{index}");
+    let entry = index
+        .find("Box::new(audit_trail::AuditTrailProvider),")
+        .unwrap();
+    assert!(
+        index.find("Box::new(RedisProvider),").unwrap() < entry,
+        "{index}"
+    );
+    assert!(
+        entry < index.find("// nakara:providers:end").unwrap(),
+        "{index}"
+    );
+
+    let message = make_provider(&root, &["audit_trail"])
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("already exists"), "{message}");
+    let again = fs::read_to_string(root.join("src/providers/mod.rs")).unwrap();
+    assert_eq!(again.matches("AuditTrailProvider").count(), 1, "{again}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn provider_takes_a_name_and_no_module_options() {
+    let root = providers_application("provider-options");
+    for options in [
+        &["audit", "--module", "blog", "--folder"][..],
+        &["audit", "--single"][..],
+        &[][..],
+        &["a", "b"][..],
+    ] {
+        assert!(make_provider(&root, options).is_err(), "{options:?}");
+    }
+    assert!(!root.join("src/providers/audit.rs").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn provider_needs_the_folder_layout_and_the_marker() {
+    let root = providers_application("provider-layout");
+    fs::write(root.join("src/providers.rs"), "").unwrap();
+    let message = make_provider(&root, &["audit"]).unwrap_err().to_string();
+    assert!(message.contains("src/providers/mod.rs"), "{message}");
+    fs::remove_file(root.join("src/providers.rs")).unwrap();
+
+    fs::write(root.join("src/providers/mod.rs"), "pub fn all() {}\n").unwrap();
+    let message = make_provider(&root, &["audit"]).unwrap_err().to_string();
+    assert!(message.contains("nakara:providers:end"), "{message}");
+    assert!(!root.join("src/providers/audit.rs").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn provider_dry_run_writes_and_registers_nothing() {
+    let root = providers_application("provider-dry");
+    make_provider(&root, &["audit", "--dry-run"]).unwrap();
+    assert!(!root.join("src/providers/audit.rs").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("src/providers/mod.rs")).unwrap(),
+        PROVIDERS
+    );
+    fs::remove_dir_all(root).unwrap();
 }

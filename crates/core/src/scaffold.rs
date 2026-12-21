@@ -1,4 +1,4 @@
-//! Generator behind `make:service`.
+//! Generators behind `make:service` and `make:provider`.
 //! It writes plain Rust into the application and declare the new file in the
 //! nearest `mod` registry; nothing is discovered at build time. Other crates
 //! reuse `Request`, `target`, and `write` for their own `make:*` commands
@@ -41,6 +41,10 @@ pub const SERVICE: Kind = Kind {
 pub const MODEL: Kind = Kind {
     singular: "model",
     plural: "models",
+};
+pub const PROVIDER: Kind = Kind {
+    singular: "provider",
+    plural: "providers",
 };
 
 /// Arguments shared by every `make:*` command of this kind.
@@ -379,7 +383,110 @@ pub fn validate_name(name: &str) -> Result<()> {
 
 /// The generator commands of this module, registered by `ConsoleKernel`.
 pub fn commands() -> Vec<Box<dyn Command>> {
-    vec![Box::new(MAKE_SERVICE)]
+    vec![Box::new(MAKE_SERVICE), Box::new(MakeProvider)]
+}
+
+const PROVIDERS_MARKER: &str = "// nakara:providers:end";
+const PROVIDER_STUB: &str = include_str!("../stubs/make/provider.stub");
+const PROVIDER_USAGE: &str = "usage: make:provider <name> [--force] [--dry-run]";
+
+/// `make:provider <name>`: writes `src/providers/<name>.rs` with a
+/// `<Name>Provider` struct, declares it `pub` in `src/providers/mod.rs` and
+/// `src/lib.rs`, and adds it to `providers::all()` before the
+/// `nakara:providers:end` marker. Providers are shared by every module, so
+/// there is no `--module` form.
+struct MakeProvider;
+
+impl MakeProvider {
+    fn generate(&self, src: &Path, args: &[String]) -> CommandResult {
+        let request = Request::parse(args)?;
+        if request.module.is_some() || request.layout.is_some() {
+            return fail(
+                "providers always go to src/providers/<name>.rs; `--module`, `--single`, and `--folder` do not apply",
+            );
+        }
+        let name = match request.args.as_slice() {
+            [name] => name.as_str(),
+            _ => return fail(PROVIDER_USAGE),
+        };
+        let file = src.join("providers.rs");
+        if file.exists() {
+            return fail(format!(
+                "{} exists; move it to src/providers/mod.rs so each provider can have its own file",
+                file.display()
+            ));
+        }
+        let index = src.join("providers/mod.rs");
+        let registry = fs::read_to_string(&index)
+            .map_err(|error| format!("read {}: {error}", index.display()))?;
+        if !registry.lines().any(|line| line.trim() == PROVIDERS_MARKER) {
+            return fail(format!(
+                "{} has no `{PROVIDERS_MARKER}` marker; restore it before generating a provider",
+                index.display()
+            ));
+        }
+
+        let target = target(src, PROVIDER, &request, Some(name))?;
+        let struct_name = format!("{}Provider", target.type_name);
+        let entry = format!("Box::new({}::{struct_name}),", target.name);
+        let source = fill(
+            PROVIDER_STUB,
+            &[("name", &target.name), ("struct", &struct_name)],
+        );
+        write(&target, &source, request.force, request.dry_run)?;
+        if request.dry_run {
+            println!("would add `{entry}` to {}", index.display());
+            return Ok(());
+        }
+        register(&index, &entry)?;
+        println!("Registered {struct_name} in {}.", index.display());
+        Ok(())
+    }
+}
+
+/// Adds `entry` before the `nakara:providers:end` marker, keeping its indent.
+fn register(index: &Path, entry: &str) -> Result<()> {
+    let contents =
+        fs::read_to_string(index).map_err(|error| format!("read {}: {error}", index.display()))?;
+    if contents.lines().any(|line| line.trim() == entry) {
+        return Ok(());
+    }
+    let mut lines: Vec<String> = contents.lines().map(str::to_owned).collect();
+    let Some(at) = lines
+        .iter()
+        .position(|line| line.trim() == PROVIDERS_MARKER)
+    else {
+        return fail(format!(
+            "{} has no `{PROVIDERS_MARKER}` marker; add `{entry}` by hand",
+            index.display()
+        ));
+    };
+    let indent: String = lines[at]
+        .chars()
+        .take_while(|character| character.is_whitespace())
+        .collect();
+    lines.insert(at, format!("{indent}{entry}"));
+    fs::write(index, lines.join("\n") + "\n")
+        .map_err(|error| format!("write {}: {error}", index.display()))?;
+    Ok(())
+}
+
+impl Command for MakeProvider {
+    fn name(&self) -> &'static str {
+        "make:provider"
+    }
+
+    fn description(&self) -> &'static str {
+        "Create src/providers/<name>.rs and register it: make:provider <name> [--force] [--dry-run]"
+    }
+
+    fn mode(&self) -> Option<ExecutionMode> {
+        None
+    }
+
+    fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
+        Box::pin(async move { self.generate(&application_root()?.join("src"), ctx.args()) })
+    }
 }
 
 struct Generate {

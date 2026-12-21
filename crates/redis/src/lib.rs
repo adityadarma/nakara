@@ -346,7 +346,7 @@ pub fn open(config: &RedisConfig) -> Result<RedisConnections, String> {
 /// Opens the application's `RedisConfig` in `init` and binds its clients,
 /// before any module registers, so `SessionProvider` and `CacheProvider` find
 /// them. Runs in every mode (HTTP, console, worker). List it in
-/// `providers.rs`.
+/// `providers/mod.rs`.
 pub struct RedisProvider;
 
 impl Provider for RedisProvider {

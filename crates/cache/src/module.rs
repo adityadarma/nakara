@@ -6,7 +6,7 @@ use crate::{Cache, CacheConfig, CacheManager, StoreContext, StoreFactory};
 
 /// Binds a `CacheManager` built from the application's `CacheConfig`, and
 /// its default store as `Arc<dyn Cache>`. Runs in every mode, so jobs and
-/// commands can cache too. List it in `providers.rs`, after `RedisProvider`
+/// commands can cache too. List it in `providers/mod.rs`, after `RedisProvider`
 /// when a store uses Redis.
 ///
 /// ```ignore

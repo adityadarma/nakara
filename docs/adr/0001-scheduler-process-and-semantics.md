@@ -29,7 +29,7 @@ ScheduleProvider::new()
     .store("redis", RedisScheduleStore::factory)
 ```
 
-`ScheduleProvider` validates unique task names, expressions, timezones, lock requirements, and store capabilities before a command starts. Packages can contribute another `ScheduleSource`; the application composes each source in `providers.rs`. There is no `build.rs`, inventory, linker registration, or source scanning.
+`ScheduleProvider` validates unique task names, expressions, timezones, lock requirements, and store capabilities before a command starts. Packages can contribute another `ScheduleSource`; the application composes each source in `providers/mod.rs`. There is no `build.rs`, inventory, linker registration, or source scanning.
 
 A task receives a read-only context:
 

@@ -47,8 +47,8 @@ A worker-only build (`features = ["logging", "database-sqlite", "queue", "cache"
 
 Both examples use the same layout:
 
-- `src/providers.rs`: framework modules (`DatabaseProvider`, `RedisProvider`, `CacheProvider`, `QueueProvider`, `SessionProvider`, ...) and their driver/integration dependencies. They bind services and own no routes or business logic. `HttpKernel::providers` starts them before any route is built. Third-party providers are registered the same way.
-- `src/modules/`: application feature modules, one folder each, holding the controllers listed in `modules::routes()`. They declare what they need through `Provider::dependencies`, so a feature can move to its own crate without touching `providers.rs`.
+- `src/providers/mod.rs`: framework modules (`DatabaseProvider`, `RedisProvider`, `CacheProvider`, `QueueProvider`, `SessionProvider`, ...) and their driver/integration dependencies. They bind services and own no routes or business logic. `HttpKernel::providers` starts them before any route is built. Third-party providers are registered the same way.
+- `src/modules/`: application feature modules, one folder each, holding the controllers listed in `modules::routes()`. They declare what they need through `Provider::dependencies`, so a feature can move to its own crate without touching `providers/mod.rs`.
 - `src/kernel.rs`: joins `providers::all()` and `modules::routes()` and builds the kernels of the process kinds the application has.
 - `src/config/`, `src/integrations/`, explicit `DatabaseSource`s, and explicit `JobSource`s. Packages keep their own sources in their own crates.
 - `src/lib.rs` exposes the application as a library; `src/main.rs` is only the entry point.
@@ -78,7 +78,7 @@ Both examples use the same layout:
 - `nakara-cli`: separate project manager: `new`, `add`, `remove`, `package:add`, `doctor`, and `about`. Module, controller, middleware, service, and model generators are not in the CLI: `nakara-http` owns `make:module`, `make:controller`, and `make:middleware`, `nakara-core` owns `make:service` (feature `scaffold`), and `nakara-database` owns `make:model`; the application binary runs them. It owns only the application skeleton. Files a feature adds (configs, source registries, profile kernels) live in the `stubs/` directory of the crate that owns them and are declared in its `[package.metadata.nakara.install]`. The CLI reads declarations through `cargo metadata`, never runs package code, and writes explicit code above `// nakara:*:end` markers, so third-party packages are installed the same way as official crates (`docs/packages.md`). Nothing is written unless every check passes. Database/queue operational and scaffold commands are owned by their modules, not adapted through CLI.
 
 ## Application modules
-- `app/src/providers.rs`: framework providers and their configured dependencies; `app/src/modules/mod.rs`: the feature module list.
+- `app/src/providers/mod.rs`: framework providers and their configured dependencies; `app/src/modules/mod.rs`: the feature module list.
 - `app/src/modules/todos/`: controller handles HTTP/permissions, service handles application flow, repository owns the model queries.
 - `app/src/modules/auth/`: `UserService` handles password hashing/verification and rehash; `UserRepository` owns user queries. Access tokens of the `token` driver use `SqlCredentialStore` (`auth_access_tokens`) from `nakara-database`. Sessions are stored by `nakara-session` (`sessions` table with the database driver).
 - `app/src/integrations/`: backends the framework does not ship, implemented against framework traits and registered in `kernel.rs` (`dynamodb_session.rs`).
