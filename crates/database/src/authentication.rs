@@ -9,7 +9,7 @@ use nakara_hash::{Hash, HashConfig};
 #[cfg(feature = "session")]
 use nakara_session::SessionManager;
 
-use crate::{Conditions, Db, Model, QueryChain, QueryValue};
+use crate::{Conditions, Db, Model, QueryChain, QueryValue, SqlAuthId, SqlCredentialStore};
 
 /// A convention-based user provider backed by a Nakara ORM model.
 pub struct DatabaseUserProvider<U> {
@@ -170,29 +170,82 @@ where
 /// Framework provider that builds `AuthManager<U>` for a database-backed user
 /// model and binds it with the `Hash` service. Applications register this
 /// provider instead of assembling the manager themselves.
-pub struct DatabaseAuthModule<U: Authenticatable> {
-    provider: String,
+///
+/// The user source is the database provider declared in `AuthConfig`, and
+/// tokens go to `SqlCredentialStore` (table `auth_access_tokens`). Both can be
+/// chosen: `user_provider` and `with_credentials`.
+pub struct DatabaseAuthProvider<U: Authenticatable> {
+    user_provider: Option<String>,
     credentials: Arc<dyn CredentialStore<U::Id>>,
 }
 
-impl<U> DatabaseAuthModule<U>
+impl<U> DatabaseAuthProvider<U>
+where
+    U: Authenticatable + Model + Clone + Send + Sync + 'static,
+    U::Id: SqlAuthId,
+{
+    pub fn new() -> Self {
+        Self::with_credentials(SqlCredentialStore::new())
+    }
+}
+
+impl<U> Default for DatabaseAuthProvider<U>
+where
+    U: Authenticatable + Model + Clone + Send + Sync + 'static,
+    U::Id: SqlAuthId,
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<U> DatabaseAuthProvider<U>
 where
     U: Authenticatable + Model + Clone + Send + Sync + 'static,
     U::Id: Into<QueryValue>,
 {
-    /// `provider` is the `DatabaseProviderConfig` name declared in `AuthConfig`.
-    pub fn new(
-        provider: impl Into<String>,
-        credentials: impl CredentialStore<U::Id> + 'static,
-    ) -> Self {
+    /// Keeps tokens in `credentials`: another table
+    /// (`SqlCredentialStore::with_table`) or a store of your own.
+    pub fn with_credentials(credentials: impl CredentialStore<U::Id> + 'static) -> Self {
         Self {
-            provider: provider.into(),
+            user_provider: None,
             credentials: Arc::new(credentials),
         }
     }
+
+    /// The `AuthConfig::provider` name that finds users. Needed only when
+    /// the config declares more than one database provider.
+    pub fn user_provider(mut self, name: impl Into<String>) -> Self {
+        self.user_provider = Some(name.into());
+        self
+    }
 }
 
-impl<U> Provider for DatabaseAuthModule<U>
+/// `chosen`, or the only database provider `config` declares.
+fn user_provider_name(config: &AuthConfig, chosen: Option<&str>) -> Result<String, String> {
+    if let Some(name) = chosen {
+        return Ok(name.to_owned());
+    }
+    let databases: Vec<&str> = config
+        .providers
+        .iter()
+        .filter(|(_, provider)| matches!(provider, ProviderConfig::Database(_)))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    match databases.as_slice() {
+        [one] => Ok((*one).to_owned()),
+        [] => Err("AuthConfig declares no database provider; add one with \
+                   `AuthConfig::provider(name, DatabaseProviderConfig::new())`"
+            .into()),
+        many => Err(format!(
+            "AuthConfig declares several database providers ({}); choose one with \
+             `DatabaseAuthProvider::user_provider(name)`",
+            many.join(", ")
+        )),
+    }
+}
+
+impl<U> Provider for DatabaseAuthProvider<U>
 where
     U: Authenticatable + Model + Clone + Send + Sync + 'static,
     U::Id: Into<QueryValue>,
@@ -218,11 +271,13 @@ where
 
     fn register(&self, ctx: &mut RegisterContext<'_>) -> CoreResult<()> {
         let config = (*ctx.config::<AuthConfig>()?).clone();
+        let user_provider = user_provider_name(&config, self.user_provider.as_deref())
+            .map_err(FrameworkError::Configuration)?;
         let hasher = Hash::from_config(&*ctx.config::<HashConfig>()?)
             .map_err(|error| FrameworkError::Configuration(error.to_string()))?;
         ctx.bind(hasher.clone());
         let builder = AuthManager::<U>::builder(config)
-            .database_provider(&self.provider, hasher)
+            .database_provider(&user_provider, hasher)
             .map_err(FrameworkError::Configuration)?
             .credentials(self.credentials.clone());
         #[cfg(feature = "session")]
@@ -239,3 +294,7 @@ where
         ))]
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/authentication.rs"]
+mod tests;

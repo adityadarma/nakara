@@ -24,7 +24,7 @@ cache = ["dep:nakara-cache", "dep:base64", "dep:anyhow"]
 queue = ["dep:nakara-queue", "dep:anyhow"]
 # `observe_queries_http`: per-request repeated-query (N+1) warnings.
 http = ["dep:nakara-http"]
-# `DatabaseUserProvider` and `DatabaseAuthModule`. The `session` guard is wired
+# `DatabaseUserProvider` and `DatabaseAuthProvider`. The `session` guard is wired
 # only when `session` is on too, so token and basic guards work without it.
 authentication = ["dep:nakara-authentication", "dep:nakara-hash"]
 [dependencies]

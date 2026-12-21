@@ -45,7 +45,7 @@ mod authentication;
 #[cfg(feature = "authentication")]
 mod credentials;
 #[cfg(feature = "authentication")]
-pub use authentication::{DatabaseAuthBuilderExt, DatabaseAuthModule, DatabaseUserProvider};
+pub use authentication::{DatabaseAuthBuilderExt, DatabaseAuthProvider, DatabaseUserProvider};
 pub use builder::{
     Aggregate, Comparison, Cond, ConditionBuilder, Conditions, DeleteBuilder, DynExecutor,
     ErasedExecutor, Executor, FromQueryResult, Identifier, InsertBuilder, Join, MutationResult,
