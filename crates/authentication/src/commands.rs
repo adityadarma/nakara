@@ -12,16 +12,16 @@ use nakara_core::{
 
 use crate::CredentialStore;
 
-/// Provided by the module that owns the `CredentialStore`. `modules` names the
-/// modules the store needs at run time, for example `&["database"]`.
+/// Provided by the module that owns the `CredentialStore`. `providers` names the
+/// providers the store needs at run time, for example `&["database"]`.
 pub struct PruneTokens<I: Clone + Send + Sync + 'static> {
     store: Arc<dyn CredentialStore<I>>,
-    modules: &'static [&'static str],
+    providers: &'static [&'static str],
 }
 
 impl<I: Clone + Send + Sync + 'static> PruneTokens<I> {
-    pub fn new(store: Arc<dyn CredentialStore<I>>, modules: &'static [&'static str]) -> Self {
-        Self { store, modules }
+    pub fn new(store: Arc<dyn CredentialStore<I>>, providers: &'static [&'static str]) -> Self {
+        Self { store, providers }
     }
 }
 
@@ -38,8 +38,8 @@ impl<I: Clone + Send + Sync + 'static> Command for PruneTokens<I> {
         Some(ExecutionMode::Console)
     }
 
-    fn modules(&self) -> ProviderSelection {
-        ProviderSelection::Only(self.modules)
+    fn providers(&self) -> ProviderSelection {
+        ProviderSelection::Only(self.providers)
     }
 
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {

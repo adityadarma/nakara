@@ -19,7 +19,7 @@ const LIST: [&str; 4] = ["list", "help", "-h", "--help"];
 /// Commands come from `command()`/`commands()` and `Provider::commands()`.
 /// Commands whose `Command::bootstrap()` is `true` get an initial container
 /// with the `Application` and the values bound by `bootstrap(..)` hooks.
-/// Commands whose `mode()` is `Some(..)` then run inside the module lifecycle:
+/// Commands whose `mode()` is `Some(..)` then run inside the provider lifecycle:
 /// register and boot before `run`, shutdown afterwards (also on failure).
 pub struct ConsoleKernel<M: ?Sized + Provider = dyn Provider> {
     app: Application,
@@ -141,11 +141,11 @@ impl<M: ?Sized + Provider> ConsoleKernel<M> {
                 .scoped(command.run(CommandContext::new(&app, &container, None, &args)))
                 .await;
         };
-        // Providers must register first: application modules can resolve their
+        // Providers must register first: application providers can resolve their
         // services in `register`/`init`. The lifecycle owns the combined list.
         let mut lifecycle_modules = providers;
         lifecycle_modules.extend(modules);
-        let lifecycle = match command.modules() {
+        let lifecycle = match command.providers() {
             ProviderSelection::All => {
                 Lifecycle::start(mode, app.configs().clone(), container, lifecycle_modules).await?
             }

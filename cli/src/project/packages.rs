@@ -1039,7 +1039,7 @@ fn check_conflicts(packages: &[Package]) -> Result<()> {
             claims.push(format!("src/config/{}.rs", config.name));
         }
         if let Some(module) = &install.module {
-            claims.push(format!("module `{module}`"));
+            claims.push(format!("provider `{module}`"));
         }
         claims.extend(install.files.iter().map(|file| file.path.clone()));
         if let Some(profile) = &install.profile {

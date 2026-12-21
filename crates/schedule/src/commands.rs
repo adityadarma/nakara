@@ -36,7 +36,7 @@ impl Command for ScheduleList {
     fn mode(&self) -> Option<ExecutionMode> {
         scheduler_mode()
     }
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::All
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
@@ -90,7 +90,7 @@ impl Command for ScheduleRun {
     fn mode(&self) -> Option<ExecutionMode> {
         scheduler_mode()
     }
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::All
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
@@ -137,7 +137,7 @@ impl Command for ScheduleWork {
     fn mode(&self) -> Option<ExecutionMode> {
         scheduler_mode()
     }
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::All
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {

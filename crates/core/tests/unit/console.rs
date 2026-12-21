@@ -130,7 +130,7 @@ impl Command for Selective {
     fn description(&self) -> &'static str {
         "probe selected modules"
     }
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::Only(&["required"])
     }
     fn run<'a>(&'a self, _ctx: CommandContext<'a>) -> CommandFuture<'a> {

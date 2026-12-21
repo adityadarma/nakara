@@ -494,7 +494,7 @@ pub fn remove_features(root: &Path, removals: &[String], dry_run: bool) -> Resul
     }
     sync_providers(&mut changes, &after, &known)?;
     // A hand-edited depends_on that still names a removed module would
-    // fail at startup with "requires module".
+    // fail at startup with "requires provider".
     if let Some(contents) = changes.read("src/providers/mod.rs")? {
         for package in &removed {
             let Some(name) = package
@@ -511,7 +511,7 @@ pub fn remove_features(root: &Path, removals: &[String], dry_run: bool) -> Resul
                 .any(|line| line.contains("depends_on") && line.contains(&quoted))
             {
                 bail!(
-                    "src/providers/mod.rs still names module `{name}` in a depends_on list after removing {}; remove it there by hand, then rerun",
+                    "src/providers/mod.rs still names provider `{name}` in a depends_on list after removing {}; remove it there by hand, then rerun",
                     package.name
                 );
             }

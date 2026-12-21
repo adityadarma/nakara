@@ -41,7 +41,7 @@ async fn missing_module_fails_before_binding_ports() {
         .provider(NeedsAuth)
         .into_application()
         .await;
-    assert!(result.is_err_and(|error| error.to_string().contains("requires module `auth`")));
+    assert!(result.is_err_and(|error| error.to_string().contains("requires provider `auth`")));
 }
 
 #[tokio::test]

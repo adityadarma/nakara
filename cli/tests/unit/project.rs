@@ -397,7 +397,7 @@ fn providers_depend_on_installed_connection_modules() {
     );
     fs::write(&path, &pinned).unwrap();
     let error = remove_features(&project, &strings(&["redis"]), false).unwrap_err();
-    assert!(error.to_string().contains("module `redis`"), "{error}");
+    assert!(error.to_string().contains("provider `redis`"), "{error}");
     assert_eq!(read(&path), pinned);
 
     // An entry split over several lines is not duplicated by a repair.

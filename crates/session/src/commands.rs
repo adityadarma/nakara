@@ -29,7 +29,7 @@ impl Command for Prune {
     /// `SessionProvider` itself runs only in HTTP mode; selecting it starts
     /// the modules it depends on, such as `database` or `redis`, whose
     /// connections the driver uses.
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::Only(&["session"])
     }
 
@@ -45,7 +45,7 @@ impl Command for Prune {
                 .map(nakara_core::ApplicationConfig::app_key);
             let manager = build(config, &self.0, ctx.container(), app_key).map_err(|error| -> BoxError {
                 format!(
-                    "session: {error}. session:prune starts only `session` and the modules it depends on; declare them with SessionProvider::new().depends_on(&[\"database\"]) (or \"redis\") in providers/mod.rs"
+                    "session: {error}. session:prune starts only `session` and the providers it depends on; declare them with SessionProvider::new().depends_on(&[\"database\"]) (or \"redis\") in providers/mod.rs"
                 )
                 .into()
             })?;

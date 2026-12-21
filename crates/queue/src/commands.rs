@@ -34,7 +34,7 @@ pub fn queue_commands(
 fn manager(ctx: &CommandContext<'_>) -> std::result::Result<Arc<QueueManager>, BoxError> {
     ctx.container()
         .get::<QueueManager>()
-        .ok_or_else(|| "QueueManager is not registered; add QueueProvider to the modules".into())
+        .ok_or_else(|| "QueueManager is not registered; add QueueProvider to the providers".into())
 }
 
 struct QueueWork(Arc<HandlerFactory>);
@@ -84,7 +84,7 @@ impl Command for QueueFailed {
     fn mode(&self) -> Option<ExecutionMode> {
         Some(ExecutionMode::Console)
     }
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::Only(&["queue"])
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
@@ -132,7 +132,7 @@ impl Command for QueueRetry {
     fn mode(&self) -> Option<ExecutionMode> {
         Some(ExecutionMode::Console)
     }
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::Only(&["queue"])
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
@@ -211,7 +211,7 @@ impl Command for QueueStatsCommand {
         Some(ExecutionMode::Console)
     }
 
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::Only(&["queue"])
     }
 
@@ -317,7 +317,7 @@ impl Command for QueueHealth {
         Some(ExecutionMode::Console)
     }
 
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::Only(&["queue"])
     }
 

@@ -106,7 +106,7 @@ async fn commands_clear_and_prune_named_stores() {
 fn commands_start_only_the_cache_module() {
     for command in cache_commands() {
         assert!(matches!(
-            command.modules(),
+            command.providers(),
             ProviderSelection::Only(&["cache"])
         ));
         assert_eq!(command.mode(), Some(ExecutionMode::Console));

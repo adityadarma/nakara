@@ -36,7 +36,7 @@ impl Command for Maintenance {
         Some(ExecutionMode::Console)
     }
 
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::Only(&["cache"])
     }
 

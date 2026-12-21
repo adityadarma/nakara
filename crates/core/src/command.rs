@@ -8,38 +8,38 @@ pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 pub type CommandResult = std::result::Result<(), BoxError>;
 pub type CommandFuture<'a> = Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>>;
 
-/// Which application modules a command starts when `mode()` is `Some`.
-/// `Only` names root modules; the lifecycle adds their transitive
-/// `Provider::dependencies`. Every registered module is still validated for
+/// Which application providers a command starts when `mode()` is `Some`.
+/// `Only` names root providers; the lifecycle adds their transitive
+/// `Provider::dependencies`. Every registered provider is still validated for
 /// duplicate names, missing dependencies, and cycles before anything starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderSelection {
-    /// Every module active in the command's execution mode.
+    /// Every provider active in the command's execution mode.
     All,
     /// Only these roots and their transitive dependencies.
     Only(&'static [&'static str]),
 }
 
 /// Console command. Register it directly on the console kernel or
-/// provide it from a module through `Provider::commands()`.
+/// provide it from a provider through `Provider::commands()`.
 pub trait Command: Send + Sync + 'static {
     /// Name typed by the user, for example `"migrate:status"`.
     fn name(&self) -> &'static str;
 
     fn description(&self) -> &'static str;
 
-    /// `Some(mode)`: register and boot every module in `mode` before `run`,
-    /// then shut them down afterwards. `None`: run without the module lifecycle,
+    /// `Some(mode)`: register and boot every provider in `mode` before `run`,
+    /// then shut them down afterwards. `None`: run without the provider lifecycle,
     /// for commands that need no application services (migrations) or that
     /// run their own lifecycle (`serve`).
     fn mode(&self) -> Option<ExecutionMode> {
         Some(ExecutionMode::Console)
     }
 
-    /// Modules started for this command. Override with `Only(&["queue"])`
+    /// Providers started for this command. Override with `Only(&["queue"])`
     /// when the command needs a small provider subgraph. Ignored when
     /// `mode()` is `None`.
-    fn modules(&self) -> ProviderSelection {
+    fn providers(&self) -> ProviderSelection {
         ProviderSelection::All
     }
 

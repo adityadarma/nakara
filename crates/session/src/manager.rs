@@ -46,7 +46,7 @@ impl<'a> DriverContext<'a> {
         let app = self
             .container
             .get::<Application>()
-            .ok_or("Application is not bound; build custom drivers inside a module lifecycle")?;
+            .ok_or("Application is not bound; build custom drivers inside a provider lifecycle")?;
         app.config::<T>().map_err(|error| error.to_string())
     }
 }

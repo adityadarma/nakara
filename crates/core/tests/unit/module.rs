@@ -1,4 +1,4 @@
-// Compiled as a child module to retain access to crate-private details.
+// Compiled as a child provider to retain access to crate-private details.
 use std::sync::Mutex;
 
 use super::*;
@@ -89,7 +89,7 @@ impl Provider for Recorder {
         Ok(())
     }
     fn boot(&self, ctx: &ProviderContext<'_>) -> Result<()> {
-        // All modules are registered before any module boots.
+        // All providers are registered before any provider boots.
         assert_eq!(*ctx.resolve::<Registered>()?, Registered("db"));
         self.push("boot");
         if self.fail_boot {
@@ -106,12 +106,12 @@ fn events(log: &Log) -> Vec<String> {
     log.lock().unwrap().clone()
 }
 
-async fn start(modules: Vec<Box<dyn Provider>>) -> Result<Lifecycle> {
+async fn start(providers: Vec<Box<dyn Provider>>) -> Result<Lifecycle> {
     Lifecycle::start(
         ExecutionMode::Console,
         Config::default(),
         Container::new(),
-        modules,
+        providers,
     )
     .await
 }
@@ -127,7 +127,7 @@ async fn dependencies_run_first_and_shutdown_is_reversed() {
     ])
     .await
     .unwrap();
-    let names: Vec<_> = lifecycle.modules().iter().map(|m| m.name()).collect();
+    let names: Vec<_> = lifecycle.providers().iter().map(|m| m.name()).collect();
     assert_eq!(names, ["health", "db", "auth", "todos"]);
     assert_eq!(lifecycle.mode(), ExecutionMode::Console);
     lifecycle.shutdown();
@@ -168,16 +168,16 @@ async fn modules_outside_the_mode_are_skipped_but_satisfy_dependencies() {
     ])
     .await
     .unwrap();
-    let names: Vec<_> = lifecycle.modules().iter().map(|m| m.name()).collect();
+    let names: Vec<_> = lifecycle.providers().iter().map(|m| m.name()).collect();
     assert_eq!(names, ["db", "jobs"]);
     lifecycle.shutdown();
     assert!(events(&log).iter().all(|event| !event.ends_with(":auth")));
 
-    // Validation still covers skipped modules.
+    // Validation still covers skipped providers.
     let mut orphan = Recorder::new("orphan", &["missing"], &log);
     orphan.modes = &[ExecutionMode::Http];
     let result = start(vec![orphan]).await;
-    assert!(result.is_err_and(|e| e.to_string().contains("requires module `missing`")));
+    assert!(result.is_err_and(|e| e.to_string().contains("requires provider `missing`")));
 }
 
 #[tokio::test]
@@ -219,9 +219,9 @@ async fn rejects_duplicate_and_missing_modules_before_init() {
         Recorder::new("db", &[], &log),
     ])
     .await;
-    assert!(duplicate.is_err_and(|e| e.to_string().contains("module `db` registered twice")));
+    assert!(duplicate.is_err_and(|e| e.to_string().contains("provider `db` registered twice")));
     let missing = start(vec![Recorder::new("todos", &["auth"], &log)]).await;
-    assert!(missing.is_err_and(|e| e.to_string().contains("requires module `auth`")));
+    assert!(missing.is_err_and(|e| e.to_string().contains("requires provider `auth`")));
     assert!(events(&log).is_empty());
 }
 
@@ -237,7 +237,7 @@ async fn reports_circular_dependency_path() {
     .await;
     assert!(result.is_err_and(|e| {
         e.to_string()
-            .contains("circular module dependency: a -> b -> c -> a")
+            .contains("circular provider dependency: a -> b -> c -> a")
     }));
     let result = start(vec![Recorder::new("self", &["self"], &log)]).await;
     assert!(result.is_err_and(|e| e.to_string().contains("self -> self")));
@@ -264,9 +264,9 @@ async fn selected_roots_start_only_their_transitive_dependencies() {
     .unwrap();
     assert_eq!(
         lifecycle
-            .modules()
+            .providers()
             .iter()
-            .map(|module| module.name())
+            .map(|provider| provider.name())
             .collect::<Vec<_>>(),
         ["db", "auth", "todos"]
     );
@@ -293,7 +293,7 @@ async fn selected_roots_start_only_their_transitive_dependencies() {
     assert!(result.is_err_and(|error| {
         error
             .to_string()
-            .contains("selected module `missing` is not registered")
+            .contains("selected provider `missing` is not registered")
     }));
     assert!(events(&log).is_empty());
 }
