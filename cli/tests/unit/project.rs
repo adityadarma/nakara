@@ -158,7 +158,7 @@ fn new_writes_package_stubs_and_gitignore() {
     let project = new_project(&root, "demo-api", Profile::Http, &["database", "session"]);
     let manifest = read(project.join("Cargo.toml"));
     assert!(manifest.contains(
-        "features = [\"database\", \"database-http\", \"database-sqlite\", \"http\", \"http-axum\", \"logging\", \"session\"]"
+        "features = [\"database\", \"database-http\", \"database-sqlite\", \"http\", \"http-axum\", \"session\"]"
     ));
     assert!(manifest.contains("profile = \"http\""));
     assert!(manifest.contains("edition = \"2024\"\n"), "{manifest}");
@@ -184,8 +184,9 @@ fn new_writes_package_stubs_and_gitignore() {
     // The session config holds the default driver's fragment only.
     let session = read(project.join("src/config/session.rs"));
     assert!(session.contains(".default(\"array\")"), "{session}");
-    assert!(session.contains(".driver(\"array\""), "{session}");
+    assert!(session.contains("(\"array\".into(),"), "{session}");
     assert!(!session.contains("{drivers}") && !session.contains("{default}"));
+    assert!(!session.contains("//"), "{session}");
     assert!(!session.contains("FileDriverConfig"), "{session}");
     // The HTTP server reads `HTTP_*`, not the application's `APP_*`.
     let server = read(project.join("src/config/server.rs"));
@@ -258,7 +259,7 @@ fn add_matches_new_and_remove_restores_the_project() {
     assert!(
         doctor(&plain)
             .unwrap()
-            .contains("nakara features: http, http-axum, logging\n")
+            .contains("nakara features: http, http-axum\n")
     );
     fs::remove_dir_all(root).unwrap();
     fs::remove_dir_all(expected).unwrap();
@@ -298,7 +299,7 @@ fn config_registry_is_one_list_and_rejects_the_old_format() {
     let config = project.join("src/config/mod.rs");
     // One `module::loader` line per config, in install order.
     assert!(read(&config).ends_with(
-        "nakara::core::configs![\n    app::app,\n    logging::logging,\n    server::server,\n    redis::redis,\n    cache::cache,\n    // nakara:configs:end\n];\n"
+        "nakara::core::configs![\n    app::app,\n    server::server,\n    redis::redis,\n    cache::cache,\n    // nakara:configs:end\n];\n"
     ));
     let before = read(&config);
     add_features(&project, &strings(&["cache"]), &[], false).unwrap();
@@ -425,7 +426,7 @@ fn scheduler_profile_comes_from_schedule_package_without_http() {
     let root = scratch("scheduler-profile");
     let project = new_project(&root, "scheduler", Profile::Scheduler, &[]);
     let manifest = read(project.join("Cargo.toml"));
-    assert!(manifest.contains("features = [\"logging\", \"schedule\"]"));
+    assert!(manifest.contains("features = [\"schedule\"]"));
     assert!(manifest.contains("profile = \"scheduler\""));
     assert_eq!(
         read(project.join("src/kernel.rs")),
@@ -513,7 +514,6 @@ fn remove_keeps_edited_files_and_refuses_hand_written_references() {
 fn guards_dependents_profiles_and_unknown_features() {
     let root = scratch("guards");
     let http = new_project(&root, "web", Profile::Http, &["session"]);
-    assert!(remove_features(&http, &strings(&["logging"]), false).is_err());
     let error = remove_features(&http, &strings(&["http"]), false).unwrap_err();
     assert!(error.to_string().contains("`session`"), "{error}");
     let error = add_features(&http, &strings(&["mailer"]), &[], false).unwrap_err();
@@ -797,7 +797,7 @@ fn auth_config_follows_the_chosen_drivers() {
     let token = create_with("token-app", &[]);
     let config = auth_config(&token);
     assert!(
-        config.contains(".guard(\"api\", \"token\", \"users\")"),
+        config.contains("\"api\".into(),") && config.contains("driver: \"token\".into(),"),
         "{config}"
     );
     assert!(config.contains("default(\"api\")"), "{config}");
@@ -806,7 +806,7 @@ fn auth_config_follows_the_chosen_drivers() {
     let session = create_with("session-app", &["authentication=session"]);
     let config = auth_config(&session);
     assert!(
-        config.contains(".guard(\"web\", \"session\", \"users\")"),
+        config.contains("\"web\".into(),") && config.contains("driver: \"session\".into(),"),
         "{config}"
     );
     assert!(config.contains("default(\"web\")"), "{config}");
@@ -824,11 +824,22 @@ fn auth_config_follows_the_chosen_drivers() {
     let config = auth_config(&both);
     for guard in ["api", "web", "basic"] {
         assert!(
-            config.contains(&format!(".guard(\"{guard}\"")),
+            config.contains(&format!("\"{guard}\".into(),")),
             "{guard}: {config}"
         );
     }
-    assert!(config.contains("default(\"api\")"), "{config}");
+    // `web` (session) comes before `api` (token) whatever the install order.
+    assert!(config.contains("default(\"web\")"), "{config}");
+
+    let api_basic = create_with(
+        "api-basic-app",
+        &["authentication=token", "authentication=basic"],
+    );
+    assert!(
+        auth_config(&api_basic).contains("default(\"api\")"),
+        "{}",
+        auth_config(&api_basic)
+    );
 
     // `remove` deletes the generated file whichever drivers produced it.
     remove_features(&both, &strings(&["authentication"]), false).unwrap();
@@ -891,7 +902,9 @@ fn every_package_with_drivers_renders_a_config_for_each_driver() {
                 package.name
             );
             assert!(
-                !config.contains("{drivers}") && !config.contains("{default}"),
+                !config.contains("{drivers}")
+                    && !config.contains("{guards}")
+                    && !config.contains("{default}"),
                 "{}: {name}: {config}",
                 package.name
             );
@@ -899,7 +912,7 @@ fn every_package_with_drivers_renders_a_config_for_each_driver() {
                 let other_entry = install.drivers[other].entry.as_deref().unwrap_or(other);
                 if other_entry != entry {
                     assert!(
-                        !config.contains(&format!(".driver(\"{other_entry}\"")),
+                        !config.contains(&format!("\"{other_entry}\".into()")),
                         "{}: {name} config holds {other}",
                         package.name
                     );
@@ -941,6 +954,31 @@ fn every_package_with_drivers_renders_a_config_for_each_driver() {
             assert!(!config.contains(old), "{name}: {config}");
         }
     }
+    let redis = graph.get("nakara-redis").unwrap();
+    let lines = redis.env_lines(&[]);
+    assert!(
+        lines.contains(&"REDIS_HOST=127.0.0.1".to_owned()),
+        "{lines:?}"
+    );
+    assert!(lines.contains(&"REDIS_PORT=6379".to_owned()), "{lines:?}");
+    let redis_config = redis.config_stub(&[]).unwrap();
+    for old in ["REDIS_DEFAULT_", "REDIS_CACHE_"] {
+        assert!(!redis_config.contains(old), "{redis_config}");
+    }
+    for (package, olds) in [
+        ("nakara-session", ["SESSION_DB_", "SESSION_REDIS_"]),
+        ("nakara-cache", ["CACHE_DB_", "CACHE_REDIS_"]),
+        ("nakara-queue", ["QUEUE_DB_", "QUEUE_REDIS_"]),
+        ("nakara-schedule", ["SCHEDULE_REDIS_", "SCHEDULE_DB_"]),
+    ] {
+        let package = graph.get(package).unwrap();
+        for name in package.install.drivers.keys() {
+            let config = package.config_stub(&[name]).unwrap();
+            for old in olds {
+                assert!(!config.contains(old), "{name}: {config}");
+            }
+        }
+    }
     let storage = graph.get("nakara-storage").unwrap();
     let s3 = storage.config_stub(&["s3"]).unwrap();
     for name in [
@@ -961,5 +999,37 @@ fn every_package_with_drivers_renders_a_config_for_each_driver() {
         assert!(lines.contains(&blank.to_owned()), "{blank}: {lines:?}");
     }
     assert!(lines.iter().all(|line| !line.starts_with("STORAGE_S3")));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn logging_is_an_optional_package_with_its_own_config_and_env() {
+    let root = scratch("logging");
+    let plain = new_project(&root, "quiet", Profile::Http, &[]);
+    assert!(!enabled(&plain).contains("logging"));
+    assert!(!plain.join("src/config/logging.rs").exists());
+    assert!(!read(plain.join("src/config/mod.rs")).contains("logging::logging"));
+    assert!(!read(plain.join(".env.example")).contains("LOG_"));
+
+    add_features(&plain, &strings(&["logging"]), &[], false).unwrap();
+    let config = read(plain.join("src/config/logging.rs"));
+    assert!(
+        config.contains("LOG_LEVEL") && config.contains("LOG_FORMAT"),
+        "{config}"
+    );
+    assert!(!config.contains("//"), "{config}");
+    assert!(read(plain.join("src/config/mod.rs")).contains("    logging::logging,\n"));
+    let env = read(plain.join(".env.example"));
+    assert!(
+        env.contains("LOG_LEVEL=info\n")
+            && env.contains("LOG_FORMAT=compact\n")
+            && env.contains("LOG_COLOR=auto\n"),
+        "{env}"
+    );
+
+    remove_features(&plain, &strings(&["logging"]), false).unwrap();
+    assert!(!plain.join("src/config/logging.rs").exists());
+    assert!(!read(plain.join("src/config/mod.rs")).contains("logging::logging"));
+    assert!(!read(plain.join(".env.example")).contains("LOG_"));
     fs::remove_dir_all(root).unwrap();
 }

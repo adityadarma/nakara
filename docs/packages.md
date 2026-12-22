@@ -32,8 +32,13 @@ drivers = { smtp = { features = ["mail", "mail-smtp"] }, log = { features = ["ma
 default_driver = "log"
 # Each driver brings the piece of the config file that sets it up, and its
 # own `.env.example` lines. The config stub holds `{drivers}` (the pieces of
-# the chosen drivers, in name order) and `{default}` (the entry name of
-# `default_driver` when chosen, else of the first chosen driver). `entry`
+# the chosen drivers, in name order) and `{default}` (the entry name of the
+# first chosen driver in `default_order`, else of `default_driver` when chosen,
+# else of the first chosen driver). `default_order` lists driver names, for
+# example `["session", "token"]` so the guard `web` is the default when both
+# are chosen. A config with a second list, such as the guards of
+# `authentication`, adds `{guards}` and a `guards = "drivers/<name>.guard.rs"`
+# fragment per driver. `entry`
 # names the driver's entry in the config when it differs from the driver
 # name, such as the `pgsql` connection of the `postgres` driver. `{default}`
 # also works in the package's `env` lines. A driver looks like this:

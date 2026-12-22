@@ -26,7 +26,7 @@ use nakara_core::Setting;
 /// storage, lifetime, and cookie settings belong to `nakara_session::SessionDriverConfig`
 /// (`src/config/session.rs`), shared by every session guard. Validated when
 /// loaded. There is no fallback, because the guards belong to the application.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AuthConfig {
     /// Guard used by `CurrentUser` and `AuthManager::default_guard`.
     pub guard: Setting<String>,
@@ -226,8 +226,8 @@ fn env(error: nakara_core::env::EnvError) -> String {
 /// Settings of a `basic` driver. Unset values use the `DEFAULT_*` constants.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BasicDriverConfig {
-    realm: Setting<String>,
-    token_guard: Setting<String>,
+    pub realm: Setting<String>,
+    pub token_guard: Setting<String>,
 }
 
 /// `BasicDriverConfig` with defaults filled in and checked.
@@ -317,9 +317,9 @@ impl FromStr for TokenExpiry {
 /// prefix makes every token issued before it invalid.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TokenDriverConfig {
-    prefix: Setting<String>,
-    expiry: Setting<TokenExpiry>,
-    realm: Setting<String>,
+    pub prefix: Setting<String>,
+    pub expiry: Setting<TokenExpiry>,
+    pub realm: Setting<String>,
 }
 
 /// `TokenDriverConfig` with defaults filled in and checked.
@@ -420,11 +420,11 @@ impl TokenDriverConfig {
 /// `Retry-After`) even with the right password. Enabled by default.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ThrottleConfig {
-    disabled: bool,
-    max_attempts: Setting<u32>,
-    decay_seconds: Setting<u64>,
-    account_max_attempts: Setting<u32>,
-    account_decay_seconds: Setting<u64>,
+    pub disabled: bool,
+    pub max_attempts: Setting<u32>,
+    pub decay_seconds: Setting<u64>,
+    pub account_max_attempts: Setting<u32>,
+    pub account_decay_seconds: Setting<u64>,
 }
 
 /// `ThrottleConfig` with defaults filled in and checked; `None` when off.
@@ -521,7 +521,7 @@ impl ThrottleConfig {
 /// attributes of the session cookie.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionDriverConfig {
-    remember_seconds: Setting<u64>,
+    pub remember_seconds: Setting<u64>,
 }
 
 impl SessionDriverConfig {

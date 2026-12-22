@@ -22,9 +22,4 @@ tokio.workspace=true
 [package.metadata.nakara.install]
 config = { name = "redis", stub = "config.rs" }
 provider = { name = "redis", import = "use nakara::redis::RedisProvider;", entry = "Box::new(RedisProvider)," }
-env = [
-    "REDIS_DEFAULT_HOST=127.0.0.1",
-    "REDIS_DEFAULT_PORT=6379",
-    "REDIS_CACHE_HOST=127.0.0.1",
-    "REDIS_CACHE_PORT=6379",
-]
+env = ["REDIS_HOST=127.0.0.1", "REDIS_PORT=6379"]

@@ -1,1 +1,1 @@
-    let config = config.store("array", nakara::cache::CacheStoreConfig::Memory);
+            ("array".into(), nakara::cache::CacheStoreConfig::Memory),

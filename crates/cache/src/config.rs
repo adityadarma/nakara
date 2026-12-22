@@ -13,7 +13,7 @@ use nakara_core::Setting;
 /// CacheConfig::new(env::string("CACHE_STORE").default("file"))
 ///     .store("array", CacheStoreConfig::Memory)
 ///     .store("file", FileStoreConfig::new().path(env::string("CACHE_PATH")))
-///     .store("redis", RedisStoreConfig::new().connection(env::string("CACHE_REDIS_CONNECTION")))
+///     .store("redis", RedisStoreConfig::new().prefix(env::string("CACHE_PREFIX")))
 /// ```
 ///
 /// Validated when loaded; there is no fallback.
@@ -141,7 +141,7 @@ fn env(error: nakara_core::env::EnvError) -> String {
 /// SHA-256 hash of the key. Expired files are deleted when read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileStoreConfig {
-    path: Setting<String>,
+    pub path: Setting<String>,
 }
 
 impl FileStoreConfig {
@@ -169,8 +169,8 @@ impl FileStoreConfig {
 /// Settings of a `redis` store.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RedisStoreConfig {
-    connection: Setting<String>,
-    prefix: Setting<String>,
+    pub connection: Setting<String>,
+    pub prefix: Setting<String>,
 }
 
 impl RedisStoreConfig {
@@ -223,8 +223,8 @@ impl RedisStoreConfig {
 /// this store, because `clear` removes every row of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DatabaseStoreConfig {
-    connection: Setting<String>,
-    table: Setting<String>,
+    pub connection: Setting<String>,
+    pub table: Setting<String>,
 }
 
 impl DatabaseStoreConfig {

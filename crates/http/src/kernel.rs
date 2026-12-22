@@ -18,8 +18,8 @@ use crate::{AppRouter, HttpMiddleware, HttpServerAdapter, HttpService, Routes};
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerConfig {
-    host: Setting<String>,
-    port: Setting<u16>,
+    pub host: Setting<String>,
+    pub port: Setting<u16>,
 }
 
 impl ServerConfig {

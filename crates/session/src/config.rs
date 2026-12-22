@@ -27,17 +27,17 @@ use nakara_core::Setting;
 /// A session ends when it has been idle for `lifetime_seconds` or has existed
 /// for `absolute_lifetime_seconds`, whichever comes first (OWASP idle and
 /// absolute timeouts). Login starts the absolute lifetime over.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionConfig {
     pub driver: Setting<String>,
     pub drivers: BTreeMap<String, SessionDriverConfig>,
-    lifetime_seconds: Setting<u64>,
-    absolute_lifetime_seconds: Setting<u64>,
-    cookie: Setting<String>,
-    secure: Setting<bool>,
-    same_site: Setting<SameSite>,
-    path: Setting<String>,
-    domain: Setting<String>,
+    pub lifetime_seconds: Setting<u64>,
+    pub absolute_lifetime_seconds: Setting<u64>,
+    pub cookie: Setting<String>,
+    pub secure: Setting<bool>,
+    pub same_site: Setting<SameSite>,
+    pub path: Setting<String>,
+    pub domain: Setting<String>,
 }
 
 /// One entry of `SessionConfig::drivers`: which kind of driver and its settings.
@@ -145,8 +145,8 @@ fn env(error: nakara_core::env::EnvError) -> String {
 /// and `expires_at` (`BIGINT`, Unix seconds).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DatabaseDriverConfig {
-    connection: Setting<String>,
-    table: Setting<String>,
+    pub connection: Setting<String>,
+    pub table: Setting<String>,
 }
 
 impl DatabaseDriverConfig {
@@ -157,7 +157,7 @@ impl DatabaseDriverConfig {
     }
 
     /// Name of the database connection, a key of the application's
-    /// database connections (`SESSION_CONNECTION`, ...). Unset means the
+    /// database connections (for example `"main"`). Unset means the
     /// default connection. Looked up in the container as a named
     /// `Database`, so this crate needs the database module.
     pub fn connection(mut self, connection: impl Into<Setting<String>>) -> Self {
@@ -202,8 +202,8 @@ impl DatabaseDriverConfig {
 /// expiring with the session (Redis `EX`), so Redis removes old sessions.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RedisDriverConfig {
-    connection: Setting<String>,
-    prefix: Setting<String>,
+    pub connection: Setting<String>,
+    pub prefix: Setting<String>,
 }
 
 impl RedisDriverConfig {
@@ -257,8 +257,8 @@ impl RedisDriverConfig {
 /// sharing the directory.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileDriverConfig {
-    path: Setting<String>,
-    fsync: Setting<bool>,
+    pub path: Setting<String>,
+    pub fsync: Setting<bool>,
 }
 
 impl FileDriverConfig {
@@ -308,7 +308,7 @@ impl FileDriverConfig {
 /// every session.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct CookieDriverConfig {
-    key: Setting<String>,
+    pub key: Setting<String>,
 }
 
 impl CookieDriverConfig {

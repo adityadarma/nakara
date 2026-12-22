@@ -1,1 +1,1 @@
-    let config = config.mailer("array", nakara::mail::MailerConfig::Array);
+            ("array".into(), nakara::mail::MailerConfig::Array),

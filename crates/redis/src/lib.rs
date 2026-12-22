@@ -27,13 +27,10 @@ pub use redis;
 /// - `connections`: connection name to its settings.
 ///
 /// ```ignore
-/// RedisConfig::new(env::string("REDIS_CONNECTION").default("default"))
+/// RedisConfig::new("default")
 ///     .connection("default", RedisConnectionConfig::new()
-///         .host(env::string("REDIS_DEFAULT_HOST"))
-///         .port(env::parse("REDIS_DEFAULT_PORT")))
-///     .connection("cache", RedisConnectionConfig::new()
-///         .host(env::string("REDIS_CACHE_HOST"))
-///         .database(env::parse("REDIS_CACHE_DB").default(1)))
+///         .host(env::string("REDIS_HOST"))
+///         .port(env::parse("REDIS_PORT")))
 /// ```
 ///
 /// Every connection is checked when the config is loaded; all values have
@@ -102,12 +99,12 @@ fn is_name(value: &str) -> bool {
 /// `rediss://` for TLS) or the separate fields, never both.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct RedisConnectionConfig {
-    url: Setting<String>,
-    host: Setting<String>,
-    port: Setting<u16>,
-    username: Setting<String>,
-    password: Setting<String>,
-    database: Setting<u32>,
+    pub url: Setting<String>,
+    pub host: Setting<String>,
+    pub port: Setting<u16>,
+    pub username: Setting<String>,
+    pub password: Setting<String>,
+    pub database: Setting<u32>,
 }
 
 impl fmt::Debug for RedisConnectionConfig {

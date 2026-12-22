@@ -1,6 +1,8 @@
-    let config = config.disk(
-        "local",
-        nakara::storage::LocalDiskConfig::new()
-            .root(env::string("STORAGE_LOCAL_ROOT"))
-            .url(env::string("STORAGE_LOCAL_URL")),
-    );
+            (
+                "local".into(),
+                nakara::storage::StorageDiskConfig::Local(nakara::storage::LocalDiskConfig {
+                    root: env::string("STORAGE_LOCAL_ROOT").into(),
+                    url: env::string("STORAGE_LOCAL_URL").into(),
+                    ..Default::default()
+                }),
+            ),

@@ -1,6 +1,7 @@
-    let config = config.driver(
-        "redis",
-        nakara::session::RedisDriverConfig::new()
-            .connection(env::string("SESSION_REDIS_CONNECTION"))
-            .prefix(env::string("SESSION_REDIS_PREFIX")),
-    );
+            (
+                "redis".into(),
+                nakara::session::SessionDriverConfig::Redis(nakara::session::RedisDriverConfig {
+                    prefix: env::string("SESSION_PREFIX").into(),
+                    ..Default::default()
+                }),
+            ),

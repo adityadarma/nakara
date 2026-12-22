@@ -1,4 +1,6 @@
-    let config = config.driver(
-        "bcrypt",
-        nakara::hash::BcryptConfig::new().cost(env::parse("HASH_BCRYPT_COST")),
-    );
+            (
+                "bcrypt".into(),
+                nakara::hash::HashDriverConfig::Bcrypt(nakara::hash::BcryptConfig {
+                    cost: env::parse("HASH_BCRYPT_COST").into(),
+                }),
+            ),

@@ -1,1 +1,1 @@
-    let config = config.driver("array", nakara::session::SessionDriverConfig::Memory);
+            ("array".into(), nakara::session::SessionDriverConfig::Memory),

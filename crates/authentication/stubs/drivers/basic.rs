@@ -1,3 +1,4 @@
-    let config = config
-        .driver("basic", nakara::authentication::BasicDriverConfig::new())
-        .guard("basic", "basic", "users");
+            (
+                "basic".into(),
+                nakara::authentication::DriverConfig::Basic(Default::default()),
+            ),

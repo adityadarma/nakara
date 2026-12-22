@@ -1,1 +1,1 @@
-    let config = config.mailer("log", nakara::mail::MailerConfig::Log);
+            ("log".into(), nakara::mail::MailerConfig::Log),

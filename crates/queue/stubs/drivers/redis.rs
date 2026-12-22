@@ -1,6 +1,7 @@
-    let config = config.connection(
-        "redis",
-        nakara::queue::RedisQueueConfig::new()
-            .connection(env::string("QUEUE_REDIS_CONNECTION").default("default"))
-            .namespace(env::string("QUEUE_REDIS_NAMESPACE")),
-    );
+            (
+                "redis".into(),
+                nakara::queue::QueueConnectionConfig::Redis(nakara::queue::RedisQueueConfig {
+                    namespace: env::string("QUEUE_NAMESPACE").into(),
+                    ..Default::default()
+                }),
+            ),

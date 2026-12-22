@@ -13,9 +13,9 @@ use crate::{HashDriver, HashError};
 /// parameters (`DEFAULT_LOG_N`, `DEFAULT_R`, `DEFAULT_P`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScryptConfig {
-    log_n: Setting<u8>,
-    r: Setting<u32>,
-    p: Setting<u32>,
+    pub log_n: Setting<u8>,
+    pub r: Setting<u32>,
+    pub p: Setting<u32>,
 }
 
 impl ScryptConfig {

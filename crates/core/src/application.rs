@@ -59,8 +59,8 @@ impl fmt::Debug for ApplicationKey {
 /// cookie sessions), so a scheduler without encryption runs without `APP_KEY`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ApplicationConfig {
-    key: ApplicationKey,
-    timezone: Setting<String>,
+    pub key: ApplicationKey,
+    pub timezone: Setting<String>,
 }
 
 impl ApplicationConfig {

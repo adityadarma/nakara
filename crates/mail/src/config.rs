@@ -136,11 +136,11 @@ impl std::str::FromStr for SmtpEncryption {
 /// SMTP credentials are never exposed by `Debug`.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct SmtpConfig {
-    host: Setting<String>,
-    port: Setting<u16>,
-    username: Setting<String>,
-    password: Setting<String>,
-    encryption: Setting<SmtpEncryption>,
+    pub host: Setting<String>,
+    pub port: Setting<u16>,
+    pub username: Setting<String>,
+    pub password: Setting<String>,
+    pub encryption: Setting<SmtpEncryption>,
 }
 
 #[cfg(feature = "smtp")]
@@ -237,7 +237,7 @@ impl SmtpConfig {
 #[cfg(feature = "sendmail")]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SendmailConfig {
-    command: Setting<String>,
+    pub command: Setting<String>,
 }
 
 #[cfg(feature = "sendmail")]

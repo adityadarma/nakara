@@ -1,6 +1,7 @@
-    let config = config.store(
-        "redis",
-        nakara::schedule::RedisScheduleStoreConfig::new()
-            .connection(env::string("SCHEDULE_REDIS_CONNECTION"))
-            .namespace(env::string("SCHEDULE_REDIS_NAMESPACE")),
-    );
+            (
+                "redis".into(),
+                nakara::schedule::ScheduleStoreConfig::Redis(nakara::schedule::RedisScheduleStoreConfig {
+                    namespace: env::string("SCHEDULE_NAMESPACE").into(),
+                    ..Default::default()
+                }),
+            ),

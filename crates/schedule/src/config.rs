@@ -6,10 +6,10 @@ use nakara_core::{Configuration, Setting};
 /// The scheduler itself never reads environment variables.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScheduleConfig {
-    store: Setting<String>,
+    pub store: Setting<String>,
     pub stores: BTreeMap<String, ScheduleStoreConfig>,
-    lease_seconds: Setting<u64>,
-    occurrence_seconds: Setting<u64>,
+    pub lease_seconds: Setting<u64>,
+    pub occurrence_seconds: Setting<u64>,
 }
 
 impl Default for ScheduleConfig {
@@ -149,8 +149,8 @@ impl From<RedisScheduleStoreConfig> for ScheduleStoreConfig {
 #[cfg(feature = "redis")]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RedisScheduleStoreConfig {
-    connection: Setting<String>,
-    namespace: Setting<String>,
+    pub connection: Setting<String>,
+    pub namespace: Setting<String>,
 }
 
 #[cfg(feature = "redis")]

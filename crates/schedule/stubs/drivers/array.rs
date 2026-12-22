@@ -1,1 +1,1 @@
-    let config = config.store("array", nakara::schedule::ScheduleStoreConfig::Memory);
+            ("array".into(), nakara::schedule::ScheduleStoreConfig::Memory),

@@ -307,19 +307,19 @@ fn is_name(value: &str) -> bool {
 /// an unset variable leaves the field unset.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ConnectionConfig {
-    driver: DatabaseDriver,
-    url: Setting<String>,
-    host: Setting<String>,
-    port: Setting<u16>,
-    username: Setting<String>,
-    password: Setting<String>,
-    database: Setting<String>,
-    max_connections: Setting<u32>,
-    min_connections: Setting<u32>,
-    acquire_timeout: Setting<u64>,
-    idle_timeout: Setting<u64>,
-    max_lifetime: Setting<u64>,
-    ssl_mode: Setting<SslMode>,
+    pub driver: DatabaseDriver,
+    pub url: Setting<String>,
+    pub host: Setting<String>,
+    pub port: Setting<u16>,
+    pub username: Setting<String>,
+    pub password: Setting<String>,
+    pub database: Setting<String>,
+    pub max_connections: Setting<u32>,
+    pub min_connections: Setting<u32>,
+    pub acquire_timeout: Setting<u64>,
+    pub idle_timeout: Setting<u64>,
+    pub max_lifetime: Setting<u64>,
+    pub ssl_mode: Setting<SslMode>,
 }
 
 impl std::fmt::Debug for ConnectionConfig {
@@ -349,6 +349,14 @@ impl std::fmt::Debug for ConnectionConfig {
 
 fn get<T>(setting: &Setting<T>) -> Result<Option<&T>, String> {
     setting.get().map_err(|error| error.to_string())
+}
+
+/// A SQLite connection with every value unset, so a struct literal can name
+/// only the settings it sets: `ConnectionConfig { driver, host, ..Default::default() }`.
+impl Default for ConnectionConfig {
+    fn default() -> Self {
+        Self::new(DatabaseDriver::Sqlite)
+    }
 }
 
 impl ConnectionConfig {

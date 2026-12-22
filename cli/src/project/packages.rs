@@ -46,6 +46,11 @@ pub struct Install {
     /// Driver enabled when the package is installed but none of its drivers
     /// is. For packages that cannot compile without one, such as a database.
     pub default_driver: Option<String>,
+    /// Drivers in the order the config picks its default entry from those
+    /// chosen, for example `session` (guard `web`) before `token` (guard
+    /// `api`). A chosen driver not listed comes after the listed ones.
+    #[serde(default)]
+    pub default_order: Vec<String>,
     /// Only one of `drivers` can be chosen, for example the HTTP server. The
     /// CLI asks for a single choice and rejects a second.
     #[serde(default)]
@@ -83,6 +88,9 @@ pub struct Driver {
     /// Stub with the config lines of this driver. The package's config stub
     /// holds `{drivers}`, which becomes the fragments of the chosen drivers.
     pub config: Option<String>,
+    /// Stub with the entries this driver adds where the config stub holds
+    /// `{guards}`, for a config that lists two maps (guards and drivers).
+    pub guards: Option<String>,
     /// Name of this driver's entry in the config, when it differs from the
     /// driver name (a guard such as `api`, a connection such as `pgsql`).
     /// The `default_driver`, or else the first chosen driver, gives the
@@ -128,6 +136,7 @@ pub const DEPENDS_ON: &str = "{depends_on}";
 /// Placeholders of a config stub whose drivers have `config` fragments.
 /// `{default}` also works in the package's `env` lines.
 pub const DRIVERS: &str = "{drivers}";
+pub const GUARDS: &str = "{guards}";
 pub const DEFAULT: &str = "{default}";
 
 #[derive(Debug, Deserialize)]
@@ -244,13 +253,17 @@ impl Package {
         names
     }
 
-    /// Name the config gives its default entry: that of the `default_driver`
-    /// when it is among `names`, else of the first one.
+    /// Name the config gives its default entry: that of the first chosen
+    /// driver in `default_order`, else of the `default_driver` when it is
+    /// among `names`, else of the first one.
     fn default_entry<'a>(&'a self, names: &[&'a str]) -> &'a str {
         let default = self.install.default_driver.as_deref();
-        let main = names
+        let main = self
+            .install
+            .default_order
             .iter()
-            .find(|name| Some(**name) == default)
+            .find_map(|ordered| names.iter().find(|name| **name == ordered))
+            .or_else(|| names.iter().find(|name| Some(**name) == default))
             .or(names.first());
         let Some(main) = main else {
             return "";
@@ -275,13 +288,17 @@ impl Package {
     }
 
     fn render_config(&self, base: &str, names: &[&str]) -> String {
-        let fragments: Vec<&str> = names
-            .iter()
-            .filter_map(|name| self.install.drivers.get(*name)?.config.as_deref())
-            .map(|stub| self.stub(stub).trim_end())
-            .collect();
+        let join = |fragment: fn(&Driver) -> Option<&String>| -> String {
+            names
+                .iter()
+                .filter_map(|name| fragment(self.install.drivers.get(*name)?))
+                .map(|stub| self.stub(stub).trim_end())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
         base.replace(DEFAULT, self.default_entry(names))
-            .replace(DRIVERS, &fragments.join("\n"))
+            .replace(GUARDS, &join(|driver| driver.guards.as_ref()))
+            .replace(DRIVERS, &join(|driver| driver.config.as_ref()))
     }
 
     /// `.env.example` lines for `chosen` drivers: the package's own lines
@@ -928,6 +945,9 @@ fn load(name: &str, install: &Install, directory: &Path) -> Result<BTreeMap<Stri
         if let Some(stub) = &driver.config {
             stubs.push(stub);
         }
+        if let Some(stub) = &driver.guards {
+            stubs.push(stub);
+        }
         if let Some(entry) = &driver.entry
             && (entry.is_empty()
                 || entry.len() > 16
@@ -939,8 +959,16 @@ fn load(name: &str, install: &Install, directory: &Path) -> Result<BTreeMap<Stri
                 "driver `{driver_name}`: entry `{entry}` must be 1-16 characters of a-z, 0-9 or _"
             );
         }
+        if driver.guards.is_some() && install.config.is_none() {
+            bail!("driver `{driver_name}` has a guards fragment but the package has no `config`");
+        }
         if driver.config.is_some() && install.config.is_none() {
             bail!("driver `{driver_name}` has a config fragment but the package has no `config`");
+        }
+    }
+    for ordered in &install.default_order {
+        if !install.drivers.contains_key(ordered) {
+            bail!("default_order names `{ordered}`, which is not one of the drivers");
         }
     }
     if !install.drivers.is_empty() {
@@ -1019,6 +1047,16 @@ fn load(name: &str, install: &Install, directory: &Path) -> Result<BTreeMap<Stri
         && let Some(config) = &install.config
     {
         let text = &contents[&config.stub];
+        let guards = install
+            .drivers
+            .values()
+            .any(|driver| driver.guards.is_some());
+        if guards && !text.contains(GUARDS) {
+            bail!(
+                "config stub {} must contain `{GUARDS}` because drivers have guards fragments",
+                config.stub
+            );
+        }
         if !text.contains(DRIVERS) || !text.contains(DEFAULT) {
             bail!(
                 "config stub {} must contain `{DRIVERS}` and `{DEFAULT}` because drivers have config fragments",

@@ -94,9 +94,9 @@ impl From<S3DiskConfig> for StorageDiskConfig {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LocalDiskConfig {
-    root: Setting<String>,
-    url: Setting<String>,
-    visibility: Setting<Visibility>,
+    pub root: Setting<String>,
+    pub url: Setting<String>,
+    pub visibility: Setting<Visibility>,
 }
 
 impl LocalDiskConfig {
@@ -168,17 +168,17 @@ fn base_url(setting: &Setting<String>, allow_relative: bool) -> Result<Option<&s
 #[cfg(feature = "s3")]
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct S3DiskConfig {
-    bucket: Setting<String>,
-    region: Setting<String>,
-    endpoint: Setting<String>,
-    prefix: Setting<String>,
-    force_path_style: Setting<bool>,
-    access_key_id: Setting<String>,
-    secret_access_key: Setting<String>,
-    session_token: Setting<String>,
-    url: Setting<String>,
-    visibility: Setting<Visibility>,
-    multipart_part_size: Setting<u64>,
+    pub bucket: Setting<String>,
+    pub region: Setting<String>,
+    pub endpoint: Setting<String>,
+    pub prefix: Setting<String>,
+    pub force_path_style: Setting<bool>,
+    pub access_key_id: Setting<String>,
+    pub secret_access_key: Setting<String>,
+    pub session_token: Setting<String>,
+    pub url: Setting<String>,
+    pub visibility: Setting<Visibility>,
+    pub multipart_part_size: Setting<u64>,
 }
 
 #[cfg(feature = "s3")]

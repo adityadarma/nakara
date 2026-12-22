@@ -1,4 +1,6 @@
-    let config = config.store(
-        "file",
-        nakara::cache::FileStoreConfig::new().path(env::string("CACHE_PATH")),
-    );
+            (
+                "file".into(),
+                nakara::cache::CacheStoreConfig::File(nakara::cache::FileStoreConfig {
+                    path: env::string("CACHE_PATH").into(),
+                }),
+            ),

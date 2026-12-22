@@ -10,7 +10,7 @@ use crate::{HashDriver, HashError};
 /// Bcrypt settings. An unset cost uses `BcryptConfig::DEFAULT_COST`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BcryptConfig {
-    cost: Setting<u32>,
+    pub cost: Setting<u32>,
 }
 
 impl BcryptConfig {

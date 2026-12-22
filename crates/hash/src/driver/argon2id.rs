@@ -15,9 +15,9 @@ use crate::{HashDriver, HashError};
 /// the parameters are raised, and are replaced after a successful login.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Argon2idConfig {
-    memory_kib: Setting<u32>,
-    iterations: Setting<u32>,
-    parallelism: Setting<u32>,
+    pub memory_kib: Setting<u32>,
+    pub iterations: Setting<u32>,
+    pub parallelism: Setting<u32>,
 }
 
 impl Argon2idConfig {

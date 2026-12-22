@@ -35,8 +35,6 @@ const LIBRARY_MODULES: &str = "// nakara:modules:end";
 /// Kept out of git in a new application: build output, local secrets, and the
 /// default SQLite and local storage data.
 const GITIGNORE: &str = "/target\n.env\n*.db\n*.db-shm\n*.db-wal\n*.db.migrate.lock\n/storage\n";
-/// `src/main.rs` initializes logging, so the skeleton needs this feature.
-const SKELETON_FEATURE: &str = "logging";
 /// Profile used when the package providing the current one is removed.
 const FALLBACK_PROFILE: &str = "console";
 
@@ -240,8 +238,7 @@ fn pickable(graph: &Graph) -> Vec<String> {
 /// meaning as `NewProject::source`.
 pub fn new_catalog(base: &Path, source: &NakaraSource) -> Result<(Vec<String>, Vec<DriverChoice>)> {
     let source = source.clone().absolute(base)?;
-    let initial = BTreeSet::from([SKELETON_FEATURE.to_owned()]);
-    let manifest = project_manifest("nakara-catalog", "console", &source, &initial);
+    let manifest = project_manifest("nakara-catalog", "console", &source, &BTreeSet::new());
     let graph = resolve(&manifest, base)?;
     let all: BTreeSet<String> = graph.available().into_iter().map(str::to_owned).collect();
     let graph = resolve(&write_features(&manifest, &all)?, base)?;
@@ -301,7 +298,7 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     if root.exists() {
         bail!("project already exists: {}", root.display());
     }
-    let mut features = BTreeSet::from([SKELETON_FEATURE.to_owned()]);
+    let mut features = BTreeSet::new();
     features.extend(options.profile.feature().map(str::to_owned));
     features.extend(options.features);
     let source = options.source.absolute(parent)?;
@@ -333,16 +330,12 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
         include_str!("../../../crates/core/stubs/config/app.rs").into(),
     );
     changes.write(
-        "src/config/logging.rs",
-        include_str!("../../../crates/core/stubs/config/logging.rs").into(),
-    );
-    changes.write(
         "src/providers/mod.rs",
         include_str!("../../stubs/providers/mod.rs").into(),
     );
     changes.write(
         ".env.example",
-        "# Level and per-target directives, for example info,nakara_database=warn.\nLOG_LEVEL=info\n# compact, pretty, or json.\nLOG_FORMAT=compact\n# auto, always, or never.\nLOG_COLOR=auto\n# Generate with: openssl rand -base64 48 | tr -d '\\n'\nAPP_KEY=replace-with-a-random-secret-at-least-32-bytes\n# IANA timezone name, for example Asia/Jakarta. Defaults to UTC.\nAPP_TIMEZONE=UTC\n".into(),
+        "APP_KEY=replace-with-a-random-secret-at-least-32-bytes\nAPP_TIMEZONE=UTC\n".into(),
     );
     let (package, profile) = graph.profile(options.profile.name())?;
     changes.write("src/kernel.rs", package.stub(&profile.kernel).into());
@@ -417,11 +410,6 @@ pub fn add_features(
 }
 
 pub fn remove_features(root: &Path, removals: &[String], dry_run: bool) -> Result<Report> {
-    if removals.iter().any(|feature| feature == SKELETON_FEATURE) {
-        bail!(
-            "`{SKELETON_FEATURE}` is part of the generated application bootstrap and cannot be removed automatically"
-        );
-    }
     let mut changes = Changes::new(root);
     let manifest = read_manifest(&changes)?;
     let mut features = read_features(&manifest)?;

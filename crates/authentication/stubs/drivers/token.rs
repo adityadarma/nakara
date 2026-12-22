@@ -1,8 +1,10 @@
-    let config = config
-        .driver(
-            "token",
-            nakara::authentication::TokenDriverConfig::new()
-                .prefix(env::string("AUTH_TOKEN_PREFIX"))
-                .expiry(env::parse("AUTH_TOKEN_EXPIRY")),
-        )
-        .guard("api", "token", "users");
+            (
+                "token".into(),
+                nakara::authentication::DriverConfig::Token(
+                    nakara::authentication::TokenDriverConfig {
+                        prefix: env::string("AUTH_TOKEN_PREFIX").into(),
+                        expiry: env::parse("AUTH_TOKEN_EXPIRY").into(),
+                        ..Default::default()
+                    },
+                ),
+            ),

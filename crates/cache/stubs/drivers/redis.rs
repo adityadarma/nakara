@@ -1,6 +1,7 @@
-    let config = config.store(
-        "redis",
-        nakara::cache::RedisStoreConfig::new()
-            .connection(env::string("CACHE_REDIS_CONNECTION").default("cache"))
-            .prefix(env::string("CACHE_PREFIX")),
-    );
+            (
+                "redis".into(),
+                nakara::cache::CacheStoreConfig::Redis(nakara::cache::RedisStoreConfig {
+                    prefix: env::string("CACHE_PREFIX").into(),
+                    ..Default::default()
+                }),
+            ),

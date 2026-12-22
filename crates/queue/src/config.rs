@@ -13,17 +13,17 @@ use nakara_core::Setting;
 /// ```ignore
 /// QueueConfig::new(env::string("QUEUE_CONNECTION").default("redis"))
 ///     .job_timeout_secs(env::parse("QUEUE_JOB_TIMEOUT"))
-///     .connection("redis", RedisQueueConfig::new().connection(env::string("QUEUE_REDIS_CONNECTION")))
+///     .connection("redis", RedisQueueConfig::new().namespace(env::string("QUEUE_NAMESPACE")))
 ///     .connection("sync", QueueConnectionConfig::Memory)
 /// ```
 ///
 /// Validated when loaded; there is no fallback.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct QueueConfig {
     pub default: Setting<String>,
     pub connections: BTreeMap<String, QueueConnectionConfig>,
-    job_timeout: Setting<Duration>,
-    poll_interval: Setting<Duration>,
+    pub job_timeout: Setting<Duration>,
+    pub poll_interval: Setting<Duration>,
 }
 
 /// Worker settings with defaults filled in and checked.
@@ -189,8 +189,8 @@ impl From<DatabaseQueueConfig> for QueueConnectionConfig {
 /// connection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DatabaseQueueConfig {
-    connection: Setting<String>,
-    table: Setting<String>,
+    pub connection: Setting<String>,
+    pub table: Setting<String>,
 }
 
 impl DatabaseQueueConfig {
@@ -252,8 +252,8 @@ fn is_identifier(value: &str) -> bool {
 /// Settings of a `redis` queue connection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RedisQueueConfig {
-    connection: Setting<String>,
-    namespace: Setting<String>,
+    pub connection: Setting<String>,
+    pub namespace: Setting<String>,
 }
 
 impl RedisQueueConfig {
