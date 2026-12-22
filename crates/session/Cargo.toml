@@ -40,4 +40,4 @@ default_driver = "array"
 after = ["nakara-database", "nakara-redis"]
 config = { name = "session", stub = "config.rs" }
 provider = { name = "session", import = "use nakara::session::SessionProvider;", entry = "Box::new(SessionProvider::new(){depends_on})," }
-env = ["SESSION_DRIVER={default}", "SESSION_COOKIE_SECURE=false"]
+env = ["SESSION_DRIVER={default}", "SESSION_SECURE=false"]

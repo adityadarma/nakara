@@ -965,12 +965,21 @@ fn every_package_with_drivers_renders_a_config_for_each_driver() {
     for old in ["REDIS_DEFAULT_", "REDIS_CACHE_"] {
         assert!(!redis_config.contains(old), "{redis_config}");
     }
-    for (package, olds) in [
-        ("nakara-session", ["SESSION_DB_", "SESSION_REDIS_"]),
-        ("nakara-cache", ["CACHE_DB_", "CACHE_REDIS_"]),
-        ("nakara-queue", ["QUEUE_DB_", "QUEUE_REDIS_"]),
-        ("nakara-schedule", ["SCHEDULE_REDIS_", "SCHEDULE_DB_"]),
-    ] {
+    let cases: [(&str, &[&str]); 4] = [
+        (
+            "nakara-session",
+            &[
+                "SESSION_DB_",
+                "SESSION_REDIS_",
+                "SESSION_FILES_",
+                "SESSION_COOKIE_",
+            ],
+        ),
+        ("nakara-cache", &["CACHE_DB_", "CACHE_REDIS_"]),
+        ("nakara-queue", &["QUEUE_DB_", "QUEUE_REDIS_"]),
+        ("nakara-schedule", &["SCHEDULE_REDIS_", "SCHEDULE_DB_"]),
+    ];
+    for (package, olds) in cases {
         let package = graph.get(package).unwrap();
         for name in package.install.drivers.keys() {
             let config = package.config_stub(&[name]).unwrap();
