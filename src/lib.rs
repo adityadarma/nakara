@@ -73,7 +73,7 @@ pub mod prelude {
         Json, Routes, ServeCommand, ServerConfig, controller,
     };
     #[cfg(feature = "logging")]
-    pub use crate::logging::LoggingConfig;
+    pub use crate::logging::{LogColor, LogFormat, LoggingConfig};
     #[cfg(feature = "mail")]
     pub use crate::mail::{MailConfig, MailManager, MailMessage, MailProvider};
     #[cfg(feature = "queue")]

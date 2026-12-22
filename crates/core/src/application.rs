@@ -204,11 +204,16 @@ impl Application {
             .map_err(|error| crate::FrameworkError::Configuration(format!("logging: {error}")))
     }
 
-    /// Installs the configured subscriber. A subscriber already installed by
-    /// an embedding process is accepted by `nakara-logging`.
+    /// Installs the configured subscriber, with timestamps in the timezone of
+    /// `ApplicationConfig`. A subscriber already installed by an embedding
+    /// process is accepted by `nakara-logging`.
     pub fn init_logging(&self) -> Result<()> {
         let config = self.config::<nakara_logging::LoggingConfig>()?;
-        nakara_logging::init(&config)
+        let timezone = self
+            .config::<ApplicationConfig>()?
+            .timezone_value()
+            .map_err(crate::FrameworkError::Configuration)?;
+        nakara_logging::init(&config, timezone)
             .map_err(|error| crate::FrameworkError::Configuration(format!("logging: {error}")))
     }
 }

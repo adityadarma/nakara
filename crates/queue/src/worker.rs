@@ -17,7 +17,7 @@ use crate::{Claim, Envelope, JobError, JobHandler, Outcome, Queue, unix_millis};
 pub(crate) const LEASE_GRACE: Duration = Duration::from_secs(30);
 
 /// `tracing` target of the per-attempt job events, for example
-/// `RUST_LOG=nakara_queue::job=info`.
+/// `LOG_LEVEL=info,nakara_queue::job=info`.
 pub const JOB_EVENTS: &str = "nakara_queue::job";
 
 /// Runs jobs from one `Queue`: each attempt in its own task with a timeout,

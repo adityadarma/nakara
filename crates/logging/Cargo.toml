@@ -10,5 +10,10 @@ description = "Logging setup (tracing) for the Nakara framework."
 keywords = ["logging", "tracing", "framework"]
 categories = ["development-tools::debugging"]
 [dependencies]
+chrono.workspace=true
+chrono-tz.workspace=true
 tracing.workspace=true
 tracing-subscriber.workspace=true
+
+[dev-dependencies]
+serde_json.workspace=true

@@ -5,5 +5,6 @@
 
 nakara::core::configs![
     app::app,
+    logging::logging,
     // nakara:configs:end
 ];

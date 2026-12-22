@@ -333,12 +333,16 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
         include_str!("../../../crates/core/stubs/config/app.rs").into(),
     );
     changes.write(
+        "src/config/logging.rs",
+        include_str!("../../../crates/core/stubs/config/logging.rs").into(),
+    );
+    changes.write(
         "src/providers/mod.rs",
         include_str!("../../stubs/providers/mod.rs").into(),
     );
     changes.write(
         ".env.example",
-        "RUST_LOG=info\n# Generate with: openssl rand -base64 48 | tr -d '\\n'\nAPP_KEY=replace-with-a-random-secret-at-least-32-bytes\n# IANA timezone name, for example Asia/Jakarta. Defaults to UTC.\nAPP_TIMEZONE=UTC\n".into(),
+        "# Level and per-target directives, for example info,nakara_database=warn.\nLOG_LEVEL=info\n# compact, pretty, or json.\nLOG_FORMAT=compact\n# auto, always, or never.\nLOG_COLOR=auto\n# Generate with: openssl rand -base64 48 | tr -d '\\n'\nAPP_KEY=replace-with-a-random-secret-at-least-32-bytes\n# IANA timezone name, for example Asia/Jakarta. Defaults to UTC.\nAPP_TIMEZONE=UTC\n".into(),
     );
     let (package, profile) = graph.profile(options.profile.name())?;
     changes.write("src/kernel.rs", package.stub(&profile.kernel).into());

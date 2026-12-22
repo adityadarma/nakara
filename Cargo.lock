@@ -3106,6 +3106,9 @@ dependencies = [
 name = "nakara-logging"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
+ "serde_json",
  "tracing",
  "tracing-subscriber",
 ]

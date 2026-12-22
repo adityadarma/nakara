@@ -23,7 +23,7 @@ A modular web and background-job framework for Rust. Every feature is its own cr
 | View | `nakara-view` | MiniJinja templates, optional HTML responses |
 | Redis | `nakara-redis` | Named Redis connections shared by cache, session, queue |
 | Hash / Crypt | `nakara-hash`, `nakara-crypt` | Argon2id, bcrypt, scrypt; AES-256-GCM encryption |
-| Logging | `nakara-logging` | `tracing` setup |
+| Logging | `nakara-logging` | `tracing` setup: `compact`, `pretty`, and `json` formats, one line per request |
 | CLI | `nakara-cli` | Project manager (`nakara` binary) |
 
 Applications depend on the `nakara` facade crate and pick features by name (`http`, `database-sqlite`, `queue`, `redis`, ..., or `full`). Only `nakara::core` is always present. Feature crates do not depend on each other, and a worker-only build contains no Axum or HTTP code. See [`docs/architecture.md`](docs/architecture.md).

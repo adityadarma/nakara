@@ -118,7 +118,7 @@ async fn invalid_logging_config_fails_during_bootstrap() {
         .config(|| {
             Ok::<_, String>(nakara_logging::LoggingConfig {
                 filter: "[".into(),
-                json: false,
+                ..Default::default()
             })
         })
         .build()

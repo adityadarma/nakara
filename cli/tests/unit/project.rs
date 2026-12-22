@@ -298,7 +298,7 @@ fn config_registry_is_one_list_and_rejects_the_old_format() {
     let config = project.join("src/config/mod.rs");
     // One `module::loader` line per config, in install order.
     assert!(read(&config).ends_with(
-        "nakara::core::configs![\n    app::app,\n    server::server,\n    redis::redis,\n    cache::cache,\n    // nakara:configs:end\n];\n"
+        "nakara::core::configs![\n    app::app,\n    logging::logging,\n    server::server,\n    redis::redis,\n    cache::cache,\n    // nakara:configs:end\n];\n"
     ));
     let before = read(&config);
     add_features(&project, &strings(&["cache"]), &[], false).unwrap();
