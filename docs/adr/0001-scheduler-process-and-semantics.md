@@ -153,7 +153,7 @@ On SIGINT/SIGTERM, `schedule:work` stops evaluating new ticks, waits for in-flig
 
 After this ADR is accepted:
 
-- add `examples/scheduler`, with only the features it explicitly uses and no `http`, `axum`, or `hyper` dependency;
+- support a scheduler-only application (`nakara new --profile scheduler`) with only the features it explicitly uses and no `http`, `axum`, or `hyper` dependency;
 - add CI checks proving `nakara-schedule` pulls in no other framework crate except `nakara-core`, and that unrelated facade feature combinations do not pull in the scheduler;
 - add explicit `src/schedules/mod.rs` and `ApplicationSchedules`;
 - test expression/timezone/DST with an injected clock;

@@ -57,14 +57,6 @@ cargo run -- migrate
 cargo run -- serve
 ```
 
-Or run the example application, which uses SQLite and needs no other service:
-
-```bash
-cargo run --manifest-path examples/full/Cargo.toml     # serve on http://127.0.0.1:3000/health
-```
-
-`examples/worker` is a queue worker without HTTP, and `examples/scheduler` is a scheduler without HTTP.
-
 ## CLI
 
 The `nakara` binary manages projects. It is separate from the application and never runs application code.
@@ -102,7 +94,7 @@ Run `cargo run -- list` to see the commands your application includes.
 Generators place files inside a module or at the top level:
 
 ```bash
-cd examples/full    # generators run from the application root
+cd blog    # generators run from the application root
 cargo run -- make:service --module blog --single                # modules/blog/service.rs
 cargo run -- make:service PostPublisher --module blog --folder  # modules/blog/services/post_publisher.rs
 cargo run -- make:service Mailer                                # src/services/mailer.rs
@@ -131,8 +123,6 @@ Generated code is plain Rust. Registration is explicit and sits above `// nakara
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features
 cargo test --workspace --all-features
-cargo test --manifest-path examples/full/Cargo.toml
-cargo test --manifest-path examples/worker/Cargo.toml
 ```
 
 Redis tests read `NAKARA_TEST_REDIS_URL`. CI is in `.github/workflows/ci.yml`.

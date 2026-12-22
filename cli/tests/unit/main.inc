@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn finds_the_application_only_from_its_own_root() {
     let root = std::env::temp_dir().join(format!("nakara-cli-layout-{}", std::process::id()));
-    let app = root.join("examples/full");
+    let app = root.join("apps/blog");
     fs::create_dir_all(app.join("src")).unwrap();
     fs::write(app.join("Cargo.toml"), "[package]\nname = \"app\"\n").unwrap();
     fs::write(app.join("src/main.rs"), "fn main() {}\n").unwrap();

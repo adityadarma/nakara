@@ -16,8 +16,6 @@ A task is complete only when its acceptance criteria and its own tests pass. Eve
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features
 cargo test --workspace --all-features
-cargo test --manifest-path examples/full/Cargo.toml
-cargo test --manifest-path examples/worker/Cargo.toml
 ```
 
 ## Phase 1: lifecycle and security correctness
@@ -92,7 +90,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 **Work:**
 - Add `DatabaseProvider` to `nakara-database`.
 - In `init`, load `DatabaseConfig`, call `open`, and bind `Connections`, the unnamed default `DatabaseConnection`, and named connections.
-- Register it in `examples/full/src/providers/mod.rs` and `examples/worker/src/providers/mod.rs`.
+- Register it in the application's `src/providers/mod.rs`.
 - Remove duplicated database bootstrap functions from both kernels.
 - Keep migration commands as a documented lightweight exception that opens the default connection directly before the application lifecycle.
 
@@ -128,7 +126,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 - Keep non-HTTP crates independent of `nakara-http`.
 
 **Acceptance:**
-- `providers::all()` reads the same conceptually in HTTP and worker examples.
+- `providers::all()` reads the same conceptually in HTTP and worker applications.
 - Redis/cache/queue crates still contain no HTTP dependency.
 - Route-bearing application modules remain separable by feature.
 
@@ -155,7 +153,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 **Work:**
 - Use Redis connection names `default` and `cache`, each with independent env prefixes/settings.
 - Distinguish a named connection from a logical database number.
-- Update queue/cache/session examples and `.env.example`.
+- Update the queue/cache/session config stubs and `.env.example`.
 
 **Acceptance:**
 - Tests build default and cache clients with different hosts/credentials/databases.
@@ -168,7 +166,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 
 **Work:**
 - Let driver factories access application `Config`, or define another typed extension-config mechanism.
-- Move DynamoDB table/region/endpoint parsing into a `DynamoDbSessionConfig` loader under `examples/full/src/config/`.
+- Move DynamoDB table/region/endpoint parsing into a `DynamoDbSessionConfig` loader under the application's `src/config/`.
 - Apply the same mechanism to custom session, cache, and queue drivers.
 - Factories must construct services only; they must not read environment variables.
 
@@ -253,11 +251,11 @@ cargo test --manifest-path examples/worker/Cargo.toml
 
 **Completed:**
 - `nakara::core::configs![module::loader, ...]` expands to `pub mod module;` and `pub fn register(builder)`, so `src/config/mod.rs` lists each config once. Attributes such as `#[cfg(feature = "dynamodb")]` apply to the module and its registration.
-- The CLI skeleton, `nakara add`/`remove`, and `examples/full` and `examples/worker` use it; `add` stops with a message on a config registry in the old `mod` + `register` format.
+- The CLI skeleton and `nakara add`/`remove` use it; `add` stops with a message on a config registry in the old `mod` + `register` format.
 - `src/lib.rs` keeps plain `pub mod` lines: it has no second list to keep in sync.
 
 **Acceptance:**
-- CLI tests check the generated list and its install order, idempotent `add`, and the old-format error; the examples compile with and without the `dynamodb` feature.
+- CLI tests check the generated list and its install order, idempotent `add`, and the old-format error.
 
 ### [x] PKG-001 — Keep install stubs in the crates that own them (P2)
 
@@ -315,7 +313,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
   - authentication without session and authentication+session;
   - database only, Redis only, HTTP only, full.
 - Keep worker’s “no Axum/hyper/nakara-http” check.
-- Add compile tests from a consumer’s perspective for key public APIs. (The `tests/consumer` crate that did this was removed later; `examples/*` and the CLI-generated projects now cover the facade from outside.)
+- Add compile tests from a consumer’s perspective for key public APIs. (The `tests/consumer` crate that did this was removed later; the CLI-generated projects now cover the facade from outside.)
 
 **Acceptance:**
 - `cfg(not(feature = ...))` tests execute in CI.
@@ -385,7 +383,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 **Acceptance:**
 - Memory, SQLite, PostgreSQL 16, and MariaDB 10.11 tests remove expired sessions across several batches and keep live ones and only those; the server tests fail when pointed at an unreachable server, so they are not skipped silently.
 - File tests remove expired, corrupt, and abandoned files, keep foreign files and writes in progress, restore a session renewed during pruning, and keep every session when renewals run concurrently with a prune.
-- `examples/full session:prune` removed 2,500 expired rows and kept the live one.
+- `session:prune` removed 2,500 expired rows and kept the live one.
 
 ### [x] OBS-001 — Add queue metrics and health (P2)
 
@@ -422,7 +420,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 - Create and approve [`adr/0001-scheduler-process-and-semantics.md`](adr/0001-scheduler-process-and-semantics.md) before code: schedule definitions, overlap prevention, leader election/locks, timezone/DST semantics, missed runs, and shutdown.
 - Keep `nakara-schedule` dependent on `nakara-core` only; optional lock/storage implementations use external libraries behind features, never other framework modules. Support a manually configured IANA timezone as the application default and a per-task override.
 - Define `schedule:run`, `schedule:work`, and how commands select scheduler modules using CORE-001.
-- Add `examples/scheduler` or extend `examples/worker` only after the contract is accepted.
+- Add a scheduler-only application only after the contract is accepted.
 
 **Completed:**
 - ADR-0001 was reviewed and accepted before implementation. `nakara-schedule` depends only on `nakara-core`; optional Redis coordination depends on the external `redis` library, not `nakara-redis`.
@@ -430,7 +428,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 - Five-field minute cron supports wildcard/list/range/step and month/weekday names. `ScheduleConfig` has a manual IANA application timezone (UTC default), and every task can override it. Spring gaps skip; fall-back duplicate minutes run twice.
 - Overlap is allowed by default; `without_overlapping` uses a renewable owner-token lease. `on_one_server` uses retained per-occurrence claims and requires a distributed store. Timeout/panic/error isolation, UUID v4 correlation, bounded in-process catch-up, safe telemetry, injected clocks, and graceful shutdown are implemented.
 - Stores: process-local `array`; Redis with `SET NX PX` and owner-checked Lua renew/release. Custom stores use `ScheduleStore`/`ScheduleStoreContext` and typed app config without framework coupling.
-- Facade feature `schedule`, Redis feature propagation, package-owned CLI stubs, `nakara new --profile scheduler`, public consumer contract, and `examples/scheduler` were added.
+- Facade feature `schedule`, Redis feature propagation, package-owned CLI stubs, `nakara new --profile scheduler`, and the public consumer contract were added.
 
 **Acceptance:**
 - Scheduler-only example and generated scheduler profile compile without HTTP or unrelated framework crates; CI checks both dependency trees and feature combinations.
@@ -468,7 +466,7 @@ cargo test --manifest-path examples/worker/Cargo.toml
 - `crates/storage`: `Storage` contract, `StorageConfig`/`StorageManager`/`StorageProvider` (default disk bound as `Arc<dyn Storage>`, active in every execution mode), `StorageProvider::extend` for custom drivers with `DiskContext::app_config`, typed `StorageError`/`StorageErrorKind` with redacted messages.
 - `local`: shared path normalization (`path.rs`), symlinks rejected on every component, listing never follows symlinks, atomic `.nakara-tmp-<uuid>` + rename writes.
 - `s3` (feature `s3`): lazy AWS SDK client, explicit credentials or the default provider chain, validated http/https endpoint without credentials/query/fragment, path-style, prefix isolation, `list_objects_v2` pagination, encoded copy source, move as copy+delete; errors are always `Backend`/`NotFound` without SDK text; `Debug` redacts credentials.
-- Facade features `storage` and `storage-s3`; package-owned `stubs/config.rs` and install metadata; `examples/full` wiring with optional `s3` feature; consumer contract; CI feature matrix; CLI roundtrip.
+- Facade features `storage` and `storage-s3`; package-owned `stubs/config.rs` and install metadata; optional `s3` feature; consumer contract; CI feature matrix; CLI roundtrip.
 - Tests: local operations, atomic replacement, traversal, symlink escape, root isolation, concurrency; in-process S3 protocol mock (real signed SDK requests) for every operation, prefixes, pagination, metadata, missing objects, and secret-free errors; opt-in `live_s3_bucket_when_configured` (`NAKARA_TEST_S3_BUCKET`) against a real bucket using a random `nakara-storage-test/<uuid>/` prefix with cleanup on failure.
 - Docs: README *Storage*, feature table, dependency direction; `docs/architecture.md`; `docs/packages.md`.
 

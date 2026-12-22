@@ -588,9 +588,6 @@ framework/
 │   │
 │   └── database-paginate/
 │       └── src/lib.rs
-│
-└── examples/
-    └── blog/
 ```
 
 ### Dependency direction
