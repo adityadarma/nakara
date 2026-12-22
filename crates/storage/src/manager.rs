@@ -51,6 +51,7 @@ pub struct StorageManager {
     default: String,
     disks: HashMap<String, Arc<dyn Storage>>,
     kinds: HashMap<String, String>,
+    unavailable: HashMap<String, String>,
 }
 
 impl StorageManager {
@@ -74,7 +75,16 @@ impl StorageManager {
         self.disks.get(name).cloned()
     }
 
+    /// The disk `name`. A disk other than the default whose settings are
+    /// invalid is `Unavailable` with the reason, not a boot failure.
     pub fn disk(&self, name: &str) -> std::result::Result<Arc<dyn Storage>, NamedResourceError> {
+        if let Some(reason) = self.unavailable.get(name) {
+            return Err(NamedResourceError::unavailable(
+                "storage disk",
+                name,
+                reason.clone(),
+            ));
+        }
         self.get(name)
             .ok_or_else(|| NamedResourceError::not_defined("storage disk", name))
     }
@@ -83,6 +93,7 @@ impl StorageManager {
         self.kinds.get(name).map(String::as_str)
     }
 
+    /// Names of the disks that opened, sorted.
     pub fn names(&self) -> Vec<&str> {
         let mut names: Vec<&str> = self.disks.keys().map(String::as_str).collect();
         names.sort_unstable();
@@ -116,40 +127,59 @@ impl StorageManagerBuilder {
     }
 
     pub fn build(self, container: &Container) -> Result<StorageManager, String> {
-        if let Some(error) = self.errors.into_iter().next() {
-            return Err(error);
+        if let Some(error) = self.errors.first() {
+            return Err(error.clone());
         }
         self.config.validate()?;
+        let default = self.config.default_name()?.to_owned();
         let mut disks = HashMap::new();
         let mut kinds = HashMap::new();
+        let mut unavailable = HashMap::new();
         for (name, config) in &self.config.disks {
             kinds.insert(name.clone(), config.kind().to_owned());
-            let disk: Arc<dyn Storage> = match config {
-                StorageDiskConfig::Local(local) => Arc::new(
-                    LocalStorage::from_config(local)
-                        .map_err(|error| format!("disk `{name}`: {error}"))?,
-                ),
-                #[cfg(feature = "s3")]
-                StorageDiskConfig::S3(_) => {
-                    crate::S3Storage::factory(&DiskContext::new(name, config, container))?
+            match self.open(name, config, container) {
+                Ok(disk) => {
+                    disks.insert(name.clone(), disk);
                 }
-                StorageDiskConfig::Custom(kind) => {
-                    let factory = self.factories.get(kind).ok_or_else(|| {
-                        format!(
-                            "disk `{name}`: no driver registered for kind `{kind}`; register one with StorageProvider::extend"
-                        )
-                    })?;
-                    factory(&DiskContext::new(name, config, container))
-                        .map_err(|error| format!("disk `{name}`: {error}"))?
+                Err(error) if *name != default => {
+                    unavailable.insert(name.clone(), error);
                 }
-            };
-            disks.insert(name.clone(), disk);
+                Err(error) => return Err(error),
+            }
         }
         Ok(StorageManager {
-            default: self.config.default_name()?.to_owned(),
+            default,
             disks,
             kinds,
+            unavailable,
         })
+    }
+
+    fn open(
+        &self,
+        name: &str,
+        config: &StorageDiskConfig,
+        container: &Container,
+    ) -> Result<Arc<dyn Storage>, String> {
+        let wrap = |error: String| format!("disk `{name}`: {error}");
+        config.validate().map_err(wrap)?;
+        match config {
+            StorageDiskConfig::Local(local) => Ok(Arc::new(
+                LocalStorage::from_config(local).map_err(|error| wrap(error.to_string()))?,
+            )),
+            #[cfg(feature = "s3")]
+            StorageDiskConfig::S3(_) => {
+                crate::S3Storage::factory(&DiskContext::new(name, config, container)).map_err(wrap)
+            }
+            StorageDiskConfig::Custom(kind) => {
+                let factory = self.factories.get(kind).ok_or_else(|| {
+                    wrap(format!(
+                        "no driver registered for kind `{kind}`; register one with StorageProvider::extend"
+                    ))
+                })?;
+                factory(&DiskContext::new(name, config, container)).map_err(wrap)
+            }
+        }
     }
 }
 

@@ -33,18 +33,23 @@ impl StorageConfig {
     }
 }
 
+/// Checks every disk name and the default disk's settings. The settings of
+/// the other disks are checked when `StorageManager` opens them, and a
+/// failure there makes only that disk unavailable, so an `s3` disk without a
+/// bucket does not stop an application that uses `local`.
 impl nakara_core::Configuration for StorageConfig {
     fn validate(&self) -> Result<(), String> {
-        for (name, disk) in &self.disks {
+        for name in self.disks.keys() {
             if !is_name(name) {
                 return Err(format!(
                     "disk name `{name}` must be 1-32 characters of a-z, 0-9, or _"
                 ));
             }
-            disk.validate()
-                .map_err(|error| format!("disk `{name}`: {error}"))?;
         }
-        self.default_name().map(|_| ())
+        let default = self.default_name()?;
+        self.disks[default]
+            .validate()
+            .map_err(|error| format!("disk `{default}`: {error}"))
     }
 }
 
@@ -66,7 +71,7 @@ impl StorageDiskConfig {
         }
     }
 
-    fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), String> {
         match self {
             Self::Local(config) => config.validate(),
             #[cfg(feature = "s3")]

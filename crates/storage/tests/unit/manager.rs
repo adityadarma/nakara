@@ -53,3 +53,66 @@ fn builds_named_local_and_custom_disks() {
         Err(NamedResourceError::NotDefined { .. })
     ));
 }
+
+#[cfg(feature = "s3")]
+#[test]
+fn an_invalid_disk_that_is_not_the_default_is_unavailable_not_a_boot_failure() {
+    use crate::S3DiskConfig;
+
+    let config = StorageConfig::new("local")
+        .disk("local", LocalDiskConfig::new())
+        .disk("s3", S3DiskConfig::new(""));
+    let manager = StorageManager::builder(config)
+        .build(&Container::new())
+        .unwrap();
+    assert_eq!(manager.names(), ["local"]);
+    assert_eq!(manager.kind("s3"), Some("s3"));
+    assert!(manager.disk("local").is_ok());
+    let error = match manager.disk("s3") {
+        Err(NamedResourceError::Unavailable { name, reason, .. }) => (name, reason),
+        _ => panic!("s3 disk should be unavailable"),
+    };
+    assert_eq!(error.0, "s3");
+    assert!(error.1.contains("bucket"), "{}", error.1);
+    assert!(matches!(
+        manager.disk("missing"),
+        Err(NamedResourceError::NotDefined { .. })
+    ));
+}
+
+#[cfg(feature = "s3")]
+#[test]
+fn an_invalid_default_disk_fails_the_build() {
+    use crate::S3DiskConfig;
+
+    let config = StorageConfig::new("s3").disk("s3", S3DiskConfig::new(""));
+    let error = StorageManager::builder(config)
+        .build(&Container::new())
+        .err()
+        .unwrap();
+    assert!(
+        error.contains("disk `s3`") && error.contains("bucket"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_custom_disk_without_a_driver_is_unavailable_unless_it_is_the_default() {
+    let config = StorageConfig::new("local")
+        .disk("local", LocalDiskConfig::new())
+        .disk("custom", StorageDiskConfig::Custom("memory_object".into()));
+    let manager = StorageManager::builder(config)
+        .build(&Container::new())
+        .unwrap();
+    assert!(matches!(
+        manager.disk("custom"),
+        Err(NamedResourceError::Unavailable { .. })
+    ));
+    let config = StorageConfig::new("custom")
+        .disk("custom", StorageDiskConfig::Custom("memory_object".into()));
+    assert!(
+        StorageManager::builder(config)
+            .build(&Container::new())
+            .is_err()
+    );
+}

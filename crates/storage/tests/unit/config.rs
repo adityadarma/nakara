@@ -96,3 +96,20 @@ fn s3_settings_validate_and_debug_redacts_credentials() {
             .is_err()
     );
 }
+
+#[cfg(feature = "s3")]
+#[test]
+fn only_the_default_disk_settings_are_checked_with_the_config() {
+    let invalid = || S3DiskConfig::new("");
+    let config = StorageConfig::new("local")
+        .disk("local", LocalDiskConfig::new())
+        .disk("s3", invalid());
+    assert!(config.validate().is_ok());
+    let config = StorageConfig::new("s3").disk("s3", invalid());
+    let error = config.validate().unwrap_err();
+    assert!(error.starts_with("disk `s3`:"), "{error}");
+    let config = StorageConfig::new("local")
+        .disk("local", LocalDiskConfig::new())
+        .disk("Bad Name", LocalDiskConfig::new());
+    assert!(config.validate().is_err());
+}
