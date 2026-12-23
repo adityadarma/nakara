@@ -139,7 +139,7 @@ impl<M, E> ModelQuery<M, E> {
     /// Applies an equality filter from an HTTP query parameter only when its
     /// field appears in `allowed`. Request text can therefore never become an
     /// arbitrary SQL identifier.
-    pub fn where_allowed_equal<C>(
+    pub fn where_allowed_eq<C>(
         self,
         field: &str,
         value: impl Into<crate::QueryValue>,
@@ -154,7 +154,7 @@ impl<M, E> ModelQuery<M, E> {
             .ok_or_else(|| {
                 DatabaseError::Configuration(format!("filter `{field}` is not allowed"))
             })?;
-        self.where_equal(column, value)
+        self.where_eq(column, value)
     }
 
     /// Applies `sort` from an HTTP query parameter using a typed allowlist.

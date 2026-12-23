@@ -309,7 +309,6 @@ pub trait Conditions: Sized {
     /// Adds `column = value` to the query.
     ///
     /// Example: `.where_eq("status", "active")?`.
-    /// See also [`Conditions::where_is`] for a longer spelling.
     fn where_eq<T>(self, column: impl AsRef<str>, value: T) -> Result<Self>
     where
         T: Into<QueryValue>,
@@ -325,25 +324,6 @@ pub trait Conditions: Sized {
         self.or_where_compare(column, Comparison::Eq, value)
     }
 
-    /// Adds `column = value` to the query.
-    ///
-    /// This is the descriptive form of [`Conditions::where_eq`]. Example:
-    /// `.where_equal("status", "active")?`.
-    fn where_equal<T>(self, column: impl AsRef<str>, value: T) -> Result<Self>
-    where
-        T: Into<QueryValue>,
-    {
-        self.where_eq(column, value)
-    }
-
-    /// Adds `OR column = value` to the query.
-    fn or_where_equal<T>(self, column: impl AsRef<str>, value: T) -> Result<Self>
-    where
-        T: Into<QueryValue>,
-    {
-        self.or_where_eq(column, value)
-    }
-
     /// Adds `column != value` to the query.
     ///
     /// Example: `.where_ne("status", "banned")?`.
@@ -354,14 +334,6 @@ pub trait Conditions: Sized {
         self.where_compare(column, Comparison::NotEq, value)
     }
 
-    /// Adds `column != value` to the query.
-    fn where_not_equal<T>(self, column: impl AsRef<str>, value: T) -> Result<Self>
-    where
-        T: Into<QueryValue>,
-    {
-        self.where_ne(column, value)
-    }
-
     /// Adds `column > value` to the query.
     ///
     /// Example: `.where_gt("score", 80)?`.
@@ -370,14 +342,6 @@ pub trait Conditions: Sized {
         T: Into<QueryValue>,
     {
         self.where_compare(column, Comparison::GreaterThan, value)
-    }
-
-    /// Adds `column > value` to the query.
-    fn where_greater_than<T>(self, column: impl AsRef<str>, value: T) -> Result<Self>
-    where
-        T: Into<QueryValue>,
-    {
-        self.where_gt(column, value)
     }
 
     /// Adds `column >= value` to the query.
@@ -391,14 +355,6 @@ pub trait Conditions: Sized {
         self.where_compare(column, Comparison::GreaterOrEqual, value)
     }
 
-    /// Adds `column >= value` to the query.
-    fn where_greater_than_or_equal<T>(self, column: impl AsRef<str>, value: T) -> Result<Self>
-    where
-        T: Into<QueryValue>,
-    {
-        self.where_gte(column, value)
-    }
-
     /// Adds `column < value` to the query.
     ///
     /// Example: `.where_lt("age", 65)?`.
@@ -407,14 +363,6 @@ pub trait Conditions: Sized {
         T: Into<QueryValue>,
     {
         self.where_compare(column, Comparison::LessThan, value)
-    }
-
-    /// Adds `column < value` to the query.
-    fn where_less_than<T>(self, column: impl AsRef<str>, value: T) -> Result<Self>
-    where
-        T: Into<QueryValue>,
-    {
-        self.where_lt(column, value)
     }
 
     /// Adds `column <= value` to the query.
@@ -426,14 +374,6 @@ pub trait Conditions: Sized {
         T: Into<QueryValue>,
     {
         self.where_compare(column, Comparison::LessOrEqual, value)
-    }
-
-    /// Adds `column <= value` to the query.
-    fn where_less_than_or_equal<T>(self, column: impl AsRef<str>, value: T) -> Result<Self>
-    where
-        T: Into<QueryValue>,
-    {
-        self.where_lte(column, value)
     }
 
     fn where_group<F>(self, build: F) -> Result<Self>

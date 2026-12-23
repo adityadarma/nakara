@@ -139,14 +139,14 @@ macro_rules! constrain {
         /// Adds `column = value` to the related-model preload query.
         /// Constraints compose, so it can be combined with `order_by` and
         /// nested preload calls.
-        pub fn where_equal(
+        pub fn where_eq(
             self,
             column: impl AsRef<str>,
             value: impl Into<QueryValue>,
         ) -> DatabaseResult<Self> {
             let column = column.as_ref().to_owned();
             let value = value.into();
-            Ok(self.constrain(move |query| query.where_equal(&column, value.clone())))
+            Ok(self.constrain(move |query| query.where_eq(&column, value.clone())))
         }
 
         /// Orders the related-model preload query by a validated column name.

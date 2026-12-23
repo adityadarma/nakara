@@ -269,7 +269,7 @@ async fn builder_compiles_binds_and_executes_selects() {
         .unwrap()
         .select(["id", "name"])
         .unwrap()
-        .where_equal("status", "active")
+        .where_eq("status", "active")
         .unwrap()
         .order_by("created_at", Order::Desc)
         .unwrap();
@@ -286,7 +286,7 @@ async fn builder_compiles_binds_and_executes_selects() {
         database
             .table("users")
             .unwrap()
-            .where_equal("status", "active")
+            .where_eq("status", "active")
             .unwrap()
             .count()
             .await
@@ -298,7 +298,7 @@ async fn builder_compiles_binds_and_executes_selects() {
         !database
             .table("users")
             .unwrap()
-            .where_equal("status", "missing")
+            .where_eq("status", "missing")
             .unwrap()
             .exists()
             .await
@@ -344,7 +344,7 @@ async fn model_query_bulk_mutations_reuse_filters_without_hooks() {
 
     let updated = User::query_on(database.clone())
         .unwrap()
-        .where_equal("status", "inactive")
+        .where_eq("status", "inactive")
         .unwrap()
         .bulk_update()
         .unwrap()
@@ -357,7 +357,7 @@ async fn model_query_bulk_mutations_reuse_filters_without_hooks() {
 
     let deleted = User::query_on(database.clone())
         .unwrap()
-        .where_equal("status", "archived")
+        .where_eq("status", "archived")
         .unwrap()
         .bulk_delete()
         .unwrap()
@@ -373,7 +373,7 @@ async fn http_allowlists_reject_unknown_filter_and_sort_fields() {
     let database = database().await;
     let users = User::query_on(database)
         .unwrap()
-        .where_allowed_equal("status", "active", &[UserColumn::Status])
+        .where_allowed_eq("status", "active", &[UserColumn::Status])
         .unwrap()
         .order_by_allowed(Some("-created_at"), &[UserColumn::CreatedAt])
         .unwrap()
@@ -400,7 +400,7 @@ async fn query_observer_counts_repeated_query_shapes() {
             for _ in 0..2 {
                 User::query_on(database.clone())
                     .unwrap()
-                    .where_equal("status", "active")
+                    .where_eq("status", "active")
                     .unwrap()
                     .get()
                     .await
