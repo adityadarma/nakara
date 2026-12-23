@@ -163,7 +163,7 @@ Defaults belong to the framework, not to your config files. A config file sets o
 A few configs have a complete fallback, used when the application registers no loader at all: `ApplicationConfig` (no key, `UTC`), `ServerConfig`, `DatabaseConfig`, `HashConfig`, `ScheduleConfig`, and `LoggingConfig`. A registered loader always replaces the fallback. Configs whose content is a list that only the application can know, such as `AuthConfig` or `RedisConfig`, have no fallback. Asking for one that is not registered fails with:
 
 ```text
-config `nakara_redis::RedisConfig` is not registered; add `.config(..)` for it in the application
+configuration error: config `nakara_redis::RedisConfig` is not registered; add `.config(..)` for it in the application
 ```
 
 ## Loading and validation
@@ -172,7 +172,7 @@ Config loaders run lazily:
 
 1. A service asks for its config, for example `ctx.config::<DatabaseConfig>()` in a provider.
 2. The framework runs the loader the first time, then calls `Configuration::validate` on the result.
-3. A valid value is stored and returned to every later caller. A failed load is not stored, so the next request tries again.
+3. A valid value is stored and returned to every later caller. A failed load is not stored, so the next caller runs the loader again.
 
 A process therefore reads only the settings it uses. `migrate` loads the database config but not the session or auth config, and a queue worker does not read the HTTP server's variables. The consequence is that an invalid value in a config the process does not use is not reported by that process.
 
@@ -191,13 +191,13 @@ The framework adds the config type in front, for example `configuration error: n
 
 ## The `.env` file
 
-`Application::builder().build()` loads `.env` from the current directory with [dotenvy](https://crates.io/crates/dotenvy). The rules:
+`Application::builder().build()` loads `.env` with [dotenvy](https://crates.io/crates/dotenvy), from the current directory or the nearest parent directory that has one. The rules:
 
-- A missing `.env` is normal and not an error.
+- A missing `.env` is normal and not an error. Any error while reading it, including a syntax error, is ignored.
 - Variables already set in the process environment win over `.env`. Deployment settings always override the local file.
 - `.env` is for local development. The generated `.gitignore` excludes it. `.env.example` is the committed template, and the CLI keeps it in step with the enabled features.
 
-Run commands from the application root so `.env` is found:
+Run commands from the application root so the right `.env` is found:
 
 ```bash
 cp .env.example .env

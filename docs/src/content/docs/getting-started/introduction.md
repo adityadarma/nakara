@@ -18,12 +18,12 @@ An application depends on a single facade crate, `nakara`, and turns on features
 nakara = { version = "0.1.0", default-features = false, features = ["http", "http-axum", "database", "database-sqlite"] }
 ```
 
-Each feature enables one framework crate, which you reach through a module of the facade: `nakara::http`, `nakara::database`, `nakara::queue`, and so on. Only `nakara::core` is always present.
+Each package feature enables one framework crate, which you reach through a module of the facade: `nakara::http`, `nakara::database`, `nakara::queue`, and so on. Only `nakara::core` is always present.
 
 The rules that keep builds small:
 
-- Feature crates do not depend on each other. A connection between two of them, such as database-backed sessions, lives behind a connector feature that is turned on only when both sides are enabled.
-- A package with several backends exposes each one as a separate driver feature. `database` alone has no SQL driver; you add `database-sqlite`, `database-postgres`, or `database-mysql`. `hash` needs at least one of `hash-argon2id`, `hash-bcrypt`, or `hash-scrypt`.
+- Most feature crates depend only on `nakara-core`, and a few also use `nakara-http`. A link between two feature crates, such as database-backed sessions, is an optional dependency behind a connector feature that is turned on only when both sides are enabled.
+- A package with several backends exposes each one as a separate driver feature. `database` alone has no SQL driver; you add `database-sqlite`, `database-postgres`, or `database-mysql` (which also serves MariaDB). `hash` needs at least one of `hash-argon2id`, `hash-bcrypt`, or `hash-scrypt`.
 - `http` has no server of its own. `http-axum` or `http-actix` adds one.
 - A worker-only build contains no Axum or other HTTP code.
 
@@ -61,7 +61,7 @@ The profile only decides the default command and the shape of `src/kernel.rs`. E
 | Storage | `nakara-storage` | Named disks: local and S3-compatible |
 | Mail | `nakara-mail` | SMTP, sendmail, log, array, and fail transports |
 | View | `nakara-view` | MiniJinja templates, optional HTML responses |
-| Redis | `nakara-redis` | Named Redis connections shared by cache, session, and queue |
+| Redis | `nakara-redis` | Named Redis connections shared by cache, session, queue, and schedule |
 | Hash / Crypt | `nakara-hash`, `nakara-crypt` | Argon2id, bcrypt, scrypt; AES-256-GCM encryption |
 | Logging | `nakara-logging` | `tracing` setup: `compact`, `pretty`, and `json` formats, one line per request |
 | CLI | `nakara-cli` | Project manager (the `nakara` binary) |
@@ -83,7 +83,7 @@ Nakara has two command-line programs, and they have separate jobs:
 
 ## What is ready
 
-Every feature in the table above is implemented and tested, including:
+The features in the table above are implemented, including:
 
 - the application lifecycle, with providers that start in dependency order and shut down cleanly when startup fails;
 - the HTTP kernel with controllers, middleware groups, and Axum or Actix Web;
@@ -92,8 +92,6 @@ Every feature in the table above is implemented and tested, including:
 - migration locks, cache and session cleanup commands, and request correlation IDs;
 - a scheduler with timezones, overlap protection, and one-server runs;
 - local and S3 file storage.
-
-Every item on the current roadmap is done.
 
 ## Next steps
 

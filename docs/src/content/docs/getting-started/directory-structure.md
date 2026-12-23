@@ -195,7 +195,7 @@ pub fn routes() -> Vec<Box<dyn Routes>> {
 
 ## Top-level generated folders
 
-Without `--module`, generators write to a folder named after the kind and declare it in `lib.rs`:
+Without `--module`, generators write to a folder named after the kind. The first time, they also declare the folder in `src/lib.rs` (`src/providers/` is already declared):
 
 | Command | File |
 | --- | --- |
@@ -230,7 +230,7 @@ Every list that tools edit ends with a marker comment:
 | `// nakara:imports:end` | `src/providers/mod.rs` | `nakara add`, `nakara remove` |
 | `// nakara:providers:end` | `src/providers/mod.rs` | `nakara add`, `nakara remove`, `make:provider` |
 | `// nakara:routes:end` | `src/modules/mod.rs` | `make:controller` |
-| `// nakara:items:end` | `src/database/migrations/mod.rs`, `src/database/seeders/mod.rs`, `src/jobs/mod.rs`, `src/schedules/mod.rs` | `make:migration`, `make:seeder`, `make:job` |
+| `// nakara:items:end` | `src/database/migrations/mod.rs`, `src/database/seeders/mod.rs`, `src/jobs/mod.rs`, `src/schedules/mod.rs` | `make:migration`, `make:seeder`, `make:job`, and the `make:*-table` commands. `src/schedules/mod.rs` is edited by hand. |
 
 Tools insert lines directly above the marker and leave the rest of the file alone, so you can add entries by hand anywhere in the list. Do not delete a marker. Without it, `make:controller` and the other tools stop with an error that tells you to restore it.
 

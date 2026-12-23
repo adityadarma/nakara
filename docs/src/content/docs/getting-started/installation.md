@@ -30,7 +30,7 @@ Prebuilt binaries exist for:
 | macOS | x86_64, Apple Silicon | `x86_64-apple-darwin`, `aarch64-apple-darwin` |
 | Windows (Git Bash, MSYS2, Cygwin) | x86_64 | `x86_64-pc-windows-msvc` |
 
-The script needs `curl` or `wget`, and `sha256sum` or `shasum`. If the checksum does not match, it stops and installs nothing.
+The script needs `curl` or `wget`, `sha256sum` or `shasum`, and `tar`. If the checksum does not match, it stops and installs nothing.
 
 The script reads these environment variables:
 
@@ -85,7 +85,7 @@ The CLI resolves `--nakara-path` to an absolute path and fails if the directory 
 
 ## CLI and framework versions
 
-The CLI and the framework have separate version numbers. `nakara --version` prints the CLI version, for example `0.1.6`. New projects depend on the framework version that the CLI was built for, `0.1.0` at the moment, unless you pass a source flag. See [The nakara CLI](/getting-started/cli/#cli-and-framework-versions) for how the two are released.
+The CLI and the framework have separate version numbers. `nakara --version` prints the CLI name and version, for example `nakara 0.1.6`. New projects depend on the framework version that the CLI was built for, `0.1.0` at the moment, unless you pass a source flag. See [The nakara CLI](/getting-started/cli/#cli-and-framework-versions) for how the two are released.
 
 ## Next steps
 

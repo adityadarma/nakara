@@ -108,7 +108,7 @@ cargo run
 
 Running without a command starts `serve`, because the profile is `http`. The server listens on `HTTP_HOST:HTTP_PORT`, which defaults to `127.0.0.1:3000`. `cargo run -- serve` does the same thing.
 
-A new project has no routes, so every path answers `404 Not Found`:
+A new project has no routes, so every path answers `404 Not Found` with the JSON body `{"error":{"message":"route not found"}}`:
 
 ```bash
 curl -i http://127.0.0.1:3000/
@@ -220,7 +220,7 @@ Inside a module you must choose a layout:
 - `--single` writes one file named after the kind, such as `controller.rs`. The name is optional and defaults to the module name.
 - `--folder` writes `<kinds>/<name>.rs`, such as `controllers/post.rs`, and needs a name.
 
-`make:model` always writes `models/<name>.rs` and takes neither flag. Every generator accepts `--force` to overwrite an existing file and `--dry-run` to print what it would do. See [Modules](/basics/modules/).
+`make:model` always writes `models/<name>.rs` and takes neither flag. `make:controller`, `make:service`, `make:model`, `make:middleware`, and `make:provider` accept `--force` to overwrite an existing file and `--dry-run` to print what they would do. `make:module` accepts only `--dry-run`, and `make:job` only `--force`. See [Modules](/basics/modules/).
 
 ## Add more features
 

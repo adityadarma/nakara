@@ -31,12 +31,12 @@ nakara new <name> [--profile <profile>] [--with <features>] [--driver <package=d
 
 | Flag | Meaning |
 | --- | --- |
-| `<name>` | Project name and the directory to create. The directory must not exist. |
+| `<name>` | Project name and the directory to create. It must start with a lowercase letter and contain only lowercase letters, digits, `-`, or `_`. The directory must not exist. |
 | `--profile` | `http` (default), `worker`, `scheduler`, or `console`. See [Profiles](/getting-started/introduction/#profiles). |
 | `--with` | Features to enable, comma-separated or repeated: `--with database,session` |
 | `--driver` | Driver choices as `<package>=<driver>`, comma-separated or repeated: `--driver session=redis` |
 | `--nakara-path` | Take the framework from a local checkout of the repository root |
-| `--nakara-version` | Framework version from crates.io. Defaults to the version this CLI was built for. |
+| `--nakara-version` | Framework version from crates.io. Defaults to the version this CLI was built for. Cannot be combined with `--nakara-path`. |
 
 See [Installation](/getting-started/installation/#choose-the-framework-source) for how the source flags combine.
 
@@ -62,9 +62,9 @@ A driver choice enables the features it needs. `--driver session=redis` turns on
 | `storage` | `local`, `s3` | `local` |
 | `hash` | `argon2id`, `bcrypt`, `scrypt` | `argon2id` |
 
-A package you enable without choosing a driver gets its default driver, so the project always compiles. You can choose several drivers of one package, except for `http`. The generated config then lists an entry for each, and its default entry is the first of the chosen drivers in the package's order. For authentication that means the `web` guard (session) if chosen, else `api` (token), else `basic`.
+A package you enable without choosing a driver gets its default driver, so the project always compiles. You can choose several drivers of one package, except for `http`, which takes exactly one. The generated config then lists an entry for each. Its default entry is the first chosen driver in the package's `default_order`, else the package's default driver if chosen, else the first chosen driver. Only `authentication` sets a `default_order` (`session`, then `token`), so its default guard is `web` (session) if chosen, else `api` (token), else `basic`.
 
-Some drivers also add a third-party dependency to `Cargo.toml`, for example the `redis` crate for the `schedule` Redis store. An entry you already have is never overwritten.
+Some drivers also add a third-party dependency to `Cargo.toml`, for example the `redis` crate for the `schedule` and `cache` Redis stores. `nakara add` prints each one as `add dependency <crate> for driver <package>=<driver>`, but not with `--dry-run`. An entry you already have is never overwritten.
 
 Choosing a driver compiles its code and writes its config entry. Which driver runs is still decided by the config, usually through a variable such as `SESSION_DRIVER` or `CACHE_STORE`.
 
@@ -82,7 +82,7 @@ nakara add [features...] [--driver <package=driver>] [--dry-run]
 
 - writes `src/config/<name>.rs` and its entry in `src/config/mod.rs`
 - adds the provider import and entry in `src/providers/mod.rs`, in dependency order
-- adds `pub mod <module>;` to `src/lib.rs` and the package's registry files, such as `src/jobs/mod.rs`
+- for packages that own application code, creates their registry, such as `src/jobs/mod.rs` for `queue`, and adds its `pub mod` line to `src/lib.rs`
 - adds the package's lines to `.env.example`
 
 ```bash
@@ -94,7 +94,7 @@ nakara add logging
 Rules that apply:
 
 - Features that other features imply are added too, and so are default drivers.
-- Connector features, such as `database-http` or `authentication-database`, turn on once every feature they connect is enabled. The CLI prints a note such as ``enabled `database-http` (connects `database`, `http`)``. A connector you turned off yourself with `nakara remove` stays off.
+- Connector features, such as `database-http` or `authentication-database`, turn on once every feature they connect is enabled. The CLI prints a note such as ``enabled `database-http` (connects `database`, `http`)``. A connector that was already possible but is off stays off, because the CLI assumes you turned it off on purpose.
 - When a package needs another one that is present, its provider entry gets a `depends_on` list. `nakara add redis` in a project with `cache` changes `CacheProvider::new()` to `CacheProvider::new().depends_on(&["redis"])`. An entry you edited by hand is left alone, with a note that shows the expected line.
 - Naming a feature that is already enabled restores wiring that is missing, for example a deleted config entry.
 - Enabling a package that provides a profile, such as `queue` in an HTTP project, does not change `src/kernel.rs`. The CLI prints a note.
@@ -125,7 +125,7 @@ Other effects:
 - Driver features of a removed package, such as `database-sqlite`, leave with it. Connector features leave when one of the features they connect goes.
 - Generated files that still match their template are deleted. Files you edited are kept with a note, because they are no longer compiled.
 - If the profile's package is removed and the kernel was not edited, the kernel switches to the `console` profile.
-- `.env` is never changed. The CLI reminds you to remove variables you no longer use.
+- `.env` is never changed. When the file exists, the CLI prints a note to remove the variables you no longer use.
 - Source files that still use `nakara::<feature>` are listed so you can update them before building.
 
 ## Interactive lists
@@ -173,7 +173,7 @@ Without `--dry-run` the same lines appear without `would`. Each change is `creat
 nakara package:add <crate> [--path <dir>] [--features <a,b>]
 ```
 
-`package:add` runs `cargo add` for a third-party package, then wires every package it brings that declares `[package.metadata.nakara.install]`: config, provider, files, and `.env.example` lines, the same way as built-in features.
+`package:add` runs `cargo add` for a third-party package, then wires every package it brings that declares `[package.metadata.nakara.install]`: config, provider, files, and `.env.example` lines, the same way as built-in features. The package name `nakara-mailer` in the examples is a placeholder.
 
 ```bash
 nakara package:add nakara-mailer
