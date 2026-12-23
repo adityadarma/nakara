@@ -137,7 +137,7 @@ For `belongs_to` and `has_one`, `get()` returns `Some(&None)` when the relation 
 let users = User::query()?
     .preload(
         User::posts()
-            .where_equal("published", true)?
+            .where_eq("published", true)?
             .order_by("created_at", nakara::database::Order::Desc)?
             .with_trashed(),
     )
@@ -145,7 +145,7 @@ let users = User::query()?
     .await?;
 ```
 
-- `where_equal(column, value)` and `order_by(column, order)` add simple constraints.
+- `where_eq(column, value)` and `order_by(column, order)` add simple constraints.
 - `constrain(|query| ...)` takes any model query condition.
 - `with_trashed()` and `only_trashed()` control soft-deleted related rows.
 - `preload_nested(relation)` loads a relation of the related model, for example the comments of each post.

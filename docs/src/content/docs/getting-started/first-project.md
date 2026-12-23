@@ -17,7 +17,7 @@ The arguments:
 - `--profile http` makes `serve` the default command. It is also the default when you leave the flag out. The other profiles are `worker`, `scheduler`, and `console`. See [Profiles](/getting-started/introduction/#profiles).
 - `--with database` enables the `database` feature. Separate several features with commas (`--with database,session`) or repeat the flag.
 - `--driver database=sqlite` picks the SQLite driver. The form is `<package>=<driver>`, and you can repeat it or separate entries with commas.
-- To use a local checkout of the framework, add `--nakara-path /path/to/nakara`.
+- The framework comes from crates.io, at the version this CLI was built for. Add `--nakara-version <version>` for another version, or `--nakara-path /path/to/nakara` to use a local checkout.
 
 The first run downloads the framework, so it takes a while. When it finishes, the CLI prints the next steps:
 
@@ -61,7 +61,7 @@ blog/
 The `nakara` dependency in `Cargo.toml` lists exactly the features the project uses:
 
 ```toml
-nakara = { git = "https://github.com/adityadarma/nakara", default-features = false, features = ["database", "database-http", "database-sqlite", "http", "http-axum"] }
+nakara = { version = "0.1.0", default-features = false, features = ["database", "database-http", "database-sqlite", "http", "http-axum"] }
 ```
 
 `database-http` is a connector feature. The CLI turned it on because both `database` and `http` are enabled. [Directory Structure](/getting-started/directory-structure/) explains every file.

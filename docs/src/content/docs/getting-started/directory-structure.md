@@ -46,16 +46,20 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+# `nakara remove` uses the profile to switch src/kernel.rs when the
+# package providing it is removed.
 [package.metadata.nakara]
 profile = "http"
 
+# Every application library is `app`, so `src/main.rs` is the same in all projects.
 [lib]
 name = "app"
 
 [dependencies]
-nakara = { path = "/path/to/nakara", default-features = false, features = ["database", "database-http", "database-sqlite", "http", "http-axum"] }
+nakara = { version = "0.1.0", default-features = false, features = ["database", "database-http", "database-sqlite", "http", "http-axum"] }
 tokio = { version = "1", features = ["full"] }
 anyhow = "1"
+# Job payloads and JSON responses use serde types.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ```

@@ -93,7 +93,7 @@ let rows = User::find()?
     .await?;
 ```
 
-Model queries also accept every string-based condition from the [query builder](/database/query-builder/), such as `where_equal("status", "active")`.
+Model queries also accept every string-based condition from the [query builder](/database/query-builder/), such as `where_eq("status", "active")`.
 
 ## Querying
 
@@ -113,9 +113,9 @@ let total = User::find()?.count(&db).await?;
 ```rust
 let user = User::query()?.find(1).await?;                 // Option<User>
 let user = User::query()?.find_or_fail(1).await?;
-let users = User::query()?.where_equal("status", "active")?.get().await?;
+let users = User::query()?.where_eq("status", "active")?.get().await?;
 let first = User::query()?.order_by_desc("id")?.first().await?;
-let exists = User::query()?.where_equal("email", email)?.exists().await?;
+let exists = User::query()?.where_eq("email", email)?.exists().await?;
 ```
 
 `query_on(executor)` does the same on a `&Database`, a `Database`, or `&mut DatabaseTransaction`. `.using(trx)` moves a `query()` into a transaction.
@@ -213,13 +213,13 @@ A bulk statement uses the same conditions as a model query, but it is a single S
 
 ```rust
 User::query()?
-    .where_equal("status", "inactive")?
+    .where_eq("status", "inactive")?
     .bulk_update()?
     .set("status", "archived")?
     .execute()
     .await?;
 
-User::query()?.where_equal("status", "archived")?.bulk_delete()?.execute().await?;
+User::query()?.where_eq("status", "archived")?.bulk_delete()?.execute().await?;
 ```
 
 `User::update_many()` and `User::delete_many()` are the connection-less forms: add `filter(..)` and finish with `exec(&db)`.

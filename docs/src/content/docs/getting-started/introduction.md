@@ -15,7 +15,7 @@ An application depends on a single facade crate, `nakara`, and turns on features
 
 ```toml
 [dependencies]
-nakara = { git = "https://github.com/adityadarma/nakara", default-features = false, features = ["http", "http-axum", "database", "database-sqlite"] }
+nakara = { version = "0.1.0", default-features = false, features = ["http", "http-axum", "database", "database-sqlite"] }
 ```
 
 Each feature enables one framework crate, which you reach through a module of the facade: `nakara::http`, `nakara::database`, `nakara::queue`, and so on. Only `nakara::core` is always present.
@@ -27,7 +27,7 @@ The rules that keep builds small:
 - `http` has no server of its own. `http-axum` or `http-actix` adds one.
 - A worker-only build contains no Axum or other HTTP code.
 
-The facade also has a `full` feature that turns on almost everything, which is useful for exploring. Projects created by `nakara new` set `default-features = false` and list exactly the features they use.
+The facade enables only `logging` by default, and it has a `full` feature that turns on almost everything, which is useful for exploring. Projects created by `nakara new` set `default-features = false` and list exactly the features they use, so `logging` is part of a new project only when you choose it.
 
 You rarely edit the feature list by hand. The `nakara` CLI adds and removes features together with their config file, provider entry, and `.env.example` lines. See [The nakara CLI](/getting-started/cli/).
 

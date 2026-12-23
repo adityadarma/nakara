@@ -18,8 +18,8 @@ Start from `Db` (the default connection) or from a `Database` you hold:
 ```rust
 let rows = Db::table("users")?
     .select(["id", "name", "email"])?
-    .where_equal("status", "active")?
-    .where_greater_than_or_equal("score", 80)?
+    .where_eq("status", "active")?
+    .where_gte("score", 80)?
     .order_by_desc("created_at")?
     .limit(20)
     .offset(40)
@@ -45,16 +45,16 @@ To fill your own struct instead, see [Mapping results to structs](#mapping-resul
 
 ### Conditions
 
-Every condition method has a readable name and a short alias:
+Comparison conditions use short names:
 
-| Method | Alias | SQL |
-| --- | --- | --- |
-| `where_equal` | `where_eq` | `=` |
-| `where_not_equal` | `where_ne` | `!=` |
-| `where_greater_than` | `where_gt` | `>` |
-| `where_greater_than_or_equal` | `where_gte` | `>=` |
-| `where_less_than` | `where_lt` | `<` |
-| `where_less_than_or_equal` | `where_lte` | `<=` |
+| Method | SQL |
+| --- | --- |
+| `where_eq` | `=` |
+| `where_ne` | `!=` |
+| `where_gt` | `>` |
+| `where_gte` | `>=` |
+| `where_lt` | `<` |
+| `where_lte` | `<=` |
 
 Others:
 
@@ -65,7 +65,7 @@ Others:
 - `where_compare(column, Comparison::..., value)`
 - `where_column(column, comparison, table, other_column)` compares two columns
 - `where_in_subquery`, `where_not_in_subquery`, `where_exists`, `where_not_exists` take a `Subquery`
-- `or_where_eq`, `or_where_equal`, `or_where_in`, `or_where_null`, `or_where_not_null`, `or_where_compare` join with `OR`
+- `or_where_eq`, `or_where_in`, `or_where_null`, `or_where_not_null`, `or_where_compare` join with `OR`
 
 Group conditions in parentheses with `where_group`:
 
@@ -177,7 +177,7 @@ Db::update("posts")?
     .await?;
 
 Db::delete_from("sessions")?
-    .where_less_than("expires_at", now)?
+    .where_lt("expires_at", now)?
     .execute()
     .await?;
 ```
@@ -242,7 +242,7 @@ use nakara::database::{Model, PageRequest};
 
 let page = PageRequest::from_http(query.page, query.per_page, 25, 100)?;
 let users = User::query()?
-    .where_allowed_equal(query.filter.as_deref().unwrap_or("status"), "active", &[UserColumn::Status])?
+    .where_allowed_eq(query.filter.as_deref().unwrap_or("status"), "active", &[UserColumn::Status])?
     .order_by_allowed(query.sort.as_deref(), &[UserColumn::Id, UserColumn::CreatedAt])?
     .paginate_page(page)
     .await?;

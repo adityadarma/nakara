@@ -1,13 +1,33 @@
 // @ts-check
 import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
+import { unified } from '@astrojs/markdown-remark'
+
+const base = process.env.GITHUB_ACTIONS ? '/nakara' : '/'
+
+// Markdown links are written as `/section/page/`. Astro does not add `base` to
+// them, so prefix it here; otherwise they 404 below /nakara on GitHub Pages.
+function rehypeBaseLinks() {
+  const prefix = base.replace(/\/$/, '')
+  return (tree) => {
+    const visit = (node) => {
+      const href = node.type === 'element' && node.tagName === 'a' ? node.properties?.href : undefined
+      if (prefix && typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
+        node.properties.href = prefix + href
+      }
+      node.children?.forEach(visit)
+    }
+    visit(tree)
+  }
+}
 
 // https://astro.build/config
 export default defineConfig({
   site: 'https://adityadarma.github.io',
   // GitHub Pages serves this project below /nakara; local development uses
   // the root path so navigation works at http://localhost:4321/.
-  base: process.env.GITHUB_ACTIONS ? '/nakara' : '/',
+  base,
+  markdown: { processor: unified({ rehypePlugins: [rehypeBaseLinks] }) },
   integrations: [
     starlight({
       title: 'Nakara',

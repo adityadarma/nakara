@@ -16,7 +16,7 @@ Everything else, such as `serve`, `migrate`, `queue:work`, and the `make:*` gene
 | `nakara remove [features]` | Disable features and remove their wiring |
 | `nakara package:add <crate>` | Add a third-party package that declares install stubs |
 | `nakara doctor` | Show enabled features and missing or leftover wiring |
-| `nakara about` | Print a short description of the CLI |
+| `nakara about` | Print the name of the CLI, `Nakara CLI` |
 | `nakara --version`, `-v`, `-V` | Print the CLI version |
 | `nakara help [command]`, `--help` | Show help |
 
