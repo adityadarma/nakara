@@ -33,7 +33,7 @@ tokio.workspace = true
 
 # What `nakara new` and `nakara add` copy into an application. Data only: the
 # CLI reads it with `cargo metadata` and never runs code from this package.
-# Stub paths are relative to `stubs/`; see docs/packages.md.
+# Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
 [package.metadata.nakara.install]
 drivers = { array = { features = ["session"], config = "drivers/array.rs" }, file = { features = ["session"], config = "drivers/file.rs" }, cookie = { features = ["session"], config = "drivers/cookie.rs" }, database = { features = ["session", "database"], config = "drivers/database.rs" }, redis = { features = ["session", "redis"], config = "drivers/redis.rs", dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
 default_driver = "array"

@@ -33,7 +33,7 @@ nakara-http = { workspace = true, features = ["axum"] }
 
 # What `nakara new` and `nakara add` copy into an application. Data only: the
 # CLI reads it with `cargo metadata` and never runs code from this package.
-# Stub paths are relative to `stubs/`; see docs/packages.md.
+# Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
 [package.metadata.nakara.install]
 drivers = { token = { features = ["authentication"], config = "drivers/token.rs", guards = "drivers/token.guard.rs", entry = "api" }, session = { features = ["authentication", "session"], config = "drivers/session.rs", guards = "drivers/session.guard.rs", entry = "web" }, basic = { features = ["authentication"], config = "drivers/basic.rs", guards = "drivers/basic.guard.rs", entry = "basic" } }
 default_driver = "token"

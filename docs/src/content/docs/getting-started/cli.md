@@ -26,7 +26,7 @@ Everything else, such as `serve`, `migrate`, `queue:work`, and the `make:*` gene
 
 ```text
 nakara new <name> [--profile <profile>] [--with <features>] [--driver <package=driver>]
-                  [--nakara-path <dir> | --nakara-git <url> [--nakara-branch <b> | --nakara-tag <t> | --nakara-rev <r>] | --nakara-version <v>]
+                  [--nakara-path <dir> | --nakara-version <v>]
 ```
 
 | Flag | Meaning |
@@ -36,16 +36,13 @@ nakara new <name> [--profile <profile>] [--with <features>] [--driver <package=d
 | `--with` | Features to enable, comma-separated or repeated: `--with database,session` |
 | `--driver` | Driver choices as `<package>=<driver>`, comma-separated or repeated: `--driver session=redis` |
 | `--nakara-path` | Take the framework from a local checkout of the repository root |
-| `--nakara-git` | Take the framework from a git repository |
-| `--nakara-branch`, `--nakara-tag`, `--nakara-rev` | Pin `--nakara-git` to a branch, tag, or commit (one of them) |
 | `--nakara-version` | Framework version from crates.io. Defaults to the version this CLI was built for. |
 
 See [Installation](/getting-started/installation/#choose-the-framework-source) for how the source flags combine.
 
 ```bash
 nakara new shop --profile http --with database,session,cache \
-  --driver database=postgres --driver session=redis --driver cache=redis \
-  --nakara-git https://github.com/adityadarma/nakara
+  --driver database=postgres --driver session=redis --driver cache=redis
 ```
 
 ### Drivers
@@ -213,7 +210,7 @@ Instead of `status: ok`, `doctor` prints one `problem:` line per issue:
 The CLI and the framework are versioned and released separately:
 
 - The CLI has its own version, `version` in `cli/Cargo.toml`. `nakara --version` prints it. CLI releases are tagged `cli-v<version>`, and `install.sh` installs the latest one, or a specific one with `NAKARA_VERSION`.
-- The framework version is `version` in `[workspace.package]` of the root `Cargo.toml`. A framework release is a tag `v<version>`. Its GitHub release is never marked latest, so `install.sh` keeps installing the CLI.
-- New projects depend on the framework version the CLI was built for (`FRAMEWORK_VERSION` in `cli/src/main.rs`), not on the CLI version. A test keeps that constant equal to the workspace version. Override it with `--nakara-version`, or use `--nakara-git` or `--nakara-path`.
+- The framework version is `version` in `[workspace.package]` of the root `Cargo.toml`. A framework release is a tag `v<version>`, which publishes the framework crates to crates.io. Its GitHub release is never marked latest, so `install.sh` keeps installing the CLI.
+- New projects depend on the framework version the CLI was built for (`FRAMEWORK_VERSION` in `cli/src/main.rs`), not on the CLI version. A test keeps that constant equal to the workspace version. Override it with `--nakara-version`, or use `--nakara-path`.
 
 A newer CLI can therefore create projects for the same framework version, and updating the CLI does not change existing projects. To update the framework in a project, edit the `nakara` dependency in its `Cargo.toml`.

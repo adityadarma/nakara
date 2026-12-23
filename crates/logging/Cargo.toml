@@ -10,7 +10,7 @@ description = "Logging setup (tracing) for the Nakara framework."
 keywords = ["logging", "tracing", "framework"]
 categories = ["development-tools::debugging"]
 # CLI reads it with `cargo metadata` and never runs code from this package.
-# Stub paths are relative to `stubs/`; see docs/packages.md.
+# Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
 [package.metadata.nakara.install]
 config = { name = "logging", stub = "config.rs" }
 env = ["LOG_LEVEL=info", "LOG_FORMAT=compact", "LOG_COLOR=auto"]

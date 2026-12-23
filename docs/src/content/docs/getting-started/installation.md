@@ -3,7 +3,7 @@ title: Installation
 description: Install the nakara CLI and choose where new projects take the framework from.
 ---
 
-To use Nakara you need a Rust toolchain, the `nakara` CLI, and a source for the framework crates. The crates are not on crates.io yet, so new projects use git or a local checkout.
+To use Nakara you need a Rust toolchain and the `nakara` CLI. New projects take the framework from crates.io.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ To use Nakara you need a Rust toolchain, the `nakara` CLI, and a source for the 
 The install script downloads the latest CLI release from GitHub, checks its SHA-256 checksum, and installs the `nakara` binary:
 
 ```bash
-curl -fsSL https://github.com/adityadarma/nakara/releases/latest/download/install.sh | bash
+curl -fsSL https://adityadarma.github.io/nakara/install.sh | bash
 nakara --version
 ```
 
@@ -44,21 +44,23 @@ The script reads these environment variables:
 Pass a variable to `bash` to apply it:
 
 ```bash
-curl -fsSL https://github.com/adityadarma/nakara/releases/latest/download/install.sh \
+curl -fsSL https://adityadarma.github.io/nakara/install.sh \
   | NAKARA_VERSION=0.1.0 NAKARA_INSTALL_DIR=~/bin bash
 ```
 
 If the install directory is not on your `PATH`, the script prints a note. Add the directory to your shell profile to run `nakara`.
 
-### From source
+### With Cargo
 
-Cargo can build the CLI from git or from a checkout of the repository. The crate is `nakara-cli`, and the binary it installs is `nakara`:
+The crate is `nakara-cli`, and the binary it installs is `nakara`:
 
 ```bash
-# From git
-cargo install --git https://github.com/adityadarma/nakara nakara-cli
+cargo install nakara-cli
+```
 
-# From a local checkout, in the repository root
+To build from a checkout of the repository, run this in the repository root:
+
+```bash
 cargo install --path cli
 ```
 
@@ -68,35 +70,18 @@ cargo install --path cli
 
 | Flag | Written to `Cargo.toml` |
 | --- | --- |
-| none | `version = "0.1.0"` (from crates.io, which does not have the crates yet) |
+| none | `version = "0.1.0"`, the version this CLI was built for |
 | `--nakara-version <version>` | `version = "<version>"` |
-| `--nakara-git <url>` | `git = "<url>"` |
-| `--nakara-git <url> --nakara-branch <name>` | `git = "<url>", branch = "<name>"` |
-| `--nakara-git <url> --nakara-tag <tag>` | `git = "<url>", tag = "<tag>"` |
-| `--nakara-git <url> --nakara-rev <commit>` | `git = "<url>", rev = "<commit>"` |
 | `--nakara-path <dir>` | `path = "<absolute dir>"` |
 
-Until the crates are on crates.io, use git or a local path. Pinning a tag keeps the framework fixed when you update other dependencies:
-
-```bash
-nakara new blog --profile http --with database --driver database=sqlite \
-  --nakara-git https://github.com/adityadarma/nakara --nakara-tag v0.1.0
-```
-
-To work against a checkout, point at the repository root, the directory that holds the facade `Cargo.toml`:
+To work against a checkout of the framework, point at the repository root, the directory that holds the facade `Cargo.toml`:
 
 ```bash
 nakara new blog --profile http --with database --driver database=sqlite \
   --nakara-path /path/to/nakara
 ```
 
-The CLI resolves `--nakara-path` to an absolute path and fails if the directory does not exist.
-
-These flags exclude each other:
-
-- `--nakara-path` cannot be combined with `--nakara-git` or `--nakara-version`.
-- `--nakara-git` cannot be combined with `--nakara-version`.
-- `--nakara-branch`, `--nakara-tag`, and `--nakara-rev` each require `--nakara-git`, and only one of them can be given.
+The CLI resolves `--nakara-path` to an absolute path and fails if the directory does not exist. `--nakara-path` cannot be combined with `--nakara-version`.
 
 ## CLI and framework versions
 

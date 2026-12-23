@@ -7,7 +7,6 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 description = "Derive macros for Nakara authentication."
-publish = false
 
 [lib]
 proc-macro = true

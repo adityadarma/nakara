@@ -6,7 +6,7 @@ description: What Nakara is, how its crates and Cargo features fit together, and
 Nakara is a modular web and background-job framework for Rust. Every feature is its own crate and its own Cargo feature, so an application compiles only what it uses. One codebase can be an HTTP API, a queue worker, a scheduler, a console tool, or any mix of these.
 
 :::caution[Status]
-Nakara is in development and not production-ready. The crates are not published on crates.io yet, so new projects take the framework from git or from a local checkout. See [Installation](/getting-started/installation/).
+Nakara is in development and not production-ready. See [Installation](/getting-started/installation/) to get started.
 :::
 
 ## The crate and feature model
@@ -93,7 +93,7 @@ Every feature in the table above is implemented and tested, including:
 - a scheduler with timezones, overlap protection, and one-server runs;
 - local and S3 file storage.
 
-Every item on the current roadmap is done. The crates are not on crates.io yet.
+Every item on the current roadmap is done.
 
 ## Next steps
 

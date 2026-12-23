@@ -8,8 +8,7 @@ This walkthrough creates an HTTP application with a SQLite database, starts the 
 ## Create the project
 
 ```bash
-nakara new blog --profile http --with database --driver database=sqlite \
-  --nakara-git https://github.com/adityadarma/nakara
+nakara new blog --profile http --with database --driver database=sqlite
 ```
 
 The arguments:
@@ -18,7 +17,7 @@ The arguments:
 - `--profile http` makes `serve` the default command. It is also the default when you leave the flag out. The other profiles are `worker`, `scheduler`, and `console`. See [Profiles](/getting-started/introduction/#profiles).
 - `--with database` enables the `database` feature. Separate several features with commas (`--with database,session`) or repeat the flag.
 - `--driver database=sqlite` picks the SQLite driver. The form is `<package>=<driver>`, and you can repeat it or separate entries with commas.
-- `--nakara-git` takes the framework from git. Use `--nakara-path /path/to/nakara` for a local checkout instead.
+- To use a local checkout of the framework, add `--nakara-path /path/to/nakara`.
 
 The first run downloads the framework, so it takes a while. When it finishes, the CLI prints the next steps:
 

@@ -6,7 +6,6 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 description = "Derive macros for Nakara database models."
-publish = false
 
 [lib]
 proc-macro = true

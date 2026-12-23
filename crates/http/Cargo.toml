@@ -43,7 +43,7 @@ tracing-subscriber = { workspace = true }
 
 # What `nakara new` and `nakara add` copy into an application. Data only: the
 # CLI reads it with `cargo metadata` and never runs code from this package.
-# Stub paths are relative to `stubs/`; see docs/packages.md.
+# Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
 [package.metadata.nakara.install]
 # The server is a choice: `http` alone has no adapter. `axum` is only the
 # fallback when no driver is picked (for example `--profile http` alone).

@@ -2,7 +2,7 @@
 # Installs the `nakara` CLI from the latest GitHub release.
 #
 #   ./install.sh
-#   curl -fsSL https://github.com/adityadarma/nakara/releases/latest/download/install.sh | bash
+#   curl -fsSL https://adityadarma.github.io/nakara/install.sh | bash
 #
 # Environment:
 #   NAKARA_VERSION       CLI version to install, for example 0.1.0 (default: latest)

@@ -25,7 +25,7 @@ uuid.workspace=true
 
 # What `nakara new` and `nakara add` copy into an application. Data only: the
 # CLI reads it with `cargo metadata` and never runs code from this package.
-# Stub paths are relative to `stubs/`; see docs/packages.md.
+# Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
 [package.metadata.nakara.install]
 drivers = { array = { features = ["cache"], config = "drivers/array.rs" }, database = { features = ["cache", "database"], config = "drivers/database.rs" }, file = { features = ["cache"], config = "drivers/file.rs" }, redis = { features = ["cache", "redis"], config = "drivers/redis.rs", dependencies = { redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] } } } }
 default_driver = "array"

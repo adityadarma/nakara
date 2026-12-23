@@ -69,7 +69,7 @@ required-features = ["http"]
 
 # What `nakara new` and `nakara add` copy into an application. Data only: the
 # CLI reads it with `cargo metadata` and never runs code from this package.
-# Stub paths are relative to `stubs/`; see docs/packages.md.
+# Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
 [package.metadata.nakara.install]
 config = { name = "database", stub = "config.rs" }
 provider = { name = "database", import = "use nakara::database::DatabaseProvider;", entry = "Box::new(DatabaseProvider::new().source(crate::database::ApplicationDatabase))," }

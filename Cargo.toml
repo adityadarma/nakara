@@ -10,6 +10,7 @@ description = "A modular Rust web framework with independently configurable comp
 keywords = ["framework", "web", "modular", "rust", "axum"]
 categories = ["web-programming", "web-programming::http-server"]
 readme = "README.md"
+include = ["/src/**", "/tests/**", "/README.md", "/LICENSE"]
 
 [package.metadata.docs.rs]
 all-features = true
