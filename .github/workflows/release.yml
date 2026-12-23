@@ -1,9 +1,10 @@
 name: Release framework
 
-# Push tag v0.1.0 (it must match `version` in `[workspace.package]` of
-# Cargo.toml). The tag publishes every workspace crate to crates.io, then
-# creates the GitHub release. Needs the `CARGO_REGISTRY_TOKEN` repository
-# secret. The CLI binary is released separately by release-cli.yml, so this
+# Push a tag such as v0.2.0. The tag is the framework version: the workflow
+# writes it into `Cargo.toml` and the CLI default, publishes every workspace
+# crate to crates.io, then creates the GitHub release. The `version` in the
+# repository is only a placeholder. Needs the `CARGO_REGISTRY_TOKEN`
+# repository secret. The CLI binary is released separately by release-cli.yml, so this
 # GitHub release is never marked latest: `install.sh` installs from the
 # latest CLI release.
 on:
@@ -24,21 +25,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Tag matches workspace version
+      - name: Set the version from the tag
         run: |
           set -eu
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $version" >&2
+          version=${GITHUB_REF_NAME#v}
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "tag $GITHUB_REF_NAME is not v<major>.<minor>.<patch>[-<pre-release>]" >&2
             exit 1
           fi
+          export VERSION=$version
+          # `[workspace.package]` version and the `version` next to each
+          # `path` in `[workspace.dependencies]`.
+          perl -0pi -e 's/(\[workspace\.package\][^\[]*?\nversion = ")[^"]+"/${1}$ENV{VERSION}"/s; s/^(nakara-[a-z-]+ = \{ path = "[^"]+", version = ")[^"]+"/${1}$ENV{VERSION}"/mg' Cargo.toml
+          # Default framework version of `nakara new`.
+          perl -pi -e 's/^(const FRAMEWORK_VERSION: &str = ")[^"]+";/${1}$ENV{VERSION}";/' cli/src/main.rs
+          stale=$(grep -E '^nakara-[a-z-]+ = \{ path = ' Cargo.toml | grep -vc "version = \"$version\"" || true)
+          [ "$stale" = 0 ] || { echo "$stale workspace dependencies kept an old version" >&2; exit 1; }
+          grep -q "^const FRAMEWORK_VERSION: &str = \"$version\";" cli/src/main.rs
+          cargo metadata --no-deps --format-version 1 \
+            | jq -e --arg v "$version" '[.packages[] | select(.name != "nakara-cli") | .version] | unique == [$v]' >/dev/null
+          echo "Publishing $version"
       - run: rustup show
       # Cargo publishes in dependency order and skips versions that already
       # exist, so a failed run can be repeated. `--no-verify` is needed because
       # `nakara-database` and `nakara-hash` do not compile without a driver
       # feature; CI builds and tests them with the drivers enabled.
+      # `--allow-dirty` is for the version rewrite above, which is not committed.
       - name: Publish
-        run: cargo publish --workspace --no-verify
+        run: cargo publish --workspace --no-verify --allow-dirty
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
