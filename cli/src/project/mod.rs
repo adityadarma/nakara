@@ -75,17 +75,6 @@ pub enum NakaraSource {
     },
     /// A local checkout of the `nakara` repository root, relative to the current directory.
     Path(PathBuf),
-    Git {
-        url: String,
-        reference: Option<GitReference>,
-    },
-}
-
-#[derive(Clone, Debug)]
-pub enum GitReference {
-    Branch(String),
-    Tag(String),
-    Rev(String),
 }
 
 impl NakaraSource {
@@ -108,18 +97,6 @@ impl NakaraSource {
         match self {
             Self::Registry { version } => format!("version = {version:?}"),
             Self::Path(path) => format!("path = {:?}", path.to_string_lossy()),
-            Self::Git { url, reference } => {
-                let mut source = format!("git = {url:?}");
-                match reference {
-                    Some(GitReference::Branch(name)) => {
-                        source.push_str(&format!(", branch = {name:?}"))
-                    }
-                    Some(GitReference::Tag(name)) => source.push_str(&format!(", tag = {name:?}")),
-                    Some(GitReference::Rev(name)) => source.push_str(&format!(", rev = {name:?}")),
-                    None => {}
-                }
-                source
-            }
         }
     }
 }
@@ -326,16 +303,8 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
         include_str!("../../stubs/config/mod.rs").into(),
     );
     changes.write(
-        "src/config/app.rs",
-        include_str!("../../../crates/core/stubs/config/app.rs").into(),
-    );
-    changes.write(
         "src/providers/mod.rs",
         include_str!("../../stubs/providers/mod.rs").into(),
-    );
-    changes.write(
-        ".env.example",
-        "APP_KEY=replace-with-a-random-secret-at-least-32-bytes\nAPP_TIMEZONE=UTC\n".into(),
     );
     let (package, profile) = graph.profile(options.profile.name())?;
     changes.write("src/kernel.rs", package.stub(&profile.kernel).into());

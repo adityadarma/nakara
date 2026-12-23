@@ -624,11 +624,6 @@ fn package_add_wires_third_party_packages_and_rolls_back_bad_ones() {
 
 #[test]
 fn facade_dependency_names_its_source() {
-    let url = "https://github.com/adityadarma/nakara".to_string();
-    let git = |reference| NakaraSource::Git {
-        url: url.clone(),
-        reference,
-    };
     assert_eq!(
         NakaraSource::Registry {
             version: "0.1.0".into()
@@ -640,40 +635,6 @@ fn facade_dependency_names_its_source() {
         NakaraSource::Path("/tmp/nakara".into()).dependency(),
         "path = \"/tmp/nakara\""
     );
-    assert_eq!(
-        git(None).dependency(),
-        "git = \"https://github.com/adityadarma/nakara\""
-    );
-    assert_eq!(
-        git(Some(GitReference::Tag("v0.1.0".into()))).dependency(),
-        "git = \"https://github.com/adityadarma/nakara\", tag = \"v0.1.0\""
-    );
-    assert_eq!(
-        git(Some(GitReference::Branch("main".into()))).dependency(),
-        "git = \"https://github.com/adityadarma/nakara\", branch = \"main\""
-    );
-    assert_eq!(
-        git(Some(GitReference::Rev("1e4ce1e".into()))).dependency(),
-        "git = \"https://github.com/adityadarma/nakara\", rev = \"1e4ce1e\""
-    );
-}
-
-#[test]
-fn git_source_manifest_keeps_features_editable() {
-    let source = NakaraSource::Git {
-        url: "https://github.com/adityadarma/nakara".into(),
-        reference: Some(GitReference::Tag("v0.1.0".into())),
-    };
-    let features = BTreeSet::from(["http".to_string()]);
-    let manifest = project_manifest("demo", "http", &source, &features);
-    assert!(manifest.contains("tag = \"v0.1.0\""), "{manifest}");
-    let updated = write_features(
-        &manifest,
-        &BTreeSet::from(["http".to_string(), "logging".to_string()]),
-    )
-    .unwrap();
-    assert!(updated.contains("tag = \"v0.1.0\""), "{updated}");
-    assert_eq!(read_features(&updated).unwrap().len(), 2);
 }
 
 fn enabled(project: &Path) -> BTreeSet<String> {

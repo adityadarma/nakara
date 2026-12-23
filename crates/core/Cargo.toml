@@ -35,7 +35,11 @@ tokio.workspace=true
 
 # What `nakara new` and `nakara add` copy into an application. Data only: the
 # CLI reads it with `cargo metadata` and never runs code from this package.
-# Stub paths are relative to `stubs/`; see docs/packages.md.
+# Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
+[package.metadata.nakara.install]
+config = { name = "app", stub = "config/app.rs" }
+env = ["APP_KEY=replace-with-a-random-secret-at-least-32-bytes", "APP_TIMEZONE=UTC"]
+
 [package.metadata.nakara.install.profile]
 name = "console"
 kernel = "kernel.rs"

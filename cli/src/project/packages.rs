@@ -1093,7 +1093,11 @@ fn check_conflicts(packages: &[Package]) -> Result<()> {
 }
 
 fn order(mut pending: Vec<Package>) -> Result<Vec<Package>> {
-    pending.sort_by(|a, b| a.name.cmp(&b.name));
+    // `nakara-core` installs first: its config and `.env.example` lines are the
+    // application's own, ahead of every optional package.
+    pending.sort_by(|a, b| {
+        (a.name != "nakara-core", &a.name).cmp(&(b.name != "nakara-core", &b.name))
+    });
     let present: BTreeSet<String> = pending.iter().map(|package| package.name.clone()).collect();
     let mut placed = BTreeSet::new();
     let mut ordered = Vec::with_capacity(pending.len());

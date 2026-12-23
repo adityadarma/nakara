@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use progress::with_progress;
-use project::{GitReference, NakaraSource, NewProject, Profile};
+use project::{NakaraSource, NewProject, Profile};
 
 /// Framework release that new projects depend on by default. It is separate
 /// from this CLI's own version; a test keeps it equal to the workspace version.
@@ -45,21 +45,8 @@ enum Commands {
         #[arg(long = "driver", value_delimiter = ',')]
         drivers: Vec<String>,
         /// Use a local checkout of the `nakara` repository root instead of crates.io.
-        #[arg(long, conflicts_with_all = ["nakara_git", "nakara_version"])]
-        nakara_path: Option<PathBuf>,
-        /// Take the framework from a git repository instead of crates.io,
-        /// for example `https://github.com/adityadarma/nakara`.
         #[arg(long, conflicts_with = "nakara_version")]
-        nakara_git: Option<String>,
-        /// Git branch for `--nakara-git`.
-        #[arg(long, requires = "nakara_git", conflicts_with_all = ["nakara_tag", "nakara_rev"])]
-        nakara_branch: Option<String>,
-        /// Git tag for `--nakara-git`, for example `v0.1.0`.
-        #[arg(long, requires = "nakara_git", conflicts_with_all = ["nakara_branch", "nakara_rev"])]
-        nakara_tag: Option<String>,
-        /// Git commit for `--nakara-git`.
-        #[arg(long, requires = "nakara_git", conflicts_with_all = ["nakara_branch", "nakara_tag"])]
-        nakara_rev: Option<String>,
+        nakara_path: Option<PathBuf>,
         #[arg(long, default_value = FRAMEWORK_VERSION)]
         nakara_version: String,
     },
@@ -102,7 +89,7 @@ enum Commands {
 fn main() -> Result<()> {
     match Cli::parse().command {
         Commands::About => {
-            println!("Nakara CLI - local scaffold; not published.");
+            println!("Nakara CLI");
             Ok(())
         }
         Commands::New {
@@ -111,22 +98,11 @@ fn main() -> Result<()> {
             mut features,
             mut drivers,
             nakara_path,
-            nakara_git,
-            nakara_branch,
-            nakara_tag,
-            nakara_rev,
             nakara_version,
         } => {
-            let source = match (nakara_path, nakara_git) {
-                (Some(path), _) => NakaraSource::Path(path),
-                (None, Some(url)) => NakaraSource::Git {
-                    url,
-                    reference: nakara_branch
-                        .map(GitReference::Branch)
-                        .or(nakara_tag.map(GitReference::Tag))
-                        .or(nakara_rev.map(GitReference::Rev)),
-                },
-                (None, None) => NakaraSource::Registry {
+            let source = match nakara_path {
+                Some(path) => NakaraSource::Path(path),
+                None => NakaraSource::Registry {
                     version: nakara_version,
                 },
             };

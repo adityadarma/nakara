@@ -35,6 +35,19 @@ fn orders_by_after_then_name() {
 }
 
 #[test]
+fn core_installs_first() {
+    let ordered = order(vec![
+        package("nakara-cache", &["nakara-redis"]),
+        package("nakara-redis", &[]),
+        package("nakara-core", &[]),
+        package("nakara-auth", &[]),
+    ])
+    .unwrap();
+    let names: Vec<_> = ordered.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names[0], "nakara-core");
+}
+
+#[test]
 fn rejects_unsafe_declarations() {
     let directory = std::env::temp_dir().join(format!("nakara-stubs-{}", std::process::id()));
     fs::create_dir_all(&directory).unwrap();
