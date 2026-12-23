@@ -17,6 +17,8 @@ or with Cargo:
 cargo install nakara-cli
 ```
 
+or build it from a checkout of the repository with `cargo install --path cli`.
+
 ## Commands
 
 | Command | Purpose |

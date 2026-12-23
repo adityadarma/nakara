@@ -70,6 +70,7 @@ jobs:
       # the first error, and it refuses to start when any crate already exists.
       # So each round skips the crates the index already has (`--exclude`),
       # and a 429 from crates.io is waited out before the next round.
+      # `nakara-cli` is left out: it has its own version and release (release-cli.yml).
       # `--no-verify` is needed because `nakara-database` and `nakara-hash` do
       # not compile without a driver feature; CI builds and tests them with
       # the drivers enabled. `--allow-dirty` is for the version rewrite above,
@@ -91,7 +92,7 @@ jobs:
               | jq -e --arg v "$2" 'select(.vers == $v)' >/dev/null
           }
           for round in $(seq 1 60); do
-            excludes=()
+            excludes=(--exclude nakara-cli)
             pending=0
             while read -r name version; do
               if published "$name" "$version"; then
@@ -100,7 +101,7 @@ jobs:
                 pending=$((pending + 1))
               fi
             done < <(cargo metadata --no-deps --format-version 1 \
-              | jq -r '.packages[] | select(.publish == null or (.publish | length) > 0) | "\(.name) \(.version)"')
+              | jq -r '.packages[] | select((.publish == null or (.publish | length) > 0) and .name != "nakara-cli") | "\(.name) \(.version)"')
             if [ "$pending" = 0 ]; then
               echo "Every crate is on crates.io."
               exit 0

@@ -209,7 +209,7 @@ Instead of `status: ok`, `doctor` prints one `problem:` line per issue:
 
 The CLI and the framework are versioned and released separately:
 
-- The CLI has its own version, `version` in `cli/Cargo.toml`. `nakara --version` prints it. CLI releases are tagged `cli-v<version>`, and `install.sh` installs the latest one, or a specific one with `NAKARA_VERSION`.
+- The CLI has its own version, which comes from the git tag. Pushing `cli-v<major>.<minor>.<patch>`, or running the release workflow by hand and typing the version, makes the CLI release workflow write that version into `cli/Cargo.toml`, build the binary for every platform, and publish a GitHub release. `nakara --version` prints it. The `version` in the repository is only a placeholder. `install.sh` installs the latest CLI release, or a specific one with `NAKARA_VERSION`.
 - The framework version comes from the git tag. Pushing `v<major>.<minor>.<patch>` (a pre-release suffix such as `v1.0.0-rc.1` also works) makes the release workflow write that version into every framework crate and into `FRAMEWORK_VERSION`, then publish the crates to crates.io. The `version` in the repository's `Cargo.toml` is only a placeholder. Its GitHub release is never marked latest, so `install.sh` keeps installing the CLI.
 - New projects depend on the framework version the CLI was built for (`FRAMEWORK_VERSION` in `cli/src/main.rs`), not on the CLI version. A test keeps that constant equal to the workspace version in the repository. Override it with `--nakara-version`, or use `--nakara-path`.
 

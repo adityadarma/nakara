@@ -1,12 +1,29 @@
 name: Release CLI
 
-# Manual. Releases the `nakara` binary on its own version (`version` in
-# `cli/Cargo.toml`), separate from the framework version. Bump that version
-# (and `Cargo.lock`), merge to main, then run this workflow from main. The
+# Releases the `nakara` binary on its own version, separate from the framework
+# (v* tags, release.yml). The `nakara-cli` crate is published to crates.io here
+# too, after every platform has built and before the GitHub release goes live.
+# Needs the `CARGO_REGISTRY_TOKEN` repository secret.
+#
+# - Push a tag such as cli-v0.2.0, or
+# - run the workflow by hand and type the version (0.2.0). The tag
+#   cli-v0.2.0 is created on the commit of the branch you run it from.
+#
+# The version comes from the tag: every build writes it into `cli/Cargo.toml`
+# and `Cargo.lock`, so `nakara --version` prints it. The `version` in the
+# repository is only a placeholder. If the tag already exists, its commit is
+# built, so a failed release can be repeated after the workflow is fixed. The
 # release stays a draft until every platform is built, so `install.sh` never
-# sees a partial release. The tag `cli-v<version>` is created on publish.
+# sees a partial release.
 on:
+  push:
+    tags: ["cli-v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: CLI version to release, for example 0.2.0
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -23,33 +40,54 @@ env:
 jobs:
   release:
     name: create draft release
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      ref: ${{ steps.version.outputs.ref }}
     steps:
-      - uses: actions/checkout@v7
       - name: Create the draft for this version
         id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSHED_TAG: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -eu
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' cli/Cargo.toml | head -n 1)
+          if [ "$EVENT" = push ]; then
+            version=${PUSHED_TAG#cli-v}
+          else
+            version=${INPUT_VERSION#cli-v}
+            version=${version#v}
+          fi
           if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "cli/Cargo.toml version '$version' is not X.Y.Z" >&2
+            echo "version '$version' is not <major>.<minor>.<patch>" >&2
             exit 1
           fi
           tag="cli-v$version"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)
           if [ "$draft" = false ]; then
-            echo "$tag is already released; bump version in cli/Cargo.toml first." >&2
+            echo "$tag is already released. Use a new version." >&2
             exit 1
           fi
-          # A draft left by a failed run is rebuilt from this commit.
+          # A draft left by a failed run is rebuilt.
           if [ "$draft" = true ]; then
             gh release delete "$tag" --yes
           fi
-          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "nakara CLI $version" --generate-notes
+          if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            # The tag exists: build its commit.
+            ref="refs/tags/$tag"
+            gh release create "$tag" --draft --verify-tag --title "nakara CLI $version" --generate-notes
+          else
+            # The tag is created when the release is published.
+            ref="$GITHUB_SHA"
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "nakara CLI $version" --generate-notes
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "ref=$ref"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: build ${{ matrix.target }}
@@ -57,6 +95,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       TAG: ${{ needs.release.outputs.tag }}
+      VERSION: ${{ needs.release.outputs.version }}
     strategy:
       fail-fast: true
       matrix:
@@ -71,6 +110,16 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.ref }}
+      - name: Set the version from the tag
+        run: |
+          set -eu
+          # `\r?` because Windows checks files out with CRLF line endings.
+          perl -0pi -e 's/(\[package\][^\[]*?\r?\nversion = ")[^"]+"/${1}$ENV{VERSION}"/s' cli/Cargo.toml
+          perl -0pi -e 's/(name = "nakara-cli"\r?\nversion = ")[^"]+"/${1}$ENV{VERSION}"/' Cargo.lock
+          grep -q "^version = \"$VERSION\"" cli/Cargo.toml
+          grep -A1 '^name = "nakara-cli"' Cargo.lock | grep -q "version = \"$VERSION\""
       - name: Install the toolchain and target
         run: |
           rustup toolchain install
@@ -97,9 +146,42 @@ jobs:
           fi
           gh release upload "$TAG" $name.tar.gz $name.tar.gz.sha256 --clobber
 
+  crates:
+    name: publish to crates.io
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.ref }}
+      - name: Set the version from the tag
+        run: |
+          set -eu
+          perl -0pi -e 's/(\[package\][^\[]*?\nversion = ")[^"]+"/${1}$ENV{VERSION}"/s' cli/Cargo.toml
+          perl -0pi -e 's/(name = "nakara-cli"\nversion = ")[^"]+"/${1}$ENV{VERSION}"/' Cargo.lock
+          grep -q "^version = \"$VERSION\"" cli/Cargo.toml
+          grep -A1 '^name = "nakara-cli"' Cargo.lock | grep -q "version = \"$VERSION\""
+      - run: rustup show
+      # A version that is already on crates.io is skipped, so a failed release
+      # can be repeated. `--allow-dirty` is for the version rewrite above,
+      # which is not committed.
+      - name: Publish
+        run: |
+          set -eu
+          if curl -fsS --max-time 20 --retry 2 https://index.crates.io/na/ka/nakara-cli 2>/dev/null \
+            | jq -e --arg v "$VERSION" 'select(.vers == $v)' >/dev/null; then
+            echo "nakara-cli $VERSION is already on crates.io."
+          else
+            cargo publish -p nakara-cli --locked --allow-dirty
+          fi
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
   publish:
     name: publish release
-    needs: [release, build]
+    needs: [release, build, crates]
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.release.outputs.tag }}
