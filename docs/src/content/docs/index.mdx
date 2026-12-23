@@ -1,0 +1,36 @@
+---
+title: Nakara
+description: A modular web and background-job framework for Rust.
+template: splash
+hero:
+  tagline: Build HTTP APIs, queue workers, schedulers, and console tools in Rust. Every feature is its own crate, so an application compiles only what it uses.
+  actions:
+    - text: Get started
+      link: getting-started/introduction/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/adityadarma/nakara
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components'
+
+<CardGrid>
+  <Card title="Pick what you compile" icon="puzzle">
+    Applications depend on the `nakara` facade crate and enable features by name, such as `http`,
+    `database-sqlite`, or `queue`. A worker-only build contains no HTTP code.
+  </Card>
+  <Card title="One CLI for the wiring" icon="seti:shell">
+    `nakara new`, `nakara add`, and `nakara remove` write the config, provider, and `.env.example`
+    lines for each feature. Generated code is plain Rust.
+  </Card>
+  <Card title="Database and ORM" icon="list-format">
+    SQLite, PostgreSQL, MySQL, and MariaDB through SQLx, with models, relationships, migrations,
+    and seeders.
+  </Card>
+  <Card title="Background work" icon="rocket">
+    Queues with retries and failed-job handling, a cron scheduler with timezones, cache, mail,
+    storage, and Redis.
+  </Card>
+</CardGrid>

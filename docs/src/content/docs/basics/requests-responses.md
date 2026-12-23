@@ -1,0 +1,220 @@
+---
+title: Requests and Responses
+description: Read request data with extractors, return responses, and understand the JSON error format.
+---
+
+Handlers receive request data through extractors and return any type that implements `IntoResponse`. Both are server-neutral: the same handler runs on the Axum and Actix adapters.
+
+## Extractors
+
+An extractor is a handler argument. A handler takes up to eight of them, and each one can reject the request before the handler runs.
+
+| Extractor | Reads | Rejection |
+| --- | --- | --- |
+| `Json<T>` | JSON body into `T: Deserialize` | 415 when `Content-Type` is not `application/json` or `*+json`; 400 for a missing or invalid body |
+| `Form<T>` | `application/x-www-form-urlencoded` body into `T` | 415 for another content type; 400 for an invalid body |
+| `Path<T>` | The single route parameter, parsed with `FromStr` | 400 `invalid route parameter` |
+| `RouteParams` | Every route parameter, in declaration order | Never |
+| `Inject<T>` | A service from the container, as `Arc<T>` | 500 when `T` is not bound |
+| `State<T>` | A clone of a container value `T: Clone` | 500 when `T` is not bound |
+| `Extension<T>` | A request extension set by middleware, cloned | 500 when it is missing |
+
+Packages add their own extractors:
+
+| Extractor | Package | Reads |
+| --- | --- | --- |
+| `ValidJson<T>`, `ValidMultipart<T>` | `nakara::validation` | Validated JSON or multipart input ([Validation](/basics/validation/)) |
+| `CurrentUser<U>`, `GuardUser<G, U>`, `Auth<U>` | `nakara::authentication` | The authenticated user or the auth handle ([Authentication](/security/authentication/)) |
+| `Session`, `CsrfToken` | `nakara::session` | The current session and its CSRF token ([Sessions and CSRF](/security/sessions/)) |
+
+`Json` and `Inject` are in `nakara::prelude`. Import the others from `nakara::http`:
+
+```rust
+use nakara::http::{Form, RouteParams, State, StatusCode};
+use nakara::prelude::*;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub struct NewComment {
+    body: String,
+}
+
+pub struct CommentsController;
+
+#[controller("/posts")]
+impl CommentsController {
+    #[post("/{post}/comments")]
+    async fn store(
+        params: RouteParams,
+        Inject(comments): Inject<CommentService>,
+        Json(input): Json<NewComment>,
+    ) -> HttpResult<StatusCode> {
+        let post = params.get("post").unwrap_or_default();
+        comments.add(post, &input.body).await.map_err(HttpError::internal)?;
+        Ok(StatusCode::CREATED)
+    }
+
+    #[post("/{post}/comments/form")]
+    async fn store_form(Form(input): Form<NewComment>) -> HttpResult<StatusCode> {
+        Ok(StatusCode::CREATED)
+    }
+}
+```
+
+### Request body limit
+
+The adapter buffers the whole body before the handler runs. Bodies over `DEFAULT_BODY_LIMIT` (2 MiB, `nakara::http::contract::DEFAULT_BODY_LIMIT`) are rejected by the adapter. File uploads are kept in memory and fall under the same limit.
+
+### Multipart
+
+`ValidMultipart<T>` from `nakara-validation` is the usual way to accept uploads. To read a multipart body without rules, parse it yourself with `nakara::http::multipart_data`:
+
+```rust
+use nakara::http::multipart_data;
+
+let data = multipart_data(&headers, &body).map_err(|error| HttpError::BadRequest(error.message().into()))?;
+let title = data.text("title");
+let tags = data.texts("tags");
+if let Some(file) = data.file("avatar") {
+    let name = file.file_name.as_deref();
+    let size = file.len();
+    let extension = file.extension();
+}
+```
+
+`UploadedFile` has `field_name`, `file_name`, `content_type`, and `bytes`. Text parts must be UTF-8.
+
+### Query strings and headers
+
+There is no built-in query extractor. Write one with the `FromRequestParts` contract. The request URI and headers are on `RequestParts`:
+
+```rust
+use std::{future::Future, pin::Pin};
+
+use nakara::core::Container;
+use nakara::http::contract::{FromRequestParts, RequestParts};
+use nakara::prelude::*;
+use serde::de::DeserializeOwned;
+
+pub struct Query<T>(pub T);
+
+impl<T: DeserializeOwned + Send + 'static> FromRequestParts<Container> for Query<T> {
+    type Rejection = HttpError;
+
+    fn from_request_parts<'a>(
+        parts: &'a mut RequestParts,
+        _container: &'a Container,
+    ) -> Pin<Box<dyn Future<Output = Result<Self, Self::Rejection>> + Send + 'a>> {
+        Box::pin(async move {
+            let query = parts.uri.query().unwrap_or_default();
+            serde_urlencoded::from_str(query)
+                .map(Query)
+                .map_err(|_| HttpError::BadRequest("invalid query string".into()))
+        })
+    }
+}
+```
+
+This example uses the `serde_urlencoded` crate, which you add to your `Cargo.toml`. Any type that implements `FromRequestParts<Container>` with a `Rejection` that implements `IntoResponse` can be a handler argument. The buffered body is available in the extensions as `nakara::http::contract::Body`.
+
+### Client address
+
+The built-in adapters put the socket's IP address in the request extensions as `ClientAddress`:
+
+```rust
+use nakara::http::{ClientAddress, Extension};
+
+#[get("/whoami")]
+async fn whoami(Extension(ClientAddress(ip)): Extension<ClientAddress>) -> String {
+    ip
+}
+```
+
+Nothing reads `X-Forwarded-For`. Behind a reverse proxy, add a middleware that trusts your proxy and replaces this extension.
+
+## Responses
+
+| Return type | Response |
+| --- | --- |
+| `Json<T>` | 200, `application/json` |
+| `String`, `&'static str` | 200, `text/plain; charset=utf-8` |
+| `StatusCode` | That status with an empty body |
+| `(StatusCode, T)` | `T`'s response with another status |
+| `Html` | 200, `text/html; charset=utf-8` (from `nakara::view`, see [Views](/basics/views/)) |
+| `HttpResult<T>` | `T`'s response, or the error response |
+| `Response` (`HttpResponse`) | Sent as it is |
+
+```rust
+#[post("/")]
+async fn store(Json(input): Json<NewTodo>) -> HttpResult<(StatusCode, Json<Todo>)> {
+    let todo = Todo::create(input).await.map_err(HttpError::internal)?;
+    Ok((StatusCode::CREATED, Json(todo)))
+}
+```
+
+### Headers and redirects
+
+Start from any response and change its headers:
+
+```rust
+use nakara::http::contract::{HeaderValue, header};
+use nakara::http::{IntoResponse, Response, StatusCode};
+
+#[post("/logout")]
+async fn logout() -> Response {
+    let mut response = StatusCode::SEE_OTHER.into_response();
+    response
+        .headers_mut()
+        .insert(header::LOCATION, HeaderValue::from_static("/login"));
+    response
+}
+```
+
+Use `303 See Other` after a form post and `302 Found` or `307 Temporary Redirect` otherwise. For a dynamic location, build the value with `HeaderValue::from_str(&url)` and handle its error.
+
+## Errors
+
+Return `HttpError` from a handler, usually through `HttpResult<T>` and `?`. Every variant except `Validation` renders the same JSON shape:
+
+```json
+{ "error": { "message": "todo not found" } }
+```
+
+| Variant | Status |
+| --- | --- |
+| `HttpError::BadRequest(msg)` | 400 |
+| `HttpError::Unauthorized(msg)` | 401 |
+| `HttpError::Forbidden(msg)` | 403 |
+| `HttpError::NotFound(msg)` or `HttpError::not_found(msg)` | 404 |
+| `HttpError::Conflict(msg)` | 409 |
+| `HttpError::UnsupportedMediaType(msg)` | 415 |
+| `HttpError::Validation(errors)` | 422 |
+| `HttpError::TooManyRequests(msg)` | 429 |
+| `HttpError::Internal(msg)` or `HttpError::internal(err)` | 500 |
+
+`Validation` renders the validation shape:
+
+```json
+{ "message": "validation failed", "errors": { "title": ["title is required"] } }
+```
+
+### Internal errors
+
+`HttpError::internal(error)` turns any `Display` error into a 500. The client only sees `{"error":{"message":"internal server error"}}`. The cause is redacted and logged at `error` with the request's correlation ID, so you can find it from the `x-request-id` response header.
+
+```rust
+#[get("/{id}")]
+async fn show(Path(id): Path<i64>) -> HttpResult<Json<Todo>> {
+    let todo = Todo::find(id)
+        .await
+        .map_err(HttpError::internal)?
+        .ok_or_else(|| HttpError::not_found("todo not found"))?;
+    Ok(Json(todo))
+}
+```
+
+A `FrameworkError` converts into `HttpError::Internal` with `?`. Messages of the other variants are sent to the client as written, so never put secrets or internal details in them.
+
+## Request ID header
+
+Every response carries an `x-request-id` header. When the request sent a valid `x-request-id` (1 to 128 ASCII letters, digits, `.`, `_`, or `-`), that value is reused; otherwise a UUID v4 is created. The constant is `nakara::http::REQUEST_ID_HEADER`. See [Logging](/basics/logging/).
