@@ -563,3 +563,65 @@ mod groups {
         );
     }
 }
+
+#[tokio::test]
+async fn http_events_are_off_unless_server_config_enables_them() {
+    for (config, expected) in [
+        (ServerConfig::new(), 0),
+        (ServerConfig::new().events(false), 0),
+        (ServerConfig::new().events(true), 2),
+    ] {
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let app = Application::builder().build().await.unwrap();
+        let application = HttpKernel::new(app)
+            .server(config)
+            .route(Probe)
+            .listen(move |event| sink.lock().unwrap().push(event.clone()))
+            .into_application()
+            .await
+            .unwrap();
+        let response = application.handle(request("GET", "/ping", None, "")).await;
+        assert_eq!(response.parts.status, StatusCode::OK);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), expected);
+        if let Some(HttpEvent::Completed { status, .. }) = seen.last() {
+            assert_eq!(*status, 200);
+        }
+    }
+}
+
+#[tokio::test]
+async fn http_events_report_unmatched_routes_and_reject_invalid_switches() {
+    use nakara_core::{Configuration, env};
+
+    let app = Application::builder().build().await.unwrap();
+    let application = HttpKernel::new(app)
+        .server(ServerConfig::new().events(true))
+        .route(Probe)
+        .into_application()
+        .await
+        .unwrap();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    application
+        .events()
+        .listen(move |event| sink.lock().unwrap().push(event.clone()));
+    let response = application
+        .handle(request("GET", "/missing", None, ""))
+        .await;
+    assert_eq!(response.parts.status, StatusCode::NOT_FOUND);
+    assert!(matches!(
+        seen.lock().unwrap().last(),
+        Some(HttpEvent::Completed { status: 404, .. })
+    ));
+
+    let invalid: std::result::Result<Option<bool>, _> = Err(env::EnvError::invalid(
+        "HTTP_EVENTS",
+        "is invalid: not a bool",
+    ));
+    assert_eq!(
+        ServerConfig::new().events(invalid).validate(),
+        Err("events: HTTP_EVENTS is invalid: not a bool".into())
+    );
+}

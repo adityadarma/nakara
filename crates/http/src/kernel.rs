@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
 use nakara_core::{
-    Application, Container, ExecutionMode, FrameworkError, Lifecycle, Provider, Result, Setting,
+    Application, Container, EventBus, ExecutionMode, FrameworkError, Lifecycle, Provider, Result,
+    Setting,
 };
 
 use crate::contract::{HttpRequest, HttpResponse};
 use crate::module::MiddlewareGroups;
-use crate::{AppRouter, HttpMiddleware, HttpServerAdapter, HttpService, Routes};
+use crate::{AppRouter, HttpEvent, HttpMiddleware, HttpServerAdapter, HttpService, Routes};
 
 /// Address `serve` listens on. Unset values use `DEFAULT_HOST` and
 /// `DEFAULT_PORT`; setters take a value or an env reader:
@@ -20,6 +21,9 @@ use crate::{AppRouter, HttpMiddleware, HttpServerAdapter, HttpService, Routes};
 pub struct ServerConfig {
     pub host: Setting<String>,
     pub port: Setting<u16>,
+    /// Calls the listeners registered with `HttpKernel::listen` for every
+    /// `HttpEvent`. Off unless set to `true` (`HTTP_EVENTS`).
+    pub events: Setting<bool>,
 }
 
 impl ServerConfig {
@@ -41,6 +45,19 @@ impl ServerConfig {
         self
     }
 
+    /// Turns `HttpEvent` delivery on or off. Defaults to off.
+    pub fn events(mut self, enabled: impl Into<Setting<bool>>) -> Self {
+        self.events = enabled.into();
+        self
+    }
+
+    /// Whether `HttpEvent`s reach listeners.
+    pub fn events_enabled(&self) -> std::result::Result<bool, String> {
+        self.events
+            .resolve(false)
+            .map_err(|error| format!("events: {error}"))
+    }
+
     /// `host:port`; fails on an invalid env value or an empty host.
     pub fn address(&self) -> std::result::Result<String, String> {
         let host = self
@@ -60,6 +77,7 @@ impl ServerConfig {
 
 impl nakara_core::Configuration for ServerConfig {
     fn validate(&self) -> std::result::Result<(), String> {
+        self.events_enabled()?;
         self.address().map(|_| ())
     }
 
@@ -89,6 +107,11 @@ impl HttpApplication {
     /// server. Intended for integration tests and embedding.
     pub async fn handle(&self, request: HttpRequest) -> HttpResponse {
         self.service.call(request).await
+    }
+
+    /// Listeners of the `HttpEvent`s of every request.
+    pub fn events(&self) -> &EventBus<HttpEvent> {
+        self.service.events()
     }
 
     pub fn container(&self) -> &Container {
@@ -128,6 +151,7 @@ pub struct HttpKernel {
     middleware: Vec<HttpMiddleware>,
     groups: MiddlewareGroups,
     adapter: Option<Arc<dyn HttpServerAdapter>>,
+    events: EventBus<HttpEvent>,
 }
 
 impl HttpKernel {
@@ -141,11 +165,21 @@ impl HttpKernel {
             middleware: Vec::new(),
             groups: MiddlewareGroups::default(),
             adapter: default_adapter(),
+            events: EventBus::new(),
         }
     }
 
     pub fn server(mut self, server: ServerConfig) -> Self {
         self.server = server;
+        self
+    }
+
+    /// Registers a listener for the `HttpEvent`s of every request: started
+    /// and completed, with status and duration. It is called only when
+    /// `ServerConfig::events` is `true`, in the request task, so keep it
+    /// short.
+    pub fn listen(self, listener: impl Fn(&HttpEvent) + Send + Sync + 'static) -> Self {
+        self.events.listen(listener);
         self
     }
 
@@ -267,13 +301,20 @@ impl HttpKernel {
     async fn prepare(self) -> Result<(Lifecycle<dyn Provider>, HttpService)> {
         let Self {
             app,
+            server,
             mut container,
             providers,
             controllers,
             middleware,
             groups,
+            events,
             ..
         } = self;
+        events.set_enabled(
+            server
+                .events_enabled()
+                .map_err(FrameworkError::Configuration)?,
+        );
         if !container.contains::<Application>() {
             container.bind(app.clone());
         }
@@ -296,7 +337,7 @@ impl HttpKernel {
         let container = lifecycle.container().clone();
 
         let endpoint = crate::module::handler(routes, container.clone(), middleware);
-        Ok((lifecycle, HttpService::new(endpoint, container)))
+        Ok((lifecycle, HttpService::new(endpoint, container, events)))
     }
 }
 

@@ -4,9 +4,10 @@
 
 use std::{future::Future, pin::Pin};
 
-use nakara_core::Container;
+use nakara_core::{Container, EventBus};
 
 use crate::{
+    HttpEvent,
     contract::{HttpRequest, HttpResponse},
     dispatch::Endpoint,
 };
@@ -45,14 +46,26 @@ pub trait HttpServerAdapter: Send + Sync + 'static {
 pub struct HttpService {
     endpoint: Endpoint,
     container: Container,
+    events: EventBus<HttpEvent>,
 }
 
 impl HttpService {
-    pub(crate) fn new(endpoint: Endpoint, container: Container) -> Self {
+    pub(crate) fn new(
+        endpoint: Endpoint,
+        container: Container,
+        events: EventBus<HttpEvent>,
+    ) -> Self {
         Self {
             endpoint,
             container,
+            events,
         }
+    }
+
+    /// Listeners of the `HttpEvent`s of every request. Delivery is on only
+    /// when `ServerConfig::events` is `true`.
+    pub fn events(&self) -> &EventBus<HttpEvent> {
+        &self.events
     }
 
     /// Handles one buffered request. Adapters must enforce
@@ -62,6 +75,11 @@ impl HttpService {
         &self,
         request: HttpRequest,
     ) -> impl Future<Output = HttpResponse> + Send + 'static {
-        crate::request::handle(self.endpoint.clone(), self.container.clone(), request)
+        crate::request::handle(
+            self.endpoint.clone(),
+            self.container.clone(),
+            self.events.clone(),
+            request,
+        )
     }
 }

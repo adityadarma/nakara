@@ -11,6 +11,7 @@ mod error;
 
 mod adapter;
 mod command;
+mod event;
 mod inject;
 mod kernel;
 mod module;
@@ -35,6 +36,7 @@ pub use dispatch::{
     is_form_content_type, require_json_content_type,
 };
 pub use error::{HttpError, HttpResult};
+pub use event::{HttpEvent, RequestInfo};
 pub use inject::Inject;
 pub use kernel::{HttpApplication, HttpKernel, ServerConfig};
 pub use module::{AppRouter, HttpMiddleware, Next, Routes};

@@ -4,10 +4,11 @@
 
 use std::time::Instant;
 
-use nakara_core::{Container, CorrelationId, telemetry::redact_url};
+use nakara_core::{Container, CorrelationId, EventBus, telemetry::redact_url};
 use tracing::Instrument;
 
 use crate::{
+    HttpEvent, RequestInfo,
     contract::{HeaderValue, HttpRequest, HttpResponse, Method, Uri},
     dispatch::Endpoint,
 };
@@ -25,10 +26,12 @@ const QUIET_PATHS: [&str; 2] = ["/health", "/up"];
 /// follows the status: 5xx `error`, 4xx `warn`, everything else `info`
 /// (`debug` for the quiet paths). Query credentials and token-shaped path
 /// segments are redacted before `request_target` is recorded. Headers and
-/// bodies are never logged.
+/// bodies are never logged. When `events` is enabled and has listeners, it
+/// also emits `HttpEvent::Started` and `HttpEvent::Completed`.
 pub(crate) async fn handle(
     endpoint: Endpoint,
     container: Container,
+    events: EventBus<HttpEvent>,
     mut request: HttpRequest,
 ) -> HttpResponse {
     let correlation = request
@@ -55,6 +58,12 @@ pub(crate) async fn handle(
     correlation
         .scope(
             async move {
+                let info = || RequestInfo {
+                    method: method.clone(),
+                    target: request_target(&uri),
+                    correlation_id: id.clone(),
+                };
+                events.emit_with(|| HttpEvent::Started(info()));
                 let started = Instant::now();
                 let mut response = container.scoped(endpoint(request, container.clone())).await;
                 response.parts.headers.insert(
@@ -62,17 +71,23 @@ pub(crate) async fn handle(
                     HeaderValue::from_str(id.as_str())
                         .expect("validated correlation ID is a header"),
                 );
-                log_completed(
-                    &method,
-                    &uri,
-                    response.parts.status.as_u16(),
-                    started.elapsed().as_millis() as u64,
-                );
+                let status = response.parts.status.as_u16();
+                let duration = started.elapsed();
+                log_completed(&method, &uri, status, duration.as_millis() as u64);
+                events.emit_with(|| HttpEvent::Completed {
+                    request: info(),
+                    status,
+                    duration,
+                });
                 response
             }
             .instrument(span),
         )
         .await
+}
+
+fn request_target(uri: &Uri) -> String {
+    redact_url(uri.path_and_query().map_or("/", |target| target.as_str()))
 }
 
 /// The target is redacted only when the event is enabled: `tracing` evaluates
@@ -84,9 +99,7 @@ fn log_completed(method: &Method, uri: &Uri, status: u16, duration_ms: u64) {
                 target: REQUEST_EVENTS,
                 $level,
                 http_method = %method,
-                request_target = %redact_url(
-                    uri.path_and_query().map_or("/", |target| target.as_str())
-                ),
+                request_target = %request_target(uri),
                 status,
                 duration_ms,
                 "request completed"
