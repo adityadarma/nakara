@@ -79,7 +79,7 @@ Migrations run in the order of their `name()`, which starts with the timestamp. 
 | `foreign_id(name)` | Column that matches `id()` |
 | `foreign_uuid(name)` / `foreign_ulid(name)` | Same as `uuid(name)` / `ulid(name)`, named for foreign keys |
 | `string(name, length)` | `VARCHAR`, sized to fit MySQL index limits |
-| `fixed_string(name, length)` | `CHAR` |
+| `fixed_string(name, length)` | `VARCHAR` of that length, nullable until you chain `.not_null()`. It is not `CHAR`, which PostgreSQL returns as `bpchar` and the driver cannot decode |
 | `text(name)` | Long text |
 | `integer(name)` / `big_integer(name)` | Integers |
 | `decimal(name, precision, scale)` | Exact numbers |

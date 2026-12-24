@@ -51,8 +51,8 @@ fn now() -> i64 {
         .as_secs() as i64
 }
 
-/// Table `id` (auto-increment), `hash` (`CHAR(64)`, unique), `user_id`,
-/// `guard` (`CHAR(16)`), `name`, `abilities` (JSON text), `last_used_at`
+/// Table `id` (auto-increment), `hash` (`VARCHAR(64)`, unique), `user_id`,
+/// `guard` (`VARCHAR(16)`), `name`, `abilities` (JSON text), `last_used_at`
 /// (nullable `BIGINT`), and `expires_at` (nullable `BIGINT`, `NULL` for a
 /// token that never expires), all times in Unix seconds. Uses the default
 /// connection. Table names must be plain

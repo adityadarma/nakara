@@ -9,7 +9,7 @@ use nakara_session::{
 
 use crate::{Conditions, Database, DatabaseError, DatabaseResult, OnConflict, Pools, QueryChain};
 
-/// Table `id` (`CHAR(64)` primary key), `payload` (`TEXT`), `expires_at`
+/// Table `id` (`VARCHAR(64)` primary key), `payload` (`TEXT`), `expires_at`
 /// (`BIGINT`, Unix seconds). Table and connection names come from
 /// `DatabaseDriverConfig`, which only accepts plain identifiers.
 pub struct SqlSessionDatabase {

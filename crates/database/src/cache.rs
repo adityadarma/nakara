@@ -8,7 +8,7 @@ use nakara_cache::{CacheDatabase, CacheFuture, CacheTarget, StoredEntry};
 
 use crate::{Conditions, Database, DatabaseError, DatabaseResult, OnConflict, Pools, QueryChain};
 
-/// Table `key` (`CHAR(64)` primary key), `value` (`TEXT`, base64), and
+/// Table `key` (`VARCHAR(64)` primary key), `value` (`TEXT`, base64), and
 /// `expires_at` (`BIGINT`, Unix milliseconds). Table and connection names
 /// come from `DatabaseStoreConfig`, which only accepts plain identifiers.
 pub struct SqlCacheDatabase {
