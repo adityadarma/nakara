@@ -399,40 +399,21 @@ impl Command for MakeAccessTokenTable {
         "make:access-token-table"
     }
     fn description(&self) -> &'static str {
-        "Create and register the migration of the access token table: make:access-token-table [table] [--uuid|--ulid]"
+        "Create and register the migration of the access token table: make:access-token-table [table]"
     }
     fn mode(&self) -> Option<ExecutionMode> {
         None
     }
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
         Box::pin(async move {
-            const USAGE: &str = "usage: make:access-token-table [table] [--uuid|--ulid]";
-            let mut table = None;
-            let mut key = None;
-            for arg in ctx.args() {
-                let chosen = match arg.as_str() {
-                    "--uuid" => Some(crate::scaffold::UserKey::Uuid),
-                    "--ulid" => Some(crate::scaffold::UserKey::Ulid),
-                    option if option.starts_with('-') => {
-                        return Err(format!("unknown option `{option}`; {USAGE}").into());
-                    }
-                    name => {
-                        if table.replace(name).is_some() {
-                            return Err(USAGE.into());
-                        }
-                        None
-                    }
-                };
-                if let Some(chosen) = chosen
-                    && key.replace(chosen).is_some()
-                {
-                    return Err("choose only one of `--uuid` and `--ulid`".into());
-                }
-            }
+            let table = match ctx.args() {
+                [] => None,
+                [table] => Some(table.as_str()),
+                _ => return Err("usage: make:access-token-table [table]".into()),
+            };
             let root = crate::scaffold::application_root()?;
             let file = crate::scaffold::make_access_token_table(
                 table,
-                key.unwrap_or_default(),
                 &crate::scaffold::migration_path(&root)?,
             )?;
             println!("Created and registered {}.", file.display());
