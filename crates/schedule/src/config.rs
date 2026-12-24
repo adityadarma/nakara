@@ -10,6 +10,9 @@ pub struct ScheduleConfig {
     pub stores: BTreeMap<String, ScheduleStoreConfig>,
     pub lease_seconds: Setting<u64>,
     pub occurrence_seconds: Setting<u64>,
+    /// Calls the listeners registered with `ScheduleProvider::listen` for
+    /// every `ScheduleEvent`. Off unless set to `true` (`SCHEDULE_EVENTS`).
+    pub events: Setting<bool>,
 }
 
 impl Default for ScheduleConfig {
@@ -28,7 +31,21 @@ impl ScheduleConfig {
             stores: BTreeMap::new(),
             lease_seconds: Setting::Unset,
             occurrence_seconds: Setting::Unset,
+            events: Setting::Unset,
         }
+    }
+
+    /// Turns `ScheduleEvent` delivery on or off. Defaults to off.
+    pub fn events(mut self, enabled: impl Into<Setting<bool>>) -> Self {
+        self.events = enabled.into();
+        self
+    }
+
+    /// Whether `ScheduleEvent`s reach listeners.
+    pub fn events_enabled(&self) -> Result<bool, String> {
+        self.events
+            .resolve(false)
+            .map_err(|error| format!("events: {error}"))
     }
 
     pub fn store(
@@ -91,6 +108,7 @@ impl Configuration for ScheduleConfig {
         self.store_name()?;
         self.lease_ttl()?;
         self.occurrence_ttl()?;
+        self.events_enabled()?;
         for (name, store) in &self.stores {
             if !is_name(name) {
                 return Err(format!("store name `{name}` must use a-z, 0-9, _ or -"));

@@ -8,6 +8,7 @@ pub fn schedule() -> Result<ScheduleConfig, EnvError> {
 {drivers}
         ]
         .into(),
+        events: env::parse("SCHEDULE_EVENTS").into(),
         ..Default::default()
     })
 }

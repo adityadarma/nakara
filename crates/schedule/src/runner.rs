@@ -2,13 +2,13 @@ use std::{collections::HashSet, future::Future, pin::Pin, sync::Arc, time::Durat
 
 use chrono::{DateTime, Duration as ChronoDuration, Timelike, Utc};
 use chrono_tz::Tz;
-use nakara_core::{Configuration, Container, CorrelationId, telemetry::redact_text};
+use nakara_core::{Configuration, Container, CorrelationId, EventBus, telemetry::redact_text};
 use sha2::{Digest, Sha256};
 use tokio::sync::{oneshot, watch};
 use tracing::Instrument;
 
 use crate::{
-    ScheduleConfig, ScheduleContext,
+    FailureKind, ScheduleConfig, ScheduleContext, ScheduleEvent, ScheduledRun, SkipReason,
     store::{Lease, ScheduleStore},
     task::ResolvedSchedule,
 };
@@ -87,6 +87,7 @@ pub struct ScheduleManager {
     occurrence_ttl: Duration,
     store_name: String,
     clock: Arc<dyn ScheduleClock>,
+    events: EventBus<ScheduleEvent>,
 }
 
 impl ScheduleManager {
@@ -153,6 +154,8 @@ impl ScheduleManager {
             schedules.push(Arc::new(schedule));
         }
         schedules.sort_by_key(|schedule| schedule.name());
+        let events = EventBus::new();
+        events.set_enabled(config.events_enabled()?);
         Ok(Self {
             schedules: Arc::new(schedules),
             store,
@@ -161,7 +164,14 @@ impl ScheduleManager {
             occurrence_ttl,
             store_name: config.store_name()?.to_owned(),
             clock,
+            events,
         })
+    }
+
+    /// Listeners of the `ScheduleEvent`s of every task. Delivery is on only
+    /// when `ScheduleConfig::events` is `true`.
+    pub fn events(&self) -> &EventBus<ScheduleEvent> {
+        &self.events
     }
 
     pub fn store_name(&self) -> &str {
@@ -398,6 +408,14 @@ impl ScheduleManager {
         let started_at = self.clock.now();
         let started = std::time::Instant::now();
         let safe_task = redact_text(task_name);
+        self.events.emit_with(|| {
+            ScheduleEvent::Starting(Self::run_info(
+                &schedule,
+                &safe_task,
+                scheduled_at,
+                &correlation,
+            ))
+        });
         let span = tracing::info_span!(
             target: TASK_EVENTS,
             "schedule.task",
@@ -598,6 +616,20 @@ impl ScheduleManager {
         }
     }
 
+    fn run_info(
+        schedule: &ResolvedSchedule,
+        safe_task: &str,
+        scheduled_at: DateTime<Utc>,
+        correlation: &CorrelationId,
+    ) -> ScheduledRun {
+        ScheduledRun {
+            task: safe_task.to_owned(),
+            scheduled_at,
+            timezone: schedule.timezone.name().to_owned(),
+            correlation_id: correlation.clone(),
+        }
+    }
+
     fn event(
         &self,
         schedule: &ResolvedSchedule,
@@ -609,6 +641,37 @@ impl ScheduleManager {
     ) {
         let delay_ms = (self.clock.now() - scheduled_at).num_milliseconds().max(0) as u64;
         let task = redact_text(schedule.name());
+        self.events.emit_with(|| {
+            let run = Self::run_info(schedule, &task, scheduled_at, correlation);
+            let duration = Duration::from_millis(duration_ms);
+            let delay = Duration::from_millis(delay_ms);
+            let failed = |kind| ScheduleEvent::Failed {
+                run: run.clone(),
+                kind,
+                duration,
+                delay,
+                error: error.map(str::to_owned),
+            };
+            match outcome {
+                "completed" => ScheduleEvent::Finished {
+                    run: run.clone(),
+                    duration,
+                    delay,
+                },
+                "not_leader" => ScheduleEvent::Skipped {
+                    run: run.clone(),
+                    reason: SkipReason::NotLeader,
+                },
+                "overlap_skipped" => ScheduleEvent::Skipped {
+                    run: run.clone(),
+                    reason: SkipReason::Overlap,
+                },
+                "timed_out" => failed(FailureKind::TimedOut),
+                "panicked" => failed(FailureKind::Panicked),
+                "lease_lost" => failed(FailureKind::LeaseLost),
+                _ => failed(FailureKind::Error),
+            }
+        });
         match error {
             Some(error) => tracing::error!(
                 target: TASK_EVENTS,

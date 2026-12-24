@@ -2,7 +2,10 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
-use crate::{MemoryScheduleStore, Schedule, ScheduleFuture, ScheduledTask};
+use crate::{
+    FailureKind, MemoryScheduleStore, Schedule, ScheduleEvent, ScheduleFuture, ScheduledTask,
+    SkipReason,
+};
 
 struct Count {
     name: &'static str,
@@ -498,4 +501,130 @@ async fn tasks_run_inside_the_task_scopes_of_the_managers_container() {
         .with_timezone(&Utc);
     manager.run_tick(at).await.unwrap();
     assert_eq!(*seen.lock().unwrap(), Some("scoped"));
+}
+
+fn recorded(manager: &ScheduleManager) -> Arc<std::sync::Mutex<Vec<ScheduleEvent>>> {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    manager
+        .events()
+        .listen(move |event| sink.lock().unwrap().push(event.clone()));
+    seen
+}
+
+#[tokio::test]
+async fn schedule_events_report_start_finish_and_failures_without_secrets() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let manager = build_manager(vec![
+        Schedule::new(Count {
+            name: "count.task",
+            runs: runs.clone(),
+        }),
+        Schedule::new(PanicTask),
+        Schedule::new(SecretError),
+        Schedule::new(SleepTask {
+            name: "timeout.task",
+            duration: Duration::from_secs(5),
+        })
+        .timeout(Duration::from_millis(20)),
+    ]);
+    manager.events().set_enabled(true);
+    let seen = recorded(&manager);
+    manager.run_tick(floor_minute(Utc::now())).await.unwrap();
+
+    let seen = seen.lock().unwrap();
+    let starting = seen
+        .iter()
+        .filter(|event| matches!(event, ScheduleEvent::Starting(_)))
+        .count();
+    assert_eq!(starting, 4);
+    let outcome = |task: &str| {
+        seen.iter()
+            .find(|event| event.run().task == task && !matches!(event, ScheduleEvent::Starting(_)))
+            .unwrap_or_else(|| panic!("no result event for {task}"))
+    };
+    assert!(matches!(
+        outcome("count.task"),
+        ScheduleEvent::Finished { .. }
+    ));
+    assert!(matches!(
+        outcome("panic.task"),
+        ScheduleEvent::Failed {
+            kind: FailureKind::Panicked,
+            error: None,
+            ..
+        }
+    ));
+    assert!(matches!(
+        outcome("timeout.task"),
+        ScheduleEvent::Failed {
+            kind: FailureKind::TimedOut,
+            ..
+        }
+    ));
+    match outcome("error.task") {
+        ScheduleEvent::Failed {
+            kind: FailureKind::Error,
+            error: Some(error),
+            ..
+        } => assert!(!error.contains("supersecret"), "{error}"),
+        other => panic!("expected an error failure, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn schedule_events_report_overlap_skips() {
+    let started = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let manager = build_manager(vec![
+        Schedule::new(Blocking {
+            started: started.clone(),
+            release: release.clone(),
+        })
+        .without_overlapping(),
+    ]);
+    manager.events().set_enabled(true);
+    let seen = recorded(&manager);
+    let tick = floor_minute(Utc::now());
+    let first_manager = manager.clone();
+    let first = tokio::spawn(async move { first_manager.run_tick(tick).await.unwrap() });
+    started.notified().await;
+    manager.run_tick(tick).await.unwrap();
+    release.notify_one();
+    first.await.unwrap();
+
+    assert!(seen.lock().unwrap().iter().any(|event| matches!(
+        event,
+        ScheduleEvent::Skipped {
+            reason: SkipReason::Overlap,
+            ..
+        }
+    )));
+}
+
+#[tokio::test]
+async fn schedule_events_are_off_by_default_and_follow_the_config_switch() {
+    let build = |config: ScheduleConfig| {
+        ScheduleManager::from_parts(
+            vec![Schedule::new(Count {
+                name: "count.task",
+                runs: Arc::new(AtomicUsize::new(0)),
+            })],
+            Tz::UTC,
+            &config,
+            Arc::new(MemoryScheduleStore::new()),
+            Container::new(),
+        )
+        .unwrap()
+    };
+    let manager = build(ScheduleConfig::default());
+    assert!(!manager.events().is_enabled());
+    let seen = recorded(&manager);
+    manager.run_tick(floor_minute(Utc::now())).await.unwrap();
+    assert!(seen.lock().unwrap().is_empty());
+    assert!(
+        build(ScheduleConfig::default().events(true))
+            .events()
+            .is_enabled()
+    );
 }

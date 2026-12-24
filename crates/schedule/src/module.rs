@@ -1,13 +1,14 @@
 use std::{collections::HashMap, sync::Arc};
 
 use nakara_core::{
-    ApplicationConfig, Configuration, ExecutionMode, FrameworkError, Provider, RegisterContext,
-    Result,
+    ApplicationConfig, Configuration, ExecutionMode, FrameworkError, Listener, Provider,
+    RegisterContext, Result,
 };
 
 use crate::{
-    MemoryScheduleStore, Schedule, ScheduleConfig, ScheduleManager, ScheduleSource, ScheduleStore,
-    ScheduleStoreConfig, ScheduleStoreContext, StoreFactory, commands::schedule_commands,
+    MemoryScheduleStore, Schedule, ScheduleConfig, ScheduleEvent, ScheduleManager, ScheduleSource,
+    ScheduleStore, ScheduleStoreConfig, ScheduleStoreContext, StoreFactory,
+    commands::schedule_commands,
 };
 
 /// Scheduler provider. Active only in `ExecutionMode::Scheduler`; its
@@ -18,6 +19,7 @@ pub struct ScheduleProvider {
     dependencies: &'static [&'static str],
     sources: Vec<Arc<dyn ScheduleSource>>,
     factories: Vec<(String, StoreFactory)>,
+    listeners: Vec<Listener<ScheduleEvent>>,
 }
 
 impl ScheduleProvider {
@@ -32,6 +34,15 @@ impl ScheduleProvider {
 
     pub fn source(mut self, source: impl ScheduleSource) -> Self {
         self.sources.push(Arc::new(source));
+        self
+    }
+
+    /// Registers a listener for the `ScheduleEvent`s of every task:
+    /// starting, finished, failed (with timing and delay), and skipped. It
+    /// is called only when `ScheduleConfig::events` is `true`, in the
+    /// scheduler task that ran the occurrence, so keep it short.
+    pub fn listen(mut self, listener: impl Fn(&ScheduleEvent) + Send + Sync + 'static) -> Self {
+        self.listeners.push(Arc::new(listener));
         self
     }
 
@@ -124,6 +135,9 @@ impl Provider for ScheduleProvider {
             ctx.container().clone(),
         )
         .map_err(|error| FrameworkError::Configuration(format!("schedule: {error}")))?;
+        for listener in &self.listeners {
+            manager.events().listen_arc(listener.clone());
+        }
         ctx.bind(manager);
         Ok(())
     }

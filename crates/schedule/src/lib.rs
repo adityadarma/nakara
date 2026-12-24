@@ -7,6 +7,7 @@
 
 mod commands;
 mod config;
+mod event;
 mod expression;
 mod module;
 mod runner;
@@ -17,6 +18,7 @@ pub use commands::schedule_commands;
 #[cfg(feature = "redis")]
 pub use config::RedisScheduleStoreConfig;
 pub use config::{ScheduleConfig, ScheduleStoreConfig};
+pub use event::{FailureKind, ScheduleEvent, ScheduledRun, SkipReason};
 pub use expression::CronExpression;
 pub use module::ScheduleProvider;
 pub use runner::{
