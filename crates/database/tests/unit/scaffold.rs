@@ -86,6 +86,27 @@ fn creates_access_token_table_migration() {
 }
 
 #[test]
+fn migration_table_comes_from_the_name() {
+    let root = std::env::temp_dir().join(format!("nakara-db-table-name-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    for (name, table) in [
+        ("create_posts", "posts"),
+        ("create_blog_posts_table", "blog_posts"),
+        ("add_slug_to_posts", "add_slug_to_posts"),
+        ("create_match", "create_match"),
+    ] {
+        let file = make_migration(name, &root).unwrap();
+        let source = fs::read_to_string(&file).unwrap();
+        assert!(
+            source.contains(&format!("schema.create(\"{table}\"")),
+            "{name}: {source}"
+        );
+        assert!(source.contains(&format!("schema.drop_table(\"{table}\")")));
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn rejects_registries_in_the_old_format() {
     let root = std::env::temp_dir().join(format!("nakara-db-old-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);

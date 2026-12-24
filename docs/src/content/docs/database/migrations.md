@@ -35,7 +35,7 @@ The generators add entries above the `// nakara:items:end` marker. `src/provider
 cargo run -- make:migration create_posts
 ```
 
-This writes `src/database/migrations/m<YYYYMMDD_HHMMSS>_create_posts.rs` and registers it:
+This writes `src/database/migrations/m<YYYYMMDD_HHMMSS>_create_posts.rs` and registers it. The table name comes from the migration name: `create_posts` and `create_posts_table` both create `posts`. Any other name, such as `add_slug_to_posts`, is used as the table name as is; edit the table in the file.
 
 ```rust
 use nakara::database::migration::{Migration, SchemaBlueprint, SchemaOperation};

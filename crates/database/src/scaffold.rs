@@ -70,13 +70,29 @@ fn layout_path(root: &Path, key: &str, default: &str) -> Result<PathBuf> {
     })
 }
 
+/// Writes a migration that creates a table. The table is taken from a
+/// `create_<table>` or `create_<table>_table` name, so `create_posts` creates
+/// `posts`. Any other name is used as the table name; edit it in the file.
 pub fn make_migration(name: &str, directory: &Path) -> Result<PathBuf> {
+    validate_name(name)?;
     write_migration(
         name,
-        name,
+        &table_of_migration(name),
         include_str!("../stubs/make/migration.stub"),
         directory,
     )
+}
+
+fn table_of_migration(name: &str) -> String {
+    let Some(table) = name.strip_prefix("create_") else {
+        return name.to_owned();
+    };
+    let table = table.strip_suffix("_table").unwrap_or(table);
+    if validate_name(table).is_ok() {
+        table.to_owned()
+    } else {
+        name.to_owned()
+    }
 }
 
 /// Migration for the table of the `database` session driver. `table` is the
