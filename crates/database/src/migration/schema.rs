@@ -123,13 +123,6 @@ impl CreateTableDefinition {
     pub fn id(&mut self) -> &mut ColumnDef {
         self.column(self.schema.id())
     }
-    pub fn uuid(&mut self) -> &mut ColumnDef {
-        self.column(self.schema.uuid())
-    }
-    pub fn ulid(&mut self) -> &mut ColumnDef {
-        self.column(self.schema.ulid())
-    }
-
     pub fn foreign_key(&mut self, name: &str, column: &str, referenced: &str, cascade: bool) {
         self.foreign_keys
             .push((name.into(), column.into(), referenced.into(), cascade));
@@ -207,6 +200,12 @@ macro_rules! column_methods {
         impl $definition {
             pub fn foreign_id(&mut self, name: &str) -> &mut ColumnDef {
                 self.$register(self.schema.foreign_id(name))
+            }
+            pub fn uuid(&mut self, name: &str) -> &mut ColumnDef {
+                self.$register(self.schema.uuid(name))
+            }
+            pub fn ulid(&mut self, name: &str) -> &mut ColumnDef {
+                self.$register(self.schema.ulid(name))
             }
             pub fn foreign_uuid(&mut self, name: &str) -> &mut ColumnDef {
                 self.$register(self.schema.foreign_uuid(name))
@@ -442,27 +441,32 @@ impl SchemaBlueprint {
         ColumnBlueprint(column)
     }
 
-    /// UUID primary key; generate IDs in the application. PostgreSQL uses UUID,
-    /// MySQL/MariaDB BINARY(16), SQLite uuid_text (SeaQuery mapping).
-    pub fn uuid(&self) -> ColumnBlueprint {
-        self.foreign_uuid("id").primary_key()
+    /// Canonical 36-character UUID text on every backend; generate IDs in the
+    /// application. Values are bound and read as text, which native `UUID` and
+    /// `BINARY(16)` columns reject through the driver-neutral executor. The
+    /// column is `NOT NULL` and not a primary key; chain `.primary_key()` to
+    /// make it one.
+    pub fn uuid(&self, name: &str) -> ColumnBlueprint {
+        let mut column = ColumnDef::new(Alias::new(name));
+        column.string_len(36).not_null();
+        ColumnBlueprint(column)
     }
 
     pub fn foreign_uuid(&self, name: &str) -> ColumnBlueprint {
-        let mut column = ColumnDef::new(Alias::new(name));
-        column.uuid().not_null();
-        ColumnBlueprint(column)
+        self.uuid(name)
     }
 
-    /// Canonical 26-character ULID text; generate IDs in the application.
-    pub fn ulid(&self) -> ColumnBlueprint {
-        self.foreign_ulid("id").primary_key()
+    /// Canonical 26-character ULID text; generate IDs in the application. The
+    /// column is `NOT NULL` and not a primary key; chain `.primary_key()` to
+    /// make it one.
+    pub fn ulid(&self, name: &str) -> ColumnBlueprint {
+        let mut column = ColumnDef::new(Alias::new(name));
+        column.string_len(26).not_null();
+        ColumnBlueprint(column)
     }
 
     pub fn foreign_ulid(&self, name: &str) -> ColumnBlueprint {
-        let mut column = ColumnDef::new(Alias::new(name));
-        column.char_len(26).not_null();
-        ColumnBlueprint(column)
+        self.ulid(name)
     }
 
     /// Bounded string on MySQL (index-friendly), TEXT on SQLite/PostgreSQL.

@@ -75,9 +75,9 @@ Migrations run in the order of their `name()`, which starts with the timestamp. 
 | Method | Column |
 | --- | --- |
 | `id()` | Auto-increment primary key: `INTEGER` on SQLite, `BIGINT` on PostgreSQL, `BIGINT UNSIGNED` on MySQL/MariaDB |
-| `uuid()` / `ulid()` | UUID or ULID primary key |
+| `uuid(name)` / `ulid(name)` | `NOT NULL` UUID or ULID column, stored as `VARCHAR(36)` / `VARCHAR(26)` text. Not a primary key |
 | `foreign_id(name)` | Column that matches `id()` |
-| `foreign_uuid(name)` / `foreign_ulid(name)` | Columns that match `uuid()` / `ulid()` |
+| `foreign_uuid(name)` / `foreign_ulid(name)` | Same as `uuid(name)` / `ulid(name)`, named for foreign keys |
 | `string(name, length)` | `VARCHAR`, sized to fit MySQL index limits |
 | `fixed_string(name, length)` | `CHAR` |
 | `text(name)` | Long text |
@@ -89,7 +89,7 @@ Migrations run in the order of their `name()`, which starts with the timestamp. 
 
 Column methods return the SeaQuery `ColumnDef`, so you can chain `.not_null()`, `.null()`, `.unique_key()`, `.default(..)`, and other SeaQuery options.
 
-`id()`, `uuid()`, and `ulid()` are only available when creating a table. The database never generates UUIDs or ULIDs; see [ID types](/database/models/#id-types).
+`id()` is only available when creating a table. `uuid(name)` and `ulid(name)` do not set a primary key, because the column may hold any identifier. Chain `.primary_key()` to make one the key: `table.uuid("id").primary_key();`. The database never generates UUIDs or ULIDs; see [ID types](/database/models/#id-types).
 
 ### Indexes and foreign keys
 

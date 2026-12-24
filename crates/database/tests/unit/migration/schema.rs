@@ -115,3 +115,28 @@ fn seaquery_statements_remain_accepted_by_schema_builders() {
     );
     assert_eq!(operations.len(), 2);
 }
+
+#[test]
+fn uuid_and_ulid_columns_are_not_primary_keys_unless_asked() {
+    for (backend, driver) in [
+        (DatabaseBackend::Sqlite, DatabaseDriver::Sqlite),
+        (DatabaseBackend::Postgres, DatabaseDriver::Postgres),
+        (DatabaseBackend::MySql, DatabaseDriver::Mysql),
+    ] {
+        let schema = SchemaBlueprint::new(backend);
+        let plain = schema.create("tokens", |table| {
+            table.id();
+            table.uuid("public_id").unique_key();
+            table.ulid("trace_id");
+        });
+        let rendered = sql(&plain[0], driver);
+        assert_eq!(rendered.matches("PRIMARY KEY").count(), 1, "{rendered}");
+        assert!(rendered.contains("public_id") && rendered.contains("trace_id"));
+
+        let keyed = schema.create("orders", |table| {
+            table.uuid("id").primary_key();
+        });
+        let rendered = sql(&keyed[0], driver);
+        assert_eq!(rendered.matches("PRIMARY KEY").count(), 1, "{rendered}");
+    }
+}
