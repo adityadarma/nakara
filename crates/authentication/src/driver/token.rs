@@ -14,7 +14,8 @@ const TOUCH_INTERVAL: i64 = 60;
 /// A token just issued. `token` is the only time the plain value exists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IssuedToken {
-    pub id: i64,
+    /// The id the store gave the token; empty when it gives none.
+    pub id: String,
     pub token: String,
     /// Unix seconds; `None` for a token that never expires.
     pub expires_at: Option<i64>,
@@ -159,7 +160,7 @@ impl<I: Clone + Send + Sync + 'static> AccessTokens<I> {
             .last_used_at
             .is_none_or(|last| at.saturating_sub(last) >= TOUCH_INTERVAL)
         {
-            self.store.touch(token.id, at).await?;
+            self.store.touch(&token.id, at).await?;
         }
         Ok(())
     }
@@ -170,14 +171,18 @@ impl<I: Clone + Send + Sync + 'static> AccessTokens<I> {
     }
 
     /// Revokes token `id` of `user_id`. `false` when the user has no such token.
-    pub async fn revoke(&self, user_id: I, id: i64) -> Result<bool, AuthError> {
+    pub async fn revoke(&self, user_id: I, id: &str) -> Result<bool, AuthError> {
         Ok(self.store.revoke_by_id(user_id, &self.kind, id).await?)
     }
 
     /// Revokes every token of `user_id` on this guard, except token
     /// `except_id` (usually the current one, so the caller stays logged in).
     /// Returns how many were removed. Use it after a password change.
-    pub async fn revoke_all(&self, user_id: I, except_id: Option<i64>) -> Result<u64, AuthError> {
+    pub async fn revoke_all(
+        &self,
+        user_id: I,
+        except_id: Option<&str>,
+    ) -> Result<u64, AuthError> {
         Ok(self
             .store
             .revoke_all(user_id, &self.kind, except_id)

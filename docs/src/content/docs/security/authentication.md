@@ -166,6 +166,19 @@ table.uuid("id").primary_key();                        // or table.ulid("id").pr
 
 To end every session of a user, for example after a password reset, implement `Authenticatable` by hand. Return a value from `session_version` that changes, such as a digest of the password hash. A session or remember-me cookie that stored a different value counts as a guest.
 
+### Token ids
+
+The `id` of a token is a `String` in the API (`IssuedToken::id`, `AccessToken::id`, `AccessTokens::revoke`). `SqlCredentialStore` uses the auto-increment `id` column by default and returns the number as text. For ids that do not reveal how many tokens exist, edit the generated migration so `id` is `table.uuid("id").primary_key()` or `table.ulid("id").primary_key()`, and tell the store:
+
+```rust
+use nakara::database::{SqlCredentialStore, TokenId};
+
+let store = SqlCredentialStore::new().token_id(TokenId::Uuid); // or TokenId::Ulid
+let provider = DatabaseAuthProvider::<User>::with_credentials(store);
+```
+
+The store makes the id on insert (UUID v7 or ULID). The token id type is independent of the user key type.
+
 ## Registering the provider
 
 The CLI does not register a user provider. Add `DatabaseAuthProvider` to `src/providers/mod.rs` after the database and session providers:
@@ -304,12 +317,40 @@ let issued = tokens.issue(user.id, "deploy-script", &["orders:read"], Expires::D
 // issued.token is the only time the plain value exists
 
 let mine = tokens.list(user.id).await?;          // live tokens, newest first
-tokens.revoke(user.id, issued.id).await?;        // one token
+tokens.revoke(user.id, &issued.id).await?;       // one token
 let current = auth.token().await?;               // the token this request presents
-tokens.revoke_all(user.id, current.map(|t| t.id)).await?; // after a password change
+tokens.revoke_all(user.id, current.as_ref().map(|t| t.id.as_str())).await?; // after a password change
 ```
 
 `Expires` is `Default` (the driver's `expiry`), `At(unix_seconds)`, or `Never`. `auth.logout()` revokes the token of the current request.
+
+### Extra token columns
+
+The token table may have more columns than the generated migration. `SqlCredentialStore` reads and writes only `id`, `hash`, `user_id`, `guard`, `name`, `abilities`, `last_used_at`, and `expires_at`. It ignores any other column, and you cannot rename or drop those.
+
+Add the column in the generated migration. It must be nullable or have a default, because the store's `INSERT` does not set it:
+
+```rust
+table.string("device", 255).null();
+```
+
+`NewAccessToken` and `AccessToken` carry no extra data, so `issue` cannot set the column. Update the row after `issue`, with the id it returned:
+
+```rust
+use nakara::database::{Conditions, Db};
+
+let issued = tokens.issue(user.id, "mobile", &["*"], Expires::Default).await?;
+
+Db::update("auth_access_tokens")?
+    .set("device", "iPhone 15")?
+    .where_eq("id", issued.id.parse::<i64>()?)? // UUID or ULID ids: pass `issued.id.as_str()`
+    .execute()
+    .await?;
+```
+
+`issue` and the update are two statements. If the update fails, the token exists without its data. `SqlCredentialStore` writes on the default connection and takes no transaction, so you cannot make them atomic. A separate table keyed by the token id (for example `token_devices`) avoids changing the token table.
+
+To read the column, query the table directly with `Db::table("auth_access_tokens")` and the token id. `AccessToken` does not carry it.
 
 Expired tokens stay in the table until you prune them. Run this from cron or the [scheduler](/digging-deeper/scheduling/). Tokens that never expire are kept.
 

@@ -4,8 +4,11 @@ use nakara::database::migration::{Migration, SchemaBlueprint, SchemaOperation};
 /// `hash` is the SHA-256 hex digest of the token, `guard` the guard name,
 /// `abilities` a JSON array of names, and `last_used_at` and `expires_at` are
 /// Unix seconds. `expires_at` is `NULL` for a token that never expires.
-/// `user_id` assumes an auto-increment `id` on the users table; add a foreign
-/// key to it if you want tokens removed with their user.
+/// `id` is auto-increment and `user_id` assumes an auto-increment `id` on the
+/// users table; add a foreign key to it if you want tokens removed with their
+/// user. For other types, edit this file: `table.uuid("id").primary_key()` or
+/// `table.ulid("id").primary_key()` for `id` (with `SqlCredentialStore::token_id`),
+/// and `table.uuid("user_id")` or `table.ulid("user_id")` for `user_id`.
 pub struct {{ struct }};
 
 impl Migration for {{ struct }} {

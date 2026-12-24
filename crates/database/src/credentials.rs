@@ -51,7 +51,20 @@ fn now() -> i64 {
         .as_secs() as i64
 }
 
-/// Table `id` (auto-increment), `hash` (`VARCHAR(64)`, unique), `user_id`,
+/// Format of the token `id` column of `SqlCredentialStore`. It is independent
+/// of the type of `user_id`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TokenId {
+    /// Auto-increment `BIGINT` (`table.id()`), read back as text.
+    #[default]
+    Numeric,
+    /// UUID v7 made by the store, in a `table.uuid("id").primary_key()` column.
+    Uuid,
+    /// ULID made by the store, in a `table.ulid("id").primary_key()` column.
+    Ulid,
+}
+
+/// Table `id` (auto-increment, or a UUID or ULID with `token_id`), `hash` (`VARCHAR(64)`, unique), `user_id`,
 /// `guard` (`VARCHAR(16)`), `name`, `abilities` (JSON text), `last_used_at`
 /// (nullable `BIGINT`), and `expires_at` (nullable `BIGINT`, `NULL` for a
 /// token that never expires), all times in Unix seconds. Uses the default
@@ -59,6 +72,7 @@ fn now() -> i64 {
 /// identifiers.
 pub struct SqlCredentialStore {
     table: String,
+    token_id: TokenId,
 }
 
 impl SqlCredentialStore {
@@ -72,10 +86,34 @@ impl SqlCredentialStore {
     pub fn with_table(table: impl Into<String>) -> Self {
         Self {
             table: table.into(),
+            token_id: TokenId::Numeric,
         }
     }
 
-    fn token<I: SqlAuthId>(row: &QueryResult) -> DatabaseResult<AccessToken<I>> {
+    /// The format of the `id` column. The table must use the same type, and
+    /// `user_id` keeps whatever type the users table has.
+    pub fn token_id(mut self, token_id: TokenId) -> Self {
+        self.token_id = token_id;
+        self
+    }
+
+    /// `id` as a query value. `None` for a numeric store when `id` is not a
+    /// number, which no row can match.
+    fn id_value(&self, id: &str) -> Option<QueryValue> {
+        match self.token_id {
+            TokenId::Numeric => id.parse::<i64>().ok().map(QueryValue::from),
+            TokenId::Uuid | TokenId::Ulid => Some(QueryValue::Text(id.to_owned())),
+        }
+    }
+
+    fn read_id(&self, row: &QueryResult) -> DatabaseResult<String> {
+        match self.token_id {
+            TokenId::Numeric => Ok(row.try_get::<i64, _>("id")?.to_string()),
+            TokenId::Uuid | TokenId::Ulid => row.try_get_text("id"),
+        }
+    }
+
+    fn token<I: SqlAuthId>(&self, row: &QueryResult) -> DatabaseResult<AccessToken<I>> {
         let last_used_at = if row.is_null("last_used_at")? {
             None
         } else {
@@ -90,7 +128,7 @@ impl SqlCredentialStore {
             Some(row.try_get("expires_at")?)
         };
         Ok(AccessToken {
-            id: row.try_get("id")?,
+            id: self.read_id(row)?,
             user_id: I::read(row, "user_id")?,
             name: row.try_get_text("name")?,
             abilities,
@@ -99,10 +137,25 @@ impl SqlCredentialStore {
         })
     }
 
-    async fn insert<I: SqlAuthId>(&self, token: NewAccessToken<'_, I>) -> Result<(), String> {
+    /// Inserts the token. For a UUID or ULID store the id is made here and
+    /// returned; a numeric store returns `None`.
+    async fn insert<I: SqlAuthId>(
+        &self,
+        token: NewAccessToken<'_, I>,
+    ) -> Result<Option<String>, String> {
         let abilities = serde_json::to_string(token.abilities).map_err(failure)?;
-        Db::insert_into(&self.table)
-            .and_then(|query| query.value("hash", token.hash))
+        let id = match self.token_id {
+            TokenId::Numeric => None,
+            TokenId::Uuid => Some(crate::__private::new_uuid().to_string()),
+            TokenId::Ulid => Some(crate::__private::new_ulid().to_string()),
+        };
+        let query = Db::insert_into(&self.table).map_err(failure)?;
+        let query = match &id {
+            Some(id) => query.value("id", id.as_str()).map_err(failure)?,
+            None => query,
+        };
+        query
+            .value("hash", token.hash)
             .and_then(|query| query.value("user_id", token.user_id))
             .and_then(|query| query.value("guard", token.kind))
             .and_then(|query| query.value("name", token.name))
@@ -112,7 +165,7 @@ impl SqlCredentialStore {
             .execute()
             .await
             .map_err(failure)?;
-        Ok(())
+        Ok(id)
     }
 }
 
@@ -140,6 +193,7 @@ impl<I: SqlAuthId> CredentialStore<I> for SqlCredentialStore {
                 expires_at: expires,
             })
             .await
+            .map(|_| ())
         })
     }
 
@@ -172,12 +226,14 @@ impl<I: SqlAuthId> CredentialStore<I> for SqlCredentialStore {
         })
     }
 
-    fn create_token<'a>(&'a self, token: NewAccessToken<'a, I>) -> StoreFuture<'a, i64> {
+    fn create_token<'a>(&'a self, token: NewAccessToken<'a, I>) -> StoreFuture<'a, String> {
         Box::pin(async move {
             let hash = token.hash;
-            self.insert(token).await?;
-            // The new row's id is read back by hash because MySQL, PostgreSQL,
-            // and SQLite report it in different ways.
+            if let Some(id) = self.insert(token).await? {
+                return Ok(id);
+            }
+            // An auto-increment id is read back by hash because MySQL,
+            // PostgreSQL, and SQLite report it in different ways.
             let row = Db::table(&self.table)
                 .and_then(|query| query.select(["id"]))
                 .and_then(|query| query.where_eq("hash", hash))
@@ -186,7 +242,7 @@ impl<I: SqlAuthId> CredentialStore<I> for SqlCredentialStore {
                 .await
                 .map_err(failure)?
                 .ok_or("token was not stored")?;
-            row.try_get("id").map_err(failure)
+            self.read_id(&row).map_err(failure)
         })
     }
 
@@ -204,13 +260,16 @@ impl<I: SqlAuthId> CredentialStore<I> for SqlCredentialStore {
                 .first()
                 .await
                 .map_err(failure)?;
-            row.map(|row| Self::token(&row).map_err(failure))
+            row.map(|row| self.token(&row).map_err(failure))
                 .transpose()
         })
     }
 
-    fn touch<'a>(&'a self, id: i64, at: i64) -> StoreFuture<'a, ()> {
+    fn touch<'a>(&'a self, id: &'a str, at: i64) -> StoreFuture<'a, ()> {
         Box::pin(async move {
+            let Some(id) = self.id_value(id) else {
+                return Ok(());
+            };
             Db::update(&self.table)
                 .and_then(|query| query.set("last_used_at", at))
                 .and_then(|query| query.where_eq("id", id))
@@ -234,13 +293,21 @@ impl<I: SqlAuthId> CredentialStore<I> for SqlCredentialStore {
                 .await
                 .map_err(failure)?;
             rows.iter()
-                .map(|row| Self::token(row).map_err(failure))
+                .map(|row| self.token(row).map_err(failure))
                 .collect()
         })
     }
 
-    fn revoke_by_id<'a>(&'a self, user_id: I, kind: &'a str, id: i64) -> StoreFuture<'a, bool> {
+    fn revoke_by_id<'a>(
+        &'a self,
+        user_id: I,
+        kind: &'a str,
+        id: &'a str,
+    ) -> StoreFuture<'a, bool> {
         Box::pin(async move {
+            let Some(id) = self.id_value(id) else {
+                return Ok(false);
+            };
             let removed = Db::delete_from(&self.table)
                 .and_then(|query| query.where_eq("id", id))
                 .and_then(|query| query.where_eq("user_id", user_id))
@@ -258,14 +325,14 @@ impl<I: SqlAuthId> CredentialStore<I> for SqlCredentialStore {
         &'a self,
         user_id: I,
         kind: &'a str,
-        except_id: Option<i64>,
+        except_id: Option<&'a str>,
     ) -> StoreFuture<'a, u64> {
         Box::pin(async move {
             let mut query = Db::delete_from(&self.table)
                 .and_then(|query| query.where_eq("user_id", user_id))
                 .and_then(|query| query.where_eq("guard", kind))
                 .map_err(failure)?;
-            if let Some(id) = except_id {
+            if let Some(id) = except_id.and_then(|id| self.id_value(id)) {
                 query = query.where_ne("id", id).map_err(failure)?;
             }
             Ok(query.execute().await.map_err(failure)?.rows_affected() as u64)

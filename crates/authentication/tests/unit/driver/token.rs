@@ -13,7 +13,7 @@ use crate::{
 #[derive(Default)]
 struct Tokens {
     rows: Mutex<Vec<(String, String, AccessToken<i64>)>>,
-    touches: Mutex<Vec<(i64, i64)>>,
+    touches: Mutex<Vec<(String, i64)>>,
 }
 
 impl CredentialStore<i64> for Tokens {
@@ -49,7 +49,7 @@ impl CredentialStore<i64> for Tokens {
         Box::pin(async { Ok(()) })
     }
 
-    fn create_token<'a>(&'a self, token: NewAccessToken<'a, i64>) -> StoreFuture<'a, i64> {
+    fn create_token<'a>(&'a self, token: NewAccessToken<'a, i64>) -> StoreFuture<'a, String> {
         let id = self.insert(token);
         Box::pin(async move { Ok(id) })
     }
@@ -63,8 +63,8 @@ impl CredentialStore<i64> for Tokens {
         Box::pin(async move { Ok(found) })
     }
 
-    fn touch<'a>(&'a self, id: i64, at: i64) -> StoreFuture<'a, ()> {
-        self.touches.lock().unwrap().push((id, at));
+    fn touch<'a>(&'a self, id: &'a str, at: i64) -> StoreFuture<'a, ()> {
+        self.touches.lock().unwrap().push((id.to_owned(), at));
         for (_, _, token) in self.rows.lock().unwrap().iter_mut() {
             if token.id == id {
                 token.last_used_at = Some(at);
@@ -86,7 +86,12 @@ impl CredentialStore<i64> for Tokens {
         Box::pin(async move { Ok(found) })
     }
 
-    fn revoke_by_id<'a>(&'a self, user_id: i64, kind: &'a str, id: i64) -> StoreFuture<'a, bool> {
+    fn revoke_by_id<'a>(
+        &'a self,
+        user_id: i64,
+        kind: &'a str,
+        id: &'a str,
+    ) -> StoreFuture<'a, bool> {
         let mut rows = self.rows.lock().unwrap();
         let before = rows.len();
         rows.retain(|(_, guard, token)| {
@@ -98,14 +103,14 @@ impl CredentialStore<i64> for Tokens {
 }
 
 impl Tokens {
-    fn insert(&self, token: NewAccessToken<'_, i64>) -> i64 {
+    fn insert(&self, token: NewAccessToken<'_, i64>) -> String {
         let mut rows = self.rows.lock().unwrap();
-        let id = rows.len() as i64 + 1;
+        let id = (rows.len() + 1).to_string();
         rows.push((
             token.hash.to_owned(),
             token.kind.to_owned(),
             AccessToken {
-                id,
+                id: id.clone(),
                 user_id: token.user_id,
                 name: token.name.to_owned(),
                 abilities: token.abilities.to_vec(),
@@ -162,7 +167,10 @@ async fn issued_tokens_authenticate_with_their_abilities_and_are_listed_and_revo
         Some(TestUser { id: 1 })
     );
     let current = tokens.current(&parts).await.unwrap().unwrap();
-    assert_eq!((current.id, current.name.as_str()), (issued.id, "deploy"));
+    assert_eq!(
+        (current.id.as_str(), current.name.as_str()),
+        (issued.id.as_str(), "deploy")
+    );
     assert!(current.can("read") && !current.can("admin"));
 
     tokens
@@ -175,8 +183,8 @@ async fn issued_tokens_authenticate_with_their_abilities_and_are_listed_and_revo
         ["all", "deploy"]
     );
     assert!(listed[0].can("anything"));
-    assert!(!tokens.revoke(2, issued.id).await.unwrap());
-    assert!(tokens.revoke(1, issued.id).await.unwrap());
+    assert!(!tokens.revoke(2, &issued.id).await.unwrap());
+    assert!(tokens.revoke(1, &issued.id).await.unwrap());
     assert_eq!(guard.authenticate(&parts).await.unwrap(), None);
 }
 
@@ -351,7 +359,7 @@ async fn a_basic_store_refuses_what_it_cannot_keep() {
     assert!(narrow.unwrap_err().to_string().contains("does not keep"));
     let listed = tokens.list(1).await;
     assert!(listed.unwrap_err().to_string().contains("does not list"));
-    let revoked = tokens.revoke(1, 1).await;
+    let revoked = tokens.revoke(1, "1").await;
     assert!(revoked.unwrap_err().to_string().contains("by id"));
     assert!(
         tokens

@@ -7,7 +7,7 @@
 use nakara_authentication::{CredentialStore, NewAccessToken};
 use nakara_database::migration::{Migration, Migrator, SchemaBlueprint, SchemaOperation};
 use nakara_database::{
-    ConnectionConfig, Database, DatabaseDriver, SqlCredentialStore, connect_pool,
+    ConnectionConfig, Database, DatabaseDriver, SqlCredentialStore, TokenId, connect_pool,
 };
 use tokio::sync::OnceCell;
 
@@ -29,8 +29,10 @@ const FOREVER: &str = "auth_tokens_forever";
 const REVOKE_ALL: &str = "auth_tokens_revoke_all";
 const PRUNE: &str = "auth_tokens_prune";
 const GUARD: &str = "auth_tokens_guard";
+const TOKEN_UUID: &str = "auth_tokens_token_uuid";
+const TOKEN_ULID: &str = "auth_tokens_token_ulid";
 
-const TABLES: [(&str, &str); 11] = [
+const TABLES: [(&str, &str); 13] = [
     ("20261210_000001_create_auth_access_tokens_table", DEFAULT),
     ("20261210_000002_create_auth_tokens_create_table", CREATE),
     ("20261210_000003_create_auth_tokens_uuid_table", UUID),
@@ -48,10 +50,19 @@ const TABLES: [(&str, &str); 11] = [
     ("20261210_000009_create_auth_tokens_prune_table", PRUNE),
     ("20261210_000010_create_auth_tokens_ulid_table", ULID),
     ("20261210_000011_create_auth_tokens_guard_table", GUARD),
+    (
+        "20261210_000012_create_auth_tokens_token_uuid_table",
+        TOKEN_UUID,
+    ),
+    (
+        "20261210_000013_create_auth_tokens_token_ulid_table",
+        TOKEN_ULID,
+    ),
 ];
 
 /// Same definition `make:access-token-table` generates, with a table and name
-/// per test. The `UUID` and `ULID` tables keep their user ids as text.
+/// per test. The `UUID` and `ULID` tables keep their user ids as text; the
+/// `TOKEN_UUID` and `TOKEN_ULID` tables keep their token ids as text.
 struct CreateAccessTokens {
     name: &'static str,
     table: &'static str,
@@ -65,7 +76,13 @@ impl Migration for CreateAccessTokens {
     fn up(&self, schema: &SchemaBlueprint) -> Vec<SchemaOperation> {
         let tokens = self.table;
         schema.create(tokens, |table| {
-            table.id();
+            if tokens == TOKEN_UUID {
+                table.uuid("id").primary_key();
+            } else if tokens == TOKEN_ULID {
+                table.ulid("id").primary_key();
+            } else {
+                table.id();
+            }
             table.fixed_string("hash", 64).not_null().unique_key();
             if tokens == UUID {
                 table.fixed_string("user_id", 36).not_null();
@@ -269,8 +286,8 @@ async fn named_tokens_round_trip_abilities_and_last_use() {
                 .unwrap();
             let token = store.find_token(&hash, "api").await.unwrap().unwrap();
             assert_eq!(
-                (token.id, token.user_id, token.name.as_str()),
-                (id, 3, "deploy")
+                (token.id.as_str(), token.user_id, token.name.as_str()),
+                (id.as_str(), 3, "deploy")
             );
             assert_eq!(token.abilities, abilities);
             assert_eq!(
@@ -279,7 +296,7 @@ async fn named_tokens_round_trip_abilities_and_last_use() {
             );
             assert!(token.can("read") && !token.can("admin"));
 
-            store.touch(id, 1234).await.unwrap();
+            store.touch(&id, 1234).await.unwrap();
             let touched = store.find_token(&hash, "api").await.unwrap().unwrap();
             assert_eq!(touched.last_used_at, Some(1234));
             assert!(store.find_token(&hash, "web").await.unwrap().is_none());
@@ -327,10 +344,11 @@ async fn revokes_by_id_only_for_the_owner_and_guard() {
                 .create_token(new_token(&"5".repeat(64), 1, "one", &all, Some(now() + 60)))
                 .await
                 .unwrap();
-            assert!(!store.revoke_by_id(2, "api", id).await.unwrap());
-            assert!(!store.revoke_by_id(1, "web", id).await.unwrap());
-            assert!(store.revoke_by_id(1, "api", id).await.unwrap());
-            assert!(!store.revoke_by_id(1, "api", id).await.unwrap());
+            assert!(!store.revoke_by_id(2, "api", &id).await.unwrap());
+            assert!(!store.revoke_by_id(1, "web", &id).await.unwrap());
+            assert!(!store.revoke_by_id(1, "api", "not-a-number").await.unwrap());
+            assert!(store.revoke_by_id(1, "api", &id).await.unwrap());
+            assert!(!store.revoke_by_id(1, "api", &id).await.unwrap());
             assert!(store.list(1, "api").await.unwrap().is_empty());
         })
         .await;
@@ -379,7 +397,7 @@ async fn revoke_all_keeps_other_users_guards_and_the_excepted_token() {
                 .create_token(new_token(&"0".repeat(64), 2, "other user", &all, later))
                 .await
                 .unwrap();
-            assert_eq!(store.revoke_all(1, "api", Some(keep)).await.unwrap(), 1);
+            assert_eq!(store.revoke_all(1, "api", Some(&keep)).await.unwrap(), 1);
             let left = store.list(1, "api").await.unwrap();
             assert_eq!(left.len(), 1);
             assert_eq!(left[0].id, keep);
@@ -441,6 +459,136 @@ async fn stores_the_longest_valid_guard_name() {
                 .unwrap();
             assert_eq!(store.find(&hash, guard).await.unwrap(), Some(3));
             assert_eq!(store.find(&hash, "abcdefghijklmno").await.unwrap(), None);
+        })
+        .await;
+}
+
+/// A UUID or ULID token id is made by the store, read back as text, and
+/// works for touch, list, revoke by id, and revoke all.
+async fn text_token_ids(table: &str, token_id: TokenId, valid: fn(&str) -> bool) {
+    let database = database().await;
+    database
+        .clone()
+        .scope(async {
+            let store = SqlCredentialStore::with_table(table).token_id(token_id);
+            let store: &Store = &store;
+            let all = vec!["*".to_owned()];
+            let later = Some(now() + 60);
+            let first = store
+                .create_token(new_token(&"c1".repeat(32), 1, "first", &all, later))
+                .await
+                .unwrap();
+            let second = store
+                .create_token(new_token(&"c2".repeat(32), 1, "second", &all, later))
+                .await
+                .unwrap();
+            assert!(valid(&first) && valid(&second), "{first} {second}");
+            assert_ne!(first, second);
+
+            let found = store
+                .find_token(&"c1".repeat(32), "api")
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(found.id, first);
+            store.touch(&first, 99).await.unwrap();
+            let found = store
+                .find_token(&"c1".repeat(32), "api")
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(found.last_used_at, Some(99));
+
+            let listed = store.list(1, "api").await.unwrap();
+            assert_eq!(listed.len(), 2);
+            assert!(listed.iter().any(|token| token.id == first));
+
+            assert!(!store.revoke_by_id(2, "api", &first).await.unwrap());
+            assert!(!store.revoke_by_id(1, "api", "unknown").await.unwrap());
+            assert!(store.revoke_by_id(1, "api", &first).await.unwrap());
+            assert_eq!(store.revoke_all(1, "api", Some(&second)).await.unwrap(), 0);
+            assert_eq!(store.revoke_all(1, "api", None).await.unwrap(), 1);
+            assert!(store.list(1, "api").await.unwrap().is_empty());
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn uuid_token_ids_are_made_by_the_store() {
+    text_token_ids(TOKEN_UUID, TokenId::Uuid, |id| {
+        id.len() == 36 && id.parse::<uuid::Uuid>().is_ok()
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn ulid_token_ids_are_made_by_the_store() {
+    text_token_ids(TOKEN_ULID, TokenId::Ulid, |id| {
+        id.len() == 26 && id.parse::<ulid::Ulid>().is_ok()
+    })
+    .await;
+}
+
+/// The docs example: an extra nullable column, filled after `issue` by id.
+#[tokio::test]
+async fn extra_columns_are_ignored_and_can_be_filled_by_id() {
+    use nakara_database::{Conditions, Db};
+
+    // Raw SQLite DDL; the server runs cover the store itself.
+    if server_url().is_some() {
+        return;
+    }
+    let database = database().await;
+    database
+        .clone()
+        .scope(async {
+            let table = "auth_tokens_extra";
+            Db::connection()
+                .unwrap()
+                .execute_trusted(&format!("DROP TABLE IF EXISTS {table}"))
+                .await
+                .unwrap();
+            Db::connection()
+                .unwrap()
+                .execute_trusted(&format!(
+                    "CREATE TABLE {table} (id INTEGER PRIMARY KEY AUTOINCREMENT, \
+                     hash VARCHAR(64) NOT NULL UNIQUE, user_id BIGINT NOT NULL, \
+                     guard VARCHAR(16) NOT NULL, name VARCHAR(255) NOT NULL, \
+                     abilities TEXT NOT NULL, last_used_at BIGINT NULL, \
+                     expires_at BIGINT NULL, device VARCHAR(255) NULL)"
+                ))
+                .await
+                .unwrap();
+            let store: &Store = &SqlCredentialStore::with_table(table);
+            let all = vec!["*".to_owned()];
+            let id = store
+                .create_token(new_token(&"d1".repeat(32), 1, "mobile", &all, None))
+                .await
+                .unwrap();
+            Db::update(table)
+                .unwrap()
+                .set("device", "iPhone 15")
+                .unwrap()
+                .where_eq("id", id.parse::<i64>().unwrap())
+                .unwrap()
+                .execute()
+                .await
+                .unwrap();
+            let token = store
+                .find_token(&"d1".repeat(32), "api")
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(token.id, id);
+            let row = Db::table(table)
+                .unwrap()
+                .where_eq("id", id.parse::<i64>().unwrap())
+                .unwrap()
+                .first()
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(row.try_get_text("device").unwrap(), "iPhone 15");
         })
         .await;
 }

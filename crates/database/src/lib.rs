@@ -63,7 +63,7 @@ pub use connection::{
     Database, DatabaseTransaction, Pool, Pools, TransactionFuture, connect_pool, open_pools,
 };
 #[cfg(feature = "authentication")]
-pub use credentials::{SqlAuthId, SqlCredentialStore};
+pub use credentials::{SqlAuthId, SqlCredentialStore, TokenId};
 pub use db::{Db, scoped};
 pub use error::{DatabaseError, Result as DatabaseResult};
 pub use event::{DatabaseEvent, MigrationDirection, QueryExecuted, QueryOperation};

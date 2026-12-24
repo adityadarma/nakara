@@ -6,9 +6,10 @@ pub type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + S
 /// only its SHA-256 hash.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccessToken<I> {
-    /// Identifies the token for listing and revoking. `0` when the store
-    /// does not give tokens ids.
-    pub id: i64,
+    /// Identifies the token for listing and revoking. The store chooses the
+    /// format (a number, a UUID, a ULID). Empty when the store does not give
+    /// tokens ids.
+    pub id: String,
     pub user_id: I,
     pub name: String,
     /// Names of what the token may do. `*` allows everything.
@@ -80,14 +81,14 @@ where
     /// Stores a named token with abilities and returns its id. The default
     /// accepts only the `*` ability, so a store that cannot keep abilities
     /// never issues a token that is wider than asked for.
-    fn create_token<'a>(&'a self, token: NewAccessToken<'a, I>) -> StoreFuture<'a, i64> {
+    fn create_token<'a>(&'a self, token: NewAccessToken<'a, I>) -> StoreFuture<'a, String> {
         Box::pin(async move {
             if token.abilities.len() != 1 || token.abilities[0] != "*" {
                 return Err(NOT_KEPT.to_owned());
             }
             self.create(token.hash, token.user_id, token.kind, token.expires_at)
                 .await?;
-            Ok(0)
+            Ok(String::new())
         })
     }
 
@@ -99,7 +100,7 @@ where
     ) -> StoreFuture<'a, Option<AccessToken<I>>> {
         Box::pin(async move {
             Ok(self.find(hash, kind).await?.map(|user_id| AccessToken {
-                id: 0,
+                id: String::new(),
                 user_id,
                 name: String::new(),
                 abilities: vec!["*".to_owned()],
@@ -111,7 +112,7 @@ where
 
     /// Records `at` (Unix seconds) as the last use of token `id`. The guard
     /// calls it at most once a minute per token.
-    fn touch<'a>(&'a self, _id: i64, _at: i64) -> StoreFuture<'a, ()> {
+    fn touch<'a>(&'a self, _id: &'a str, _at: i64) -> StoreFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
 
@@ -121,7 +122,12 @@ where
     }
 
     /// Revokes token `id` if it belongs to `user_id`; `false` when none matched.
-    fn revoke_by_id<'a>(&'a self, _user_id: I, _kind: &'a str, _id: i64) -> StoreFuture<'a, bool> {
+    fn revoke_by_id<'a>(
+        &'a self,
+        _user_id: I,
+        _kind: &'a str,
+        _id: &'a str,
+    ) -> StoreFuture<'a, bool> {
         Box::pin(async { Err("this CredentialStore does not revoke tokens by id".to_owned()) })
     }
 
@@ -132,7 +138,7 @@ where
         &'a self,
         _user_id: I,
         _kind: &'a str,
-        _except_id: Option<i64>,
+        _except_id: Option<&'a str>,
     ) -> StoreFuture<'a, u64> {
         Box::pin(async {
             Err("this CredentialStore does not revoke all tokens of a user".to_owned())
