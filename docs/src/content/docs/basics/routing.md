@@ -154,6 +154,6 @@ Order rules:
 - The `impl`'s middleware runs before (outside) a function's middleware.
 - Global middleware from `HttpKernel::middleware` runs before every group and route middleware.
 
-Startup fails when a route joins an unknown group or skips a name it does not use. Global middleware cannot be skipped. Only named middleware can be skipped: `auth`, `guest`, `abilities`, `ability`, and `throttle` are named after themselves, and your own middleware gets a name with `HttpMiddleware::named("name")`.
+Startup fails when a route joins an unknown group or skips a name it does not use. Global middleware cannot be skipped. Only named middleware can be skipped: `auth`, `guest`, `can`, `abilities`, `ability`, and `throttle` are named after themselves, and your own middleware gets a name with `HttpMiddleware::named("name")`.
 
 See [Middleware](/basics/middleware/) for writing middleware and defining groups.

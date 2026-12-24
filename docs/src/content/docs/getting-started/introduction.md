@@ -52,7 +52,7 @@ The profile only decides the default command and the shape of `src/kernel.rs`. E
 | HTTP | `nakara-http` | Server-neutral kernel, router, middleware; Axum or Actix Web adapter, chosen with `http-axum` or `http-actix` |
 | Database | `nakara-database` | SQLx and SeaQuery for SQLite, PostgreSQL, MySQL/MariaDB; ORM-style models and relations, migrations, seeders |
 | Authentication | `nakara-authentication` | `token`, `session`, and `basic` guards |
-| Authorization | `nakara-authorization` | Role and permission checks |
+| Authorization | `nakara-authorization` | Gates, policies, and token abilities |
 | Session | `nakara-session` | `database`, `redis`, `file`, `array`, and encrypted `cookie` drivers, plus CSRF |
 | Validation | `nakara-validation` | Request validation, multipart, database rules |
 | Queue | `nakara-queue` | Jobs with retries, backoff, failed-job handling, stats and health; `sync`, `database`, and Redis drivers |

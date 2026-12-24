@@ -147,7 +147,8 @@ Skipping a name the route does not use fails startup, so a typo cannot silently 
 | --- | --- | --- | --- |
 | `auth::<User>([guards])` | `nakara-authentication` | `auth` | Requires a user from the first guard that accepts the request; otherwise 401 with the last guard's `WWW-Authenticate` challenge |
 | `guest::<User>([guards])` | `nakara-authentication` | `guest` | Answers 403 when any guard already authenticates the request, for login and registration routes |
-| `abilities::<User>([..])` | `nakara-authorization` | `abilities` | Requires every listed ability. Runs after `auth` |
+| `can::<User>("ability")` | `nakara-authorization` | `can` | Requires the `Gate` to allow an ability without a resource. Runs after `auth` |
+| `abilities::<User>([..])` | `nakara-authorization` | `abilities` | Requires every listed token ability. Runs after `auth` |
 | `ability::<User>([..])` | `nakara-authorization` | `ability` | Requires at least one listed ability. Runs after `auth` |
 | `throttle(max, minutes)` | `nakara-http` | `throttle` | Rate limit per client |
 | `session::start_http` | `nakara-session` | none | Loads the session and saves it after the handler |

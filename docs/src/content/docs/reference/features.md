@@ -93,7 +93,7 @@ A bridge connects two features that work alone. It is listed in `[package.metada
 | `validation-multipart` | `ValidMultipart<T>` and file rules | `validation-http` |
 | `validation-database` | `unique` and `exists` rules. With `database`, also binds the SQL adapter | `validation-http`, `database` |
 | `authentication-database` | The SQL user provider for the guards (also enables `hash`) | `authentication`, `database` |
-| `authorization-authentication` | The `abilities` and `ability` middleware, which read what `auth` accepted | `authorization`, `authentication` |
+| `authorization-authentication` | The `Authz` extractor and the `can`, `abilities`, and `ability` middleware, which read what `auth` accepted | `authorization`, `authentication` |
 
 The CLI manages bridges itself:
 

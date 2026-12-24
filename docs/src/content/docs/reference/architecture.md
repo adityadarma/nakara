@@ -24,7 +24,7 @@ These ideas shape every part of the framework:
 | `nakara-http` | Server-neutral request and response types, router, middleware, extractors, `HttpError`, and `HttpKernel`. Axum and Actix Web adapters sit behind features |
 | `nakara-database` | SQLx and SeaQuery for SQLite, PostgreSQL, MySQL, and MariaDB: query builder, models, relationships, migrations, seeders |
 | `nakara-authentication` | `token`, `session`, and `basic` guards, and the `auth` and `guest` middleware |
-| `nakara-authorization` | Ability checks, and the `abilities` and `ability` middleware |
+| `nakara-authorization` | `Gate` and `Policy` checks, and the `can`, `abilities`, and `ability` middleware |
 | `nakara-session` | Sessions with `database`, `redis`, `file`, `array`, and encrypted `cookie` drivers, plus CSRF |
 | `nakara-validation` | The `Validate` derive, conditional and file rules, and database rules |
 | `nakara-hash` | Argon2id, bcrypt, and scrypt password hashing |
