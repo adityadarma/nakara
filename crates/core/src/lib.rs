@@ -5,6 +5,7 @@ pub mod console;
 pub mod container;
 pub mod env;
 pub mod error;
+pub mod event;
 pub mod module;
 #[cfg(feature = "scaffold")]
 pub mod scaffold;
@@ -20,6 +21,7 @@ pub use config::{Config, Configuration};
 pub use console::ConsoleKernel;
 pub use container::Container;
 pub use error::{FrameworkError, NamedResourceError, Result};
+pub use event::{EventBus, Listener};
 pub use module::{
     ExecutionMode, InitContext, Lifecycle, Provider, ProviderContext, ProviderFuture,
     RegisterContext,
