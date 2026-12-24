@@ -1,6 +1,9 @@
 use std::{future::Future, time::Instant};
 
-use crate::{Database, DatabaseDriver, error::Result, observability::observe_query};
+use crate::{
+    Database, DatabaseDriver, DatabaseError, error::Result, event::QueryOperation,
+    observability::observe_query,
+};
 
 use super::{MutationResult, QueryResult, QueryValue};
 
@@ -46,9 +49,21 @@ impl Executor for Database {
         for value in values {
             query = value.bind(query);
         }
-        let result = MutationResult::from_sqlx(query.execute(self.pool().inner()).await?);
-        tracing::debug!(target: "nakara.database.query", operation = "execute", duration_ms = started.elapsed().as_millis() as u64, rows = result.rows_affected(), binds = values.len(), "database query completed");
-        Ok(result)
+        let result = query
+            .execute(self.pool().inner())
+            .await
+            .map(MutationResult::from_sqlx)
+            .map_err(DatabaseError::from);
+        self.pool().reporter().finish(
+            QueryOperation::Execute,
+            sql,
+            values.len(),
+            started,
+            false,
+            &result,
+            |result| result.rows_affected(),
+        );
+        result
     }
 
     async fn fetch_statement(
@@ -62,14 +77,25 @@ impl Executor for Database {
         for value in values {
             query = value.bind(query);
         }
-        let rows = query
+        let result = query
             .fetch_all(self.pool().inner())
-            .await?
-            .into_iter()
-            .map(QueryResult::from_row)
-            .collect::<Vec<_>>();
-        tracing::debug!(target: "nakara.database.query", operation = "fetch", duration_ms = started.elapsed().as_millis() as u64, rows = rows.len(), binds = values.len(), "database query completed");
-        Ok(rows)
+            .await
+            .map(|rows| {
+                rows.into_iter()
+                    .map(QueryResult::from_row)
+                    .collect::<Vec<_>>()
+            })
+            .map_err(DatabaseError::from);
+        self.pool().reporter().finish(
+            QueryOperation::Fetch,
+            sql,
+            values.len(),
+            started,
+            false,
+            &result,
+            |rows| rows.len() as u64,
+        );
+        result
     }
 }
 

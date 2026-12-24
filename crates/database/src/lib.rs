@@ -25,6 +25,7 @@ pub mod orm;
 mod cache;
 mod connection;
 mod error;
+pub mod event;
 pub mod migration;
 mod observability;
 #[cfg(feature = "scaffold")]
@@ -61,6 +62,7 @@ pub use connection::{
 pub use credentials::{SqlAuthId, SqlCredentialStore};
 pub use db::{Db, scoped};
 pub use error::{DatabaseError, Result as DatabaseResult};
+pub use event::{DatabaseEvent, MigrationDirection, QueryExecuted, QueryOperation};
 pub use nakara_database_macros::{FromQueryResult, Model, create};
 pub use observability::QueryObserver;
 #[cfg(feature = "http")]
@@ -237,6 +239,11 @@ impl std::str::FromStr for DatabaseDriver {
 pub struct DatabaseConfig {
     pub default: Setting<String>,
     pub connections: BTreeMap<String, ConnectionConfig>,
+    /// Calls the listeners registered with `DatabaseProvider::listen` or
+    /// `Pool::events` for every `DatabaseEvent`. Off unless set to `true`
+    /// (`DB_EVENTS`), so an application that registers no listener pays
+    /// nothing and one that registers them must opt in.
+    pub events: Setting<bool>,
 }
 
 impl DatabaseConfig {
@@ -245,7 +252,21 @@ impl DatabaseConfig {
         Self {
             default: default.into(),
             connections: BTreeMap::new(),
+            events: Setting::Unset,
         }
+    }
+
+    /// Turns `DatabaseEvent` delivery on or off. Defaults to off.
+    pub fn events(mut self, enabled: impl Into<Setting<bool>>) -> Self {
+        self.events = enabled.into();
+        self
+    }
+
+    /// Whether `DatabaseEvent`s reach listeners.
+    pub fn events_enabled(&self) -> Result<bool, String> {
+        self.events
+            .resolve(false)
+            .map_err(|error| error.to_string())
     }
 
     /// Adds connection `name`. A later connection with the same name
@@ -275,6 +296,7 @@ impl nakara_core::Configuration for DatabaseConfig {
                 ));
             }
         }
+        self.events_enabled()?;
         let (name, config) = self.default_connection()?;
         config
             .connection_url()
@@ -614,6 +636,7 @@ pub trait DatabaseSource: Send + Sync + 'static {
 #[derive(Default)]
 pub struct DatabaseProvider {
     sources: Vec<Arc<dyn DatabaseSource>>,
+    listeners: Vec<nakara_core::Listener<DatabaseEvent>>,
 }
 
 #[cfg(feature = "validation")]
@@ -665,6 +688,22 @@ impl DatabaseProvider {
         self.sources.push(Arc::new(source));
         self
     }
+
+    /// Registers a listener for the `DatabaseEvent`s of every connection:
+    /// each query with its SQL text and duration, transactions, and
+    /// migrations. Listeners run in the task that ran the statement, so
+    /// keep them short.
+    pub fn listen(mut self, listener: impl Fn(&DatabaseEvent) + Send + Sync + 'static) -> Self {
+        self.listeners.push(Arc::new(listener));
+        self
+    }
+
+    fn attach(&self, pools: &Pools) {
+        for listener in &self.listeners {
+            let listener = listener.clone();
+            pools.listen(move |event| listener(event));
+        }
+    }
 }
 
 impl nakara_core::Provider for DatabaseProvider {
@@ -680,6 +719,14 @@ impl nakara_core::Provider for DatabaseProvider {
             if ctx.contains::<Database>() {
                 if let Ok(database) = ctx.resolve::<Database>() {
                     database.set_default();
+                    for listener in &self.listeners {
+                        database.pool().events().listen_arc(listener.clone());
+                    }
+                    let config = ctx.config::<DatabaseConfig>()?;
+                    let events = config
+                        .events_enabled()
+                        .map_err(nakara_core::FrameworkError::Configuration)?;
+                    database.pool().events().set_enabled(events);
                     let mut bindings = Container::new();
                     bindings.bind(task_scopes(&ctx, (*database).clone()));
                     #[cfg(feature = "validation")]
@@ -715,6 +762,7 @@ impl nakara_core::Provider for DatabaseProvider {
             let pools = open_pools(&config).await.map_err(|error| {
                 nakara_core::FrameworkError::Startup(format!("database builder: {error}"))
             })?;
+            self.attach(&pools);
             let database = Database::new(pools.default_pool().clone());
             database.set_default();
             let mut bindings = Container::new();

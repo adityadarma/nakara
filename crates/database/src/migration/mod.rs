@@ -1,4 +1,7 @@
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::HashSet,
+    time::{Duration, Instant},
+};
 
 use sea_query::{
     IndexCreateStatement, TableAlterStatement, TableCreateStatement, TableDropStatement,
@@ -10,7 +13,9 @@ pub mod schema;
 use lock::MigrationLock;
 pub use schema::{ColumnBlueprint, SchemaBlueprint};
 
-use crate::{Database, DatabaseDriver, DatabaseError, DatabaseResult};
+use crate::{
+    Database, DatabaseDriver, DatabaseError, DatabaseEvent, DatabaseResult, MigrationDirection,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatabaseBackend {
@@ -282,29 +287,46 @@ impl Migrator {
                     .map(|operation| operation.sql(db.driver()))
                     .collect::<DatabaseResult<Vec<_>>>()?
             };
-            if matches!(db.driver(), DatabaseDriver::Mysql | DatabaseDriver::Mariadb) {
-                for statement in statements {
-                    db.execute_trusted(&statement).await?;
-                }
-                db.execute(
-                    &db.placeholders("INSERT INTO schema_migrations (name, batch) VALUES (?, ? )"),
-                    [migration.name().into(), next_batch.into()],
-                )
-                .await?;
-            } else {
-                let mut transaction = db.pool().inner().begin().await?;
-                for statement in statements {
-                    sqlx::query(&statement).execute(&mut *transaction).await?;
-                }
-                let record =
-                    db.placeholders("INSERT INTO schema_migrations (name, batch) VALUES (?, ?)");
-                sqlx::query(&record)
-                    .bind(migration.name())
-                    .bind(next_batch)
-                    .execute(&mut *transaction)
+            report_started(db, migration.name(), MigrationDirection::Up);
+            let began = Instant::now();
+            let applied = async {
+                if matches!(db.driver(), DatabaseDriver::Mysql | DatabaseDriver::Mariadb) {
+                    for statement in &statements {
+                        db.execute_trusted(statement).await?;
+                    }
+                    db.execute(
+                        &db.placeholders(
+                            "INSERT INTO schema_migrations (name, batch) VALUES (?, ? )",
+                        ),
+                        [migration.name().into(), next_batch.into()],
+                    )
                     .await?;
-                transaction.commit().await?;
+                } else {
+                    let mut transaction = db.pool().inner().begin().await?;
+                    for statement in &statements {
+                        sqlx::query(statement).execute(&mut *transaction).await?;
+                    }
+                    let record = db
+                        .placeholders("INSERT INTO schema_migrations (name, batch) VALUES (?, ?)");
+                    sqlx::query(&record)
+                        .bind(migration.name())
+                        .bind(next_batch)
+                        .execute(&mut *transaction)
+                        .await?;
+                    transaction.commit().await?;
+                }
+                Ok::<(), DatabaseError>(())
             }
+            .await;
+            report_finished(
+                db,
+                migration.name(),
+                MigrationDirection::Up,
+                next_batch,
+                began,
+                &applied,
+            );
+            applied?;
             ran.push(migration.name());
             if migration.name() == target {
                 break;
@@ -340,27 +362,42 @@ impl Migrator {
                     .map(|operation| operation.sql(db.driver()))
                     .collect::<DatabaseResult<Vec<_>>>()?
             };
-            if matches!(db.driver(), DatabaseDriver::Mysql | DatabaseDriver::Mariadb) {
-                for statement in statements {
-                    db.execute_trusted(&statement).await?;
-                }
-                db.execute(
-                    &db.placeholders("DELETE FROM schema_migrations WHERE name = ?"),
-                    [migration.name().into()],
-                )
-                .await?;
-            } else {
-                let mut transaction = db.pool().inner().begin().await?;
-                for statement in statements {
-                    sqlx::query(&statement).execute(&mut *transaction).await?;
-                }
-                let record = db.placeholders("DELETE FROM schema_migrations WHERE name = ?");
-                sqlx::query(&record)
-                    .bind(migration.name())
-                    .execute(&mut *transaction)
+            report_started(db, migration.name(), MigrationDirection::Down);
+            let began = Instant::now();
+            let reverted = async {
+                if matches!(db.driver(), DatabaseDriver::Mysql | DatabaseDriver::Mariadb) {
+                    for statement in &statements {
+                        db.execute_trusted(statement).await?;
+                    }
+                    db.execute(
+                        &db.placeholders("DELETE FROM schema_migrations WHERE name = ?"),
+                        [migration.name().into()],
+                    )
                     .await?;
-                transaction.commit().await?;
+                } else {
+                    let mut transaction = db.pool().inner().begin().await?;
+                    for statement in &statements {
+                        sqlx::query(statement).execute(&mut *transaction).await?;
+                    }
+                    let record = db.placeholders("DELETE FROM schema_migrations WHERE name = ?");
+                    sqlx::query(&record)
+                        .bind(migration.name())
+                        .execute(&mut *transaction)
+                        .await?;
+                    transaction.commit().await?;
+                }
+                Ok::<(), DatabaseError>(())
             }
+            .await;
+            report_finished(
+                db,
+                migration.name(),
+                MigrationDirection::Down,
+                batch,
+                began,
+                &reverted,
+            );
+            reverted?;
             rolled_back.push(migration.name());
         }
         Ok(rolled_back)
@@ -393,6 +430,43 @@ impl Migrator {
         }
         Ok(())
     }
+}
+
+fn report_started(db: &Database, migration: &'static str, direction: MigrationDirection) {
+    db.pool()
+        .reporter()
+        .emit(|connection| DatabaseEvent::MigrationStarted {
+            connection,
+            migration,
+            direction,
+        });
+}
+
+fn report_finished(
+    db: &Database,
+    migration: &'static str,
+    direction: MigrationDirection,
+    batch: i64,
+    began: Instant,
+    result: &DatabaseResult<()>,
+) {
+    let duration = began.elapsed();
+    db.pool().reporter().emit(|connection| match result {
+        Ok(()) => DatabaseEvent::MigrationFinished {
+            connection,
+            migration,
+            direction,
+            batch,
+            duration,
+        },
+        Err(error) => DatabaseEvent::MigrationFailed {
+            connection,
+            migration,
+            direction,
+            duration,
+            error: error.to_string(),
+        },
+    });
 }
 
 fn schema_for(driver: DatabaseDriver) -> SchemaBlueprint {

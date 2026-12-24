@@ -8,5 +8,6 @@ pub fn database() -> Result<DatabaseConfig, EnvError> {
 {drivers}
         ]
         .into(),
+        events: env::parse("DB_EVENTS").into(),
     })
 }

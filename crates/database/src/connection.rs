@@ -5,6 +5,9 @@ use std::{
 
 use sqlx::{AnyPool, Row, any::AnyPoolOptions};
 
+use nakara_core::EventBus;
+
+use crate::event::{DatabaseEvent, QueryOperation, Reporter};
 use crate::observability::observe_query;
 use crate::{
     ConnectionConfig, DatabaseDriver, DatabaseError, PoolSettings,
@@ -22,6 +25,7 @@ pub struct Pool {
     inner: AnyPool,
     #[cfg_attr(not(any(feature = "postgres", feature = "mysql")), allow(dead_code))]
     connection_url: String,
+    reporter: Reporter,
 }
 
 impl std::fmt::Debug for Pool {
@@ -41,6 +45,22 @@ impl Pool {
         &self.inner
     }
 
+    pub(crate) fn reporter(&self) -> &Reporter {
+        &self.reporter
+    }
+
+    /// Listeners of this connection's `DatabaseEvent`s. Clones of the pool
+    /// share them.
+    pub fn events(&self) -> &EventBus<DatabaseEvent> {
+        self.reporter.events()
+    }
+
+    /// The connection name from `DatabaseConfig`; `default` for a pool
+    /// opened with `connect_pool`.
+    pub fn name(&self) -> &str {
+        self.reporter.connection()
+    }
+
     #[cfg_attr(not(any(feature = "postgres", feature = "mysql")), allow(dead_code))]
     pub(crate) fn connection_url(&self) -> &str {
         &self.connection_url
@@ -58,7 +78,7 @@ impl Pool {
 
 /// Opens a SQLx pool from framework connection settings.
 pub async fn connect_pool(config: &ConnectionConfig) -> Result<Pool> {
-    connect_pool_with(config, false).await
+    connect_pool_with("default", config, false).await
 }
 
 fn pool_url(config: &ConnectionConfig) -> Result<(String, PoolSettings)> {
@@ -84,7 +104,7 @@ fn pool_url(config: &ConnectionConfig) -> Result<(String, PoolSettings)> {
     Ok((url, settings))
 }
 
-async fn connect_pool_with(config: &ConnectionConfig, lazy: bool) -> Result<Pool> {
+async fn connect_pool_with(name: &str, config: &ConnectionConfig, lazy: bool) -> Result<Pool> {
     let (url, settings) = pool_url(config)?;
     let options = AnyPoolOptions::new()
         .max_connections(settings.max_connections)
@@ -101,6 +121,7 @@ async fn connect_pool_with(config: &ConnectionConfig, lazy: bool) -> Result<Pool
         driver: config.driver(),
         inner,
         connection_url: url,
+        reporter: Reporter::new(name, config.driver()),
     };
     if !lazy {
         pool.ping().await?;
@@ -133,6 +154,15 @@ impl Pools {
         self.open.keys().map(String::as_str)
     }
 
+    /// Registers `listener` on every open pool. Pools cloned from these,
+    /// such as each `Database`, share it.
+    pub fn listen(&self, listener: impl Fn(&DatabaseEvent) + Send + Sync + 'static) {
+        let listener: nakara_core::Listener<DatabaseEvent> = Arc::new(listener);
+        for pool in self.open.values() {
+            pool.events().listen_arc(listener.clone());
+        }
+    }
+
     /// Reason a configured non-default pool is unavailable, without secrets.
     pub fn unavailable_reason(&self, name: &str) -> Option<&str> {
         self.unavailable.get(name).map(String::as_str)
@@ -153,13 +183,13 @@ pub async fn open_pools(config: &crate::DatabaseConfig) -> Result<Pools> {
         .ok_or_else(|| DatabaseError::configuration("default connection is not open"))?;
     open.insert(
         default.to_owned(),
-        connect_pool_with(default_config, false).await?,
+        connect_pool_with(default, default_config, false).await?,
     );
     for (name, connection) in &config.connections {
         if name == default {
             continue;
         }
-        match connect_pool_with(connection, true).await {
+        match connect_pool_with(name, connection, true).await {
             Ok(pool) => {
                 open.insert(name.clone(), pool);
             }
@@ -167,6 +197,12 @@ pub async fn open_pools(config: &crate::DatabaseConfig) -> Result<Pools> {
                 unavailable.insert(name.clone(), error.to_string());
             }
         }
+    }
+    let events = config
+        .events_enabled()
+        .map_err(DatabaseError::configuration)?;
+    for pool in open.values() {
+        pool.events().set_enabled(events);
     }
     Ok(Pools {
         default: default.to_owned(),
@@ -196,6 +232,8 @@ pub struct Database(Arc<Pool>);
 pub struct DatabaseTransaction<'a> {
     driver: DatabaseDriver,
     inner: sqlx::Transaction<'a, sqlx::Any>,
+    reporter: Reporter,
+    started: Instant,
 }
 
 impl Database {
@@ -277,9 +315,14 @@ impl Database {
     /// Opens a transaction. The transaction owns its connection, so it does
     /// not borrow this `Database`.
     pub async fn begin(&self) -> Result<DatabaseTransaction<'static>> {
+        let inner = self.0.inner().begin().await?;
+        let reporter = self.0.reporter().clone();
+        reporter.emit(|connection| DatabaseEvent::TransactionBegan { connection });
         Ok(DatabaseTransaction {
             driver: self.driver(),
-            inner: self.0.inner().begin().await?,
+            inner,
+            reporter,
+            started: Instant::now(),
         })
     }
 
@@ -301,10 +344,22 @@ impl Database {
 
     /// Explicit trusted SQL escape hatch. Values should still be bound through SQLx.
     pub async fn execute_trusted(&self, sql: &str) -> Result<u64> {
-        Ok(sqlx::query(sql)
+        let started = Instant::now();
+        let result = sqlx::query(sql)
             .execute(self.0.inner())
-            .await?
-            .rows_affected())
+            .await
+            .map(|result| result.rows_affected())
+            .map_err(DatabaseError::from);
+        self.0.reporter().finish(
+            QueryOperation::Execute,
+            sql,
+            0,
+            started,
+            false,
+            &result,
+            |rows| *rows,
+        );
+        result
     }
 
     /// Executes application-controlled SQL with parameterized values.
@@ -314,13 +369,28 @@ impl Database {
     where
         I: IntoIterator<Item = QueryValue>,
     {
+        let started = Instant::now();
+        let mut binds = 0;
         let mut query = sqlx::query(sql);
         for value in values {
+            binds += 1;
             query = value.bind(query);
         }
-        Ok(MutationResult::from_sqlx(
-            query.execute(self.0.inner()).await?,
-        ))
+        let result = query
+            .execute(self.0.inner())
+            .await
+            .map(MutationResult::from_sqlx)
+            .map_err(DatabaseError::from);
+        self.0.reporter().finish(
+            QueryOperation::Execute,
+            sql,
+            binds,
+            started,
+            false,
+            &result,
+            |result| result.rows_affected(),
+        );
+        result
     }
 
     /// Converts portable `?` placeholders to PostgreSQL's numbered form.
@@ -358,14 +428,28 @@ impl Database {
     where
         I: IntoIterator<Item = QueryValue>,
     {
+        let started = Instant::now();
+        let mut binds = 0;
         let mut query = sqlx::query(sql);
         for value in values {
+            binds += 1;
             query = value.bind(query);
         }
-        Ok(query
+        let result = query
             .fetch_optional(self.0.inner())
-            .await?
-            .map(QueryResult::from_row))
+            .await
+            .map(|row| row.map(QueryResult::from_row))
+            .map_err(DatabaseError::from);
+        self.0.reporter().finish(
+            QueryOperation::Fetch,
+            sql,
+            binds,
+            started,
+            false,
+            &result,
+            |row| u64::from(row.is_some()),
+        );
+        result
     }
 
     /// Fetches application-controlled parameterized SQL rows.
@@ -373,6 +457,8 @@ impl Database {
     where
         I: IntoIterator<Item = QueryValue>,
     {
+        let started = Instant::now();
+        let mut binds = 0;
         let mut query = sqlx::query(sql);
         for value in values {
             if value.is_null() {
@@ -381,21 +467,50 @@ impl Database {
                         .into(),
                 ));
             }
+            binds += 1;
             query = value.bind(query);
         }
-        Ok(query
+        let result = query
             .fetch_all(self.0.inner())
-            .await?
-            .into_iter()
-            .map(QueryResult::from_row)
-            .collect())
+            .await
+            .map(|rows| {
+                rows.into_iter()
+                    .map(QueryResult::from_row)
+                    .collect::<Vec<_>>()
+            })
+            .map_err(DatabaseError::from);
+        self.0.reporter().finish(
+            QueryOperation::Fetch,
+            sql,
+            binds,
+            started,
+            false,
+            &result,
+            |rows| rows.len() as u64,
+        );
+        result
     }
 
     pub async fn scalar_i64_trusted(&self, sql: &str) -> Result<i64> {
-        Ok(sqlx::query(sql)
-            .fetch_one(self.0.inner())
-            .await?
-            .try_get(0)?)
+        let started = Instant::now();
+        let result = async {
+            sqlx::query(sql)
+                .fetch_one(self.0.inner())
+                .await?
+                .try_get::<i64, _>(0)
+        }
+        .await
+        .map_err(DatabaseError::from);
+        self.0.reporter().finish(
+            QueryOperation::Fetch,
+            sql,
+            0,
+            started,
+            false,
+            &result,
+            |_| 1,
+        );
+        result
     }
 }
 
@@ -444,6 +559,8 @@ impl<'database> DatabaseTransaction<'database> {
     where
         I: IntoIterator<Item = QueryValue>,
     {
+        let started = Instant::now();
+        let mut binds = 0;
         let mut query = sqlx::query(sql);
         for value in values {
             if value.is_null() {
@@ -452,17 +569,32 @@ impl<'database> DatabaseTransaction<'database> {
                         .into(),
                 ));
             }
+            binds += 1;
             query = value.bind(query);
         }
-        Ok(MutationResult::from_sqlx(
-            query.execute(&mut *self.inner).await?,
-        ))
+        let result = query
+            .execute(&mut *self.inner)
+            .await
+            .map(MutationResult::from_sqlx)
+            .map_err(DatabaseError::from);
+        self.reporter.finish(
+            QueryOperation::Execute,
+            sql,
+            binds,
+            started,
+            true,
+            &result,
+            |result| result.rows_affected(),
+        );
+        result
     }
 
     pub async fn fetch_optional<I>(&mut self, sql: &str, values: I) -> Result<Option<QueryResult>>
     where
         I: IntoIterator<Item = QueryValue>,
     {
+        let started = Instant::now();
+        let mut binds = 0;
         let mut query = sqlx::query(sql);
         for value in values {
             if value.is_null() {
@@ -471,28 +603,56 @@ impl<'database> DatabaseTransaction<'database> {
                         .into(),
                 ));
             }
+            binds += 1;
             query = value.bind(query);
         }
-        Ok(query
+        let result = query
             .fetch_optional(&mut *self.inner)
-            .await?
-            .map(QueryResult::from_row))
+            .await
+            .map(|row| row.map(QueryResult::from_row))
+            .map_err(DatabaseError::from);
+        self.reporter.finish(
+            QueryOperation::Fetch,
+            sql,
+            binds,
+            started,
+            true,
+            &result,
+            |row| u64::from(row.is_some()),
+        );
+        result
     }
 
     pub async fn fetch_all<I>(&mut self, sql: &str, values: I) -> Result<Vec<QueryResult>>
     where
         I: IntoIterator<Item = QueryValue>,
     {
+        let started = Instant::now();
+        let mut binds = 0;
         let mut query = sqlx::query(sql);
         for value in values {
+            binds += 1;
             query = value.bind(query);
         }
-        Ok(query
+        let result = query
             .fetch_all(&mut *self.inner)
-            .await?
-            .into_iter()
-            .map(QueryResult::from_row)
-            .collect())
+            .await
+            .map(|rows| {
+                rows.into_iter()
+                    .map(QueryResult::from_row)
+                    .collect::<Vec<_>>()
+            })
+            .map_err(DatabaseError::from);
+        self.reporter.finish(
+            QueryOperation::Fetch,
+            sql,
+            binds,
+            started,
+            true,
+            &result,
+            |rows| rows.len() as u64,
+        );
+        result
     }
 
     /// Executes an insert and returns its affected-row metadata. Values stay
@@ -630,11 +790,23 @@ impl<'database> DatabaseTransaction<'database> {
 
     pub async fn commit(self) -> Result<()> {
         self.inner.commit().await?;
+        let duration = self.started.elapsed();
+        self.reporter
+            .emit(|connection| DatabaseEvent::TransactionCommitted {
+                connection,
+                duration,
+            });
         Ok(())
     }
 
     pub async fn rollback(self) -> Result<()> {
         self.inner.rollback().await?;
+        let duration = self.started.elapsed();
+        self.reporter
+            .emit(|connection| DatabaseEvent::TransactionRolledBack {
+                connection,
+                duration,
+            });
         Ok(())
     }
 }
@@ -657,9 +829,21 @@ impl crate::Executor for DatabaseTransaction<'_> {
         for value in values {
             query = value.bind(query);
         }
-        let result = MutationResult::from_sqlx(query.execute(&mut *self.inner).await?);
-        tracing::debug!(target: "nakara.database.query", operation = "execute", duration_ms = started.elapsed().as_millis() as u64, rows = result.rows_affected(), binds = values.len(), transaction = true, "database query completed");
-        Ok(result)
+        let result = query
+            .execute(&mut *self.inner)
+            .await
+            .map(MutationResult::from_sqlx)
+            .map_err(DatabaseError::from);
+        self.reporter.finish(
+            QueryOperation::Execute,
+            sql,
+            values.len(),
+            started,
+            true,
+            &result,
+            |result| result.rows_affected(),
+        );
+        result
     }
 
     async fn fetch_statement(
@@ -673,14 +857,25 @@ impl crate::Executor for DatabaseTransaction<'_> {
         for value in values {
             query = value.bind(query);
         }
-        let rows = query
+        let result = query
             .fetch_all(&mut *self.inner)
-            .await?
-            .into_iter()
-            .map(QueryResult::from_row)
-            .collect::<Vec<_>>();
-        tracing::debug!(target: "nakara.database.query", operation = "fetch", duration_ms = started.elapsed().as_millis() as u64, rows = rows.len(), binds = values.len(), transaction = true, "database query completed");
-        Ok(rows)
+            .await
+            .map(|rows| {
+                rows.into_iter()
+                    .map(QueryResult::from_row)
+                    .collect::<Vec<_>>()
+            })
+            .map_err(DatabaseError::from);
+        self.reporter.finish(
+            QueryOperation::Fetch,
+            sql,
+            values.len(),
+            started,
+            true,
+            &result,
+            |rows| rows.len() as u64,
+        );
+        result
     }
 }
 

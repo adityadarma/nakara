@@ -202,3 +202,61 @@ async fn sqlite_file_runners_take_turns() {
     assert!(directory.join("app.db.migrate.lock").is_file());
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[tokio::test]
+async fn migration_events_report_each_run_with_batch_and_duration() {
+    use std::sync::{Arc, Mutex};
+
+    let db = database("sqlite::memory:").await;
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = events.clone();
+    db.pool()
+        .events()
+        .listen(move |event| sink.lock().unwrap().push(event.clone()));
+    let migrator = Migrator::new(vec![Box::new(CreateExample), Box::new(Broken)]).unwrap();
+    assert!(migrator.up(&db).await.is_err());
+    migrator.rollback(&db).await.unwrap();
+
+    let events = events.lock().unwrap();
+    let migrations: Vec<_> = events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                DatabaseEvent::MigrationStarted { .. }
+                    | DatabaseEvent::MigrationFinished { .. }
+                    | DatabaseEvent::MigrationFailed { .. }
+            )
+        })
+        .collect();
+    assert!(matches!(
+        migrations[0],
+        DatabaseEvent::MigrationStarted { migration, direction: MigrationDirection::Up, .. }
+            if *migration == CreateExample.name()
+    ));
+    assert!(matches!(
+        migrations[1],
+        DatabaseEvent::MigrationFinished {
+            batch: 1,
+            direction: MigrationDirection::Up,
+            ..
+        }
+    ));
+    assert!(matches!(
+        migrations[2],
+        DatabaseEvent::MigrationStarted { migration, .. } if *migration == Broken.name()
+    ));
+    assert!(matches!(
+        migrations[3],
+        DatabaseEvent::MigrationFailed { migration, direction: MigrationDirection::Up, .. }
+            if *migration == Broken.name()
+    ));
+    assert!(matches!(
+        migrations[5],
+        DatabaseEvent::MigrationFinished {
+            batch: 1,
+            direction: MigrationDirection::Down,
+            ..
+        }
+    ));
+}
