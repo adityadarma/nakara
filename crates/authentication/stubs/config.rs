@@ -12,6 +12,7 @@ pub fn auth() -> Result<AuthConfig, EnvError> {
 {drivers}
         ]
         .into(),
+        events: env::parse("AUTH_EVENTS").into(),
         ..Default::default()
     })
 }

@@ -1,4 +1,4 @@
-/// Emitted by `Auth`: `Attempting`, `Failed`, `Login`,
+/// Emitted by `Auth`: `Attempting`, `Failed`, `Lockout`, `Login`,
 /// `Authenticated`, and `Logout` events. Register listeners with
 /// `AuthManagerBuilder::on`. Listeners run synchronously in the request;
 /// spawn a task for slow work.
@@ -13,6 +13,14 @@ pub enum AuthEvent<'a, U> {
     /// `Auth::attempt` received wrong credentials. Not emitted when a request
     /// simply lacks a valid token or cookie.
     Failed { guard: &'a str, uid: &'a str },
+    /// Login throttling refused the attempt before credentials were checked,
+    /// so the user or the client is over its limit. `retry_after` is in
+    /// seconds. `Failed` is not emitted for the same attempt.
+    Lockout {
+        guard: &'a str,
+        uid: &'a str,
+        retry_after: u64,
+    },
     /// A credential was issued by `Auth::login` or `Auth::attempt`.
     Login {
         guard: &'a str,
@@ -30,6 +38,7 @@ impl<'a, U> AuthEvent<'a, U> {
         match self {
             Self::Attempting { guard, .. }
             | Self::Failed { guard, .. }
+            | Self::Lockout { guard, .. }
             | Self::Login { guard, .. }
             | Self::Authenticated { guard, .. }
             | Self::Logout { guard, .. } => guard,

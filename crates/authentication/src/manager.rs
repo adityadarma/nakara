@@ -27,6 +27,7 @@ pub struct AuthManager<U: Authenticatable> {
     tokens: HashMap<String, AccessTokens<U::Id>>,
     throttler: Option<Arc<Throttler>>,
     listeners: Vec<Listener<U>>,
+    events: bool,
 }
 
 impl<U: Authenticatable> AuthManager<U> {
@@ -106,6 +107,9 @@ impl<U: Authenticatable> AuthManager<U> {
     }
 
     pub(crate) fn emit(&self, event: &AuthEvent<'_, U>) {
+        if !self.events {
+            return;
+        }
         for listener in &self.listeners {
             listener(event);
         }
@@ -266,6 +270,7 @@ impl<U: Authenticatable> AuthManagerBuilder<U> {
             tokens,
             throttler,
             listeners: self.listeners,
+            events: self.config.events_enabled()?,
         })
     }
 }

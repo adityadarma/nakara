@@ -79,7 +79,8 @@ fn setup_with(sessions: Arc<SessionManager>) -> (Arc<AuthManager<TestUser>>, Arc
         .guard("api", "token", "users")
         .guard("mobile", "mobile", "users")
         .guard("web", "session", "users")
-        .guard("basic", "basic", "users");
+        .guard("basic", "basic", "users")
+        .events(true);
     let manager = AuthManager::<TestUser>::builder(config)
         .provider("users", users.clone())
         .credentials(Arc::new(Credentials::default()))
@@ -88,6 +89,7 @@ fn setup_with(sessions: Arc<SessionManager>) -> (Arc<AuthManager<TestUser>>, Arc
             let name = match event {
                 AuthEvent::Attempting { .. } => "attempting",
                 AuthEvent::Failed { .. } => "failed",
+                AuthEvent::Lockout { .. } => "lockout",
                 AuthEvent::Login { .. } => "login",
                 AuthEvent::Authenticated { .. } => "authenticated",
                 AuthEvent::Logout { .. } => "logout",
@@ -276,4 +278,80 @@ async fn guard_capabilities_follow_the_driver() {
         response.headers()[header::WWW_AUTHENTICATE],
         "Basic realm=\"app\", charset=\"UTF-8\""
     );
+}
+
+#[tokio::test]
+async fn lockout_event_replaces_failed_once_throttling_refuses_the_attempt() {
+    let users = Arc::new(Users::default());
+    let log = Log::default();
+    let events = log.clone();
+    let config = AuthConfig::new("api")
+        .provider("users", ProviderConfig::custom())
+        .driver("token", TokenDriverConfig::new())
+        .guard("api", "token", "users")
+        .throttle(crate::ThrottleConfig::new().account_max_attempts(2))
+        .events(true);
+    let manager = Arc::new(
+        AuthManager::<TestUser>::builder(config)
+            .provider("users", users)
+            .credentials(Arc::new(Credentials::default()))
+            .on(move |event| {
+                let line = match event {
+                    AuthEvent::Failed { uid, .. } => format!("failed:{uid}"),
+                    AuthEvent::Lockout {
+                        uid, retry_after, ..
+                    } => {
+                        assert!(*retry_after > 0);
+                        format!("lockout:{uid}")
+                    }
+                    _ => return,
+                };
+                events.lock().unwrap().push(line);
+            })
+            .build()
+            .unwrap(),
+    );
+    let auth = Auth::new(manager, &mut parts(HeaderMap::new()));
+    for _ in 0..2 {
+        assert!(matches!(
+            auth.attempt("user@example.com", "wrong", false).await,
+            Err(AuthError::InvalidCredentials)
+        ));
+    }
+    assert!(matches!(
+        auth.attempt("user@example.com", "password", false).await,
+        Err(AuthError::TooManyAttempts { .. })
+    ));
+    assert_eq!(
+        *log.lock().unwrap(),
+        [
+            "failed:user@example.com",
+            "failed:user@example.com",
+            "lockout:user@example.com"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn events_are_off_unless_the_config_enables_them() {
+    let log = Log::default();
+    let events = log.clone();
+    let config = AuthConfig::new("api")
+        .provider("users", ProviderConfig::custom())
+        .driver("token", TokenDriverConfig::new())
+        .guard("api", "token", "users");
+    assert!(!config.events_enabled().unwrap());
+    let manager = Arc::new(
+        AuthManager::<TestUser>::builder(config)
+            .provider("users", Arc::new(Users::default()))
+            .credentials(Arc::new(Credentials::default()))
+            .on(move |event| events.lock().unwrap().push(event.guard().to_owned()))
+            .build()
+            .unwrap(),
+    );
+    let auth = Auth::new(manager, &mut parts(HeaderMap::new()));
+    auth.attempt("user@example.com", "password", false)
+        .await
+        .unwrap();
+    assert!(log.lock().unwrap().is_empty());
 }

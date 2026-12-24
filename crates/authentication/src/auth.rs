@@ -239,8 +239,17 @@ impl<U: Authenticatable> Auth<U> {
     async fn verify(&self, uid: &str, password: &str) -> Result<Option<U>, AuthError> {
         let throttler = self.manager.throttler();
         let client = self.parts.extensions.get::<ClientAddress>();
-        if let Some(throttler) = throttler {
-            throttler.ensure(&self.guard, uid, client).await?;
+        if let Some(throttler) = throttler
+            && let Err(error) = throttler.ensure(&self.guard, uid, client).await
+        {
+            if let AuthError::TooManyAttempts { retry_after } = &error {
+                self.manager.emit(&AuthEvent::Lockout {
+                    guard: &self.guard,
+                    uid,
+                    retry_after: *retry_after,
+                });
+            }
+            return Err(error);
         }
         let user = self
             .manager
@@ -270,7 +279,7 @@ impl<U: Authenticatable> Auth<U> {
     }
 
     /// Checks credentials and logs in. Emits
-    /// `Attempting`, then `Failed` or `Login`. Fails with `TooManyAttempts`
+    /// `Attempting`, then `Lockout`, `Failed`, or `Login`. Fails with `TooManyAttempts`
     /// while the user or the client is throttled (`AuthConfig::throttle`).
     pub async fn attempt(
         &self,

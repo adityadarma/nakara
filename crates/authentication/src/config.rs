@@ -37,6 +37,9 @@ pub struct AuthConfig {
     pub providers: BTreeMap<String, ProviderConfig>,
     /// Limits on failed `Auth::attempt` and basic credential checks.
     pub throttle: ThrottleConfig,
+    /// Calls the listeners registered with `AuthManagerBuilder::on` for every
+    /// `AuthEvent`. Off unless set to `true` (`AUTH_EVENTS`).
+    pub events: Setting<bool>,
 }
 
 impl AuthConfig {
@@ -48,7 +51,21 @@ impl AuthConfig {
             drivers: BTreeMap::new(),
             providers: BTreeMap::new(),
             throttle: ThrottleConfig::new(),
+            events: Setting::Unset,
         }
+    }
+
+    /// Turns `AuthEvent` delivery on or off. Defaults to off.
+    pub fn events(mut self, enabled: impl Into<Setting<bool>>) -> Self {
+        self.events = enabled.into();
+        self
+    }
+
+    /// Whether `AuthEvent`s reach listeners.
+    pub fn events_enabled(&self) -> Result<bool, String> {
+        self.events
+            .resolve(false)
+            .map_err(|error| format!("events: {error}"))
     }
 
     /// Replaces the login throttling settings (enabled by default).
@@ -631,6 +648,7 @@ impl nakara_core::Configuration for AuthConfig {
         self.throttle
             .resolve()
             .map_err(|error| format!("throttle: {error}"))?;
+        self.events_enabled()?;
         let guard = self.default_guard()?;
         if !self.guards.contains_key(guard) {
             return Err(format!("default guard `{guard}` is not defined in guards"));
