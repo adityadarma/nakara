@@ -40,6 +40,17 @@ pub trait Model: Sized {
     /// every save.
     fn touch(&mut self, _creating: bool) {}
 
+    /// Hashes `#[column(hashed)]` fields that still hold plain text with the
+    /// default hasher. A value that is already an encoded hash is kept.
+    async fn hash_columns(&mut self) -> DatabaseResult<()> {
+        Ok(())
+    }
+
+    /// `#[column(hashed)]` columns that currently hold plain text.
+    fn unhashed_columns(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+
     /// Sets the `soft_delete` field to now.
     fn mark_deleted(&mut self) {}
 
@@ -153,6 +164,12 @@ pub trait Model: Sized {
         let mut keyed = None;
         let mut first = true;
         for mut model in models {
+            if let Some(column) = model.unhashed_columns().first() {
+                return Err(DatabaseError::Configuration(format!(
+                    "insert_many does not hash `{column}` on `{}`; hash it first or use create_many",
+                    Self::TABLE
+                )));
+            }
             model.touch(true);
             let has_key = !is_unsaved(&model.primary_value());
             match keyed {
@@ -414,6 +431,7 @@ fn no_persistence<M: Model>() -> DatabaseError {
 async fn insert<M: Model, E: Executor>(model: &mut M, mut executor: E) -> DatabaseResult<()> {
     model.run_hook(Hook::BeforeSave).await?;
     model.run_hook(Hook::BeforeCreate).await?;
+    model.hash_columns().await?;
     model.touch(true);
     let key = model.primary_value();
     let provided = !is_unsaved(&key);
@@ -475,6 +493,7 @@ async fn update<M: Model, E: Executor>(model: &mut M, executor: E) -> DatabaseRe
     }
     model.run_hook(Hook::BeforeSave).await?;
     model.run_hook(Hook::BeforeUpdate).await?;
+    model.hash_columns().await?;
     model.touch(false);
     let dirty = model.dirty_columns();
     let values = model

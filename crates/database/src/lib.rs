@@ -41,6 +41,10 @@ pub use queue::SqlQueueDatabase;
 mod session;
 #[cfg(feature = "session")]
 pub use session::SqlSessionDatabase;
+#[cfg(feature = "hash")]
+mod hashing;
+#[cfg(feature = "hash")]
+pub use hashing::set_default_hash;
 #[cfg(feature = "authentication")]
 mod authentication;
 #[cfg(feature = "authentication")]
@@ -716,6 +720,8 @@ impl nakara_core::Provider for DatabaseProvider {
         mut ctx: nakara_core::InitContext<'a>,
     ) -> nakara_core::ProviderFuture<'a> {
         Box::pin(async move {
+            #[cfg(feature = "hash")]
+            install_hash(&mut ctx)?;
             if ctx.contains::<Database>() {
                 if let Ok(database) = ctx.resolve::<Database>() {
                     database.set_default();
@@ -835,6 +841,27 @@ impl nakara_core::TaskScope for DatabaseScope {
     }
 }
 
+/// Registers the hasher for `#[column(hashed)]` fields: the container's `Hash`
+/// when one is bound, else one built from `HashConfig`. A hasher that cannot
+/// be built only warns, so applications without hashed columns still start;
+/// saving a hashed column then fails with a clear error.
+#[cfg(feature = "hash")]
+fn install_hash(ctx: &mut nakara_core::InitContext<'_>) -> nakara_core::Result<()> {
+    if let Some(hash) = ctx.get::<nakara_hash::Hash>() {
+        set_default_hash((*hash).clone());
+        return Ok(());
+    }
+    let config = ctx.config::<nakara_hash::HashConfig>()?;
+    match nakara_hash::Hash::from_config(&config) {
+        Ok(hash) => {
+            set_default_hash(hash.clone());
+            ctx.bind(hash);
+        }
+        Err(error) => tracing::warn!(%error, "no default hasher for `hashed` columns"),
+    }
+    Ok(())
+}
+
 /// The container's scopes plus the database scope.
 fn task_scopes(ctx: &nakara_core::InitContext<'_>, database: Database) -> nakara_core::TaskScopes {
     ctx.get::<nakara_core::TaskScopes>()
@@ -864,6 +891,44 @@ pub mod __private {
     /// The value an `auto_create` / `auto_update` field takes on save.
     pub trait AutoNow {
         fn auto_now() -> Self;
+    }
+
+    /// Hashes a `#[column(hashed)]` value unless it is already an encoded hash.
+    pub async fn hash_in_place(value: &mut String) -> crate::DatabaseResult<()> {
+        #[cfg(feature = "hash")]
+        {
+            crate::hashing::hash_value(value).await
+        }
+        #[cfg(not(feature = "hash"))]
+        {
+            let _ = value;
+            Err(crate::DatabaseError::Unsupported(
+                "`#[column(hashed)]` needs the `hash` feature".into(),
+            ))
+        }
+    }
+
+    pub async fn hash_in_place_option(value: &mut Option<String>) -> crate::DatabaseResult<()> {
+        match value {
+            Some(value) => hash_in_place(value).await,
+            None => Ok(()),
+        }
+    }
+
+    pub fn is_plain(value: &str) -> bool {
+        #[cfg(feature = "hash")]
+        {
+            crate::hashing::is_plain(value)
+        }
+        #[cfg(not(feature = "hash"))]
+        {
+            let _ = value;
+            true
+        }
+    }
+
+    pub fn is_plain_option(value: &Option<String>) -> bool {
+        value.as_deref().is_some_and(is_plain)
     }
 
     /// Generates a UUID v7 primary key for `#[model(primary_key_type = "uuid")]`.

@@ -26,7 +26,9 @@ queue = ["dep:nakara-queue", "dep:anyhow"]
 http = ["dep:nakara-http"]
 # `DatabaseUserProvider` and `DatabaseAuthProvider`. The `session` guard is wired
 # only when `session` is on too, so token and basic guards work without it.
-authentication = ["dep:nakara-authentication", "dep:nakara-hash"]
+# `#[column(hashed)]`: model fields hashed with the container's `Hash` on save.
+hash = ["dep:nakara-hash"]
+authentication = ["dep:nakara-authentication", "hash"]
 [dependencies]
 nakara-core = { workspace = true }
 nakara-database-macros = { workspace = true }

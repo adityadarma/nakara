@@ -47,7 +47,7 @@ database-sqlite = ["database", "nakara-database/sqlite"]
 database-postgres = ["database", "nakara-database/postgres"]
 database-mysql = ["database", "nakara-database/mysql"]
 # `hash` alone has no algorithm; enable at least one `hash-*` driver.
-hash = ["dep:nakara-hash"]
+hash = ["dep:nakara-hash", "nakara-database?/hash"]
 hash-argon2id = ["hash", "nakara-hash/argon2id"]
 hash-bcrypt = ["hash", "nakara-hash/bcrypt"]
 hash-scrypt = ["hash", "nakara-hash/scrypt"]

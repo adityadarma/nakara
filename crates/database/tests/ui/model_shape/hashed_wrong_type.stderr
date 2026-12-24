@@ -1,0 +1,5 @@
+error: a `hashed` field must be `String` or `Option<String>`
+  --> tests/ui/model_shape/hashed_wrong_type.rs:10:15
+   |
+10 |     password: i64,
+   |               ^^^

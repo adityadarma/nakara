@@ -16,6 +16,8 @@ Each driver is its own Cargo feature: `hash-argon2id`, `hash-bcrypt`, and `hash-
 
 Database authentication (`authentication-database`) turns on `hash` and uses the default driver to check passwords.
 
+With `database` on too, a model field marked `#[column(hashed)]` is hashed with the default driver when the model is saved. See [Hashed columns](/database/models/#hashed-columns).
+
 ## Configuration
 
 With all three drivers installed, `src/config/hash.rs` looks like this:

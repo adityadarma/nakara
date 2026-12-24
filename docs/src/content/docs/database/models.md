@@ -59,6 +59,7 @@ All field attributes go inside `#[column(...)]`:
 | `auto_create` | Set to the current time when the row is first saved |
 | `auto_update` | Set to the current time on every save |
 | `soft_delete` | Deletion time column: `Option<DateTime<Utc>>`, `Option<NaiveDateTime>`, or `Option<i64>` (Unix seconds) |
+| `hashed` | A `String` or `Option<String>` password column, hashed on save (see [Hashed columns](#hashed-columns)) |
 | `original` | An `Original` snapshot field that enables dirty tracking. Not a column |
 | `relation` | A `Loaded<..>` field filled by a preload, such as a relation count. Not a column |
 
@@ -277,6 +278,34 @@ The database does not generate UUIDs or ULIDs. Use the same ID type in the model
 `table.uuid(name)` and `table.ulid(name)` create `VARCHAR(36)` and `VARCHAR(26)` columns on every driver, and the model reads and writes canonical text. Native `UUID` or `BINARY(16)` columns do not work: the driver-neutral executor binds UUIDs as text, which PostgreSQL and MySQL reject for those types. UUID v7 and ULID keys sort by creation time.
 
 `id()` is `BIGINT UNSIGNED` on MySQL and MariaDB, but model IDs must stay within `i64`.
+
+## Hashed columns
+
+`#[column(hashed)]` hashes a password field with the default hasher when the model is saved. No hook is needed.
+
+```rust
+#[derive(Model)]
+#[model(table = "users")]
+pub struct User {
+    pub id: i64,
+    pub email: String,
+    #[column(hashed)]
+    pub password: String,
+}
+
+let mut user = User { id: 0, email: "ada@example.com".into(), password: "secret-password".into() };
+user.save().await?;           // user.password is now "$argon2id$..."
+user.password = "new-password".into();
+user.save().await?;           // hashed again
+```
+
+- The hasher is the container's `Hash`, built from `HashConfig` (`HASH_DRIVER`). Turn on `hash` with a `hash-*` driver next to `database`. `DatabaseProvider` registers it at startup. Outside the framework, call `nakara::database::set_default_hash(hash)`.
+- `save`, `create`, `create_many`, and `Create`/`Update` inputs hash a value that is still plain text after the `before_save`, `before_create`, and `before_update` hooks have run. Hooks therefore see the plain value and can validate it.
+- A value that already looks like a bcrypt, Argon2id, or scrypt hash is stored as given, so saving a loaded model does not hash its password again. A new password that happens to look like one is stored unhashed. Validate input before assigning it.
+- With dirty tracking (`original`), an unchanged password is not written again.
+- `insert_many` and `update_many` bypass models. `insert_many` returns an error for a plain value in a hashed column; hash it first with `Hash::make`.
+- The field must be `String` or `Option<String>`. It cannot be combined with `primary`, `auto_create`, `auto_update`, `soft_delete`, `relation`, or `original`.
+- Without a default hasher, saving a plain value fails with a configuration error.
 
 ## Hooks
 

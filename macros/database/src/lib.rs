@@ -66,6 +66,9 @@ impl syn::parse::Parse for CreateMacroInput {
 ///   may contain SQL `NULL`.
 /// - `auto_create`: set to the current time when the row is first saved.
 /// - `auto_update`: set to the current time on every save.
+/// - `hashed`: a `String` or `Option<String>` password column. Plain text is
+///   hashed with the default `Hash` on save; an encoded hash is kept. Needs the
+///   `hash` feature.
 /// - `original`: an `Original` snapshot field. It enables dirty tracking:
 ///   `save` updates only changed columns. It is not a column.
 /// - `soft_delete`: an `Option<DateTime<Utc>>`, `Option<NaiveDateTime>`, or
@@ -164,6 +167,7 @@ fn expand_from_query_result(input: DeriveInput) -> syn::Result<proc_macro2::Toke
             || attributes.relation
             || attributes.original
             || attributes.soft_delete
+            || attributes.hashed
         {
             return Err(syn::Error::new_spanned(
                 &ident,
@@ -213,6 +217,7 @@ struct FieldAttributes {
     relation: bool,
     original: bool,
     soft_delete: bool,
+    hashed: bool,
     primary_type: Option<String>,
     required: bool,
     optional: bool,
@@ -292,6 +297,28 @@ fn expand_model(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             ));
         }
         let is_optional = option_inner(&field.ty).is_some();
+        if attributes.hashed {
+            if attributes.primary
+                || attributes.auto_create
+                || attributes.auto_update
+                || attributes.soft_delete
+                || attributes.relation
+                || attributes.original
+                || relation.is_some()
+            {
+                return Err(syn::Error::new_spanned(
+                    &ident,
+                    "a `hashed` field is a plain password column and takes only `name`, `required`, or `optional`",
+                ));
+            }
+            let inner = option_inner(&field.ty).unwrap_or(&field.ty);
+            if last_segment(inner).as_deref() != Some("String") {
+                return Err(syn::Error::new_spanned(
+                    &field.ty,
+                    "a `hashed` field must be `String` or `Option<String>`",
+                ));
+            }
+        }
         if attributes.required && is_optional {
             return Err(syn::Error::new_spanned(
                 &field.ty,
@@ -581,6 +608,49 @@ fn expand_model(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             }
         }
     });
+    let hashed_columns = columns
+        .iter()
+        .filter(|column| column.attributes.hashed)
+        .collect::<Vec<_>>();
+    let hash_methods = (!hashed_columns.is_empty()).then(|| {
+        let hashes = hashed_columns.iter().map(|column| {
+            let ident = &column.ident;
+            if option_inner(&column.ty).is_some() {
+                quote! { ::nakara::database::__private::hash_in_place_option(&mut self.#ident).await?; }
+            } else {
+                quote! { ::nakara::database::__private::hash_in_place(&mut self.#ident).await?; }
+            }
+        });
+        let checks = hashed_columns.iter().map(|column| {
+            let ident = &column.ident;
+            let name = &column.name;
+            if option_inner(&column.ty).is_some() {
+                quote! {
+                    if ::nakara::database::__private::is_plain_option(&self.#ident) {
+                        plain.push(#name);
+                    }
+                }
+            } else {
+                quote! {
+                    if ::nakara::database::__private::is_plain(&self.#ident) {
+                        plain.push(#name);
+                    }
+                }
+            }
+        });
+        quote! {
+            async fn hash_columns(&mut self) -> ::nakara::database::DatabaseResult<()> {
+                #(#hashes)*
+                ::core::result::Result::Ok(())
+            }
+
+            fn unhashed_columns(&self) -> ::std::vec::Vec<&'static str> {
+                let mut plain = ::std::vec::Vec::new();
+                #(#checks)*
+                plain
+            }
+        }
+    });
     let snapshot_methods = originals.first().map(|ident| {
         quote! {
             fn original(&self) -> ::core::option::Option<&::nakara::database::Original> {
@@ -785,6 +855,8 @@ fn expand_model(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
 
             #soft_delete_methods
 
+            #hash_methods
+
             fn from_row(
                 row: ::nakara::database::QueryResult,
             ) -> ::nakara::database::DatabaseResult<Self> {
@@ -959,10 +1031,12 @@ fn field_attributes(attributes: &[Attribute]) -> syn::Result<FieldAttributes> {
                 found.original = true;
             } else if meta.path.is_ident("soft_delete") {
                 found.soft_delete = true;
+            } else if meta.path.is_ident("hashed") {
+                found.hashed = true;
             } else {
                 return Err(meta.error(
                     "unknown column attribute; expected `name`, `primary`, `type`, `required`, \
-                       `optional`, `auto_create`, `auto_update`, `soft_delete`, `relation`, or `original`",
+                       `optional`, `auto_create`, `auto_update`, `soft_delete`, `relation`, `original`, or `hashed`",
                 ));
             }
             Ok(())

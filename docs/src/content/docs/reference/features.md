@@ -56,7 +56,7 @@ Enable at least one `database-*` driver.
 
 | Feature | Enables |
 | --- | --- |
-| `hash` | `nakara-hash` without an algorithm |
+| `hash` | `nakara-hash` without an algorithm. With `database`, it also enables `#[column(hashed)]` |
 | `hash-argon2id`, `hash-bcrypt`, `hash-scrypt` | `hash` plus that algorithm |
 | `crypt` | `nakara-crypt`, AES-256-GCM encryption with `APP_KEY` |
 | `session` | `nakara-session` (also enables `http`). With `authentication`, it also enables the `session` guard; with `database`, it binds the SQL store for the `database` session driver |

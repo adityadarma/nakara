@@ -1,0 +1,5 @@
+error: a `hashed` field is a plain password column and takes only `name`, `required`, or `optional`
+  --> tests/ui/model_shape/hashed_with_timestamp.rs:10:5
+   |
+10 |     password: String,
+   |     ^^^^^^^^
