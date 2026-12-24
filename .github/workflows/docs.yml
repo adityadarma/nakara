@@ -1,8 +1,13 @@
 name: Deploy Documentation
 
+# Deploys on docs changes to main, and on every framework tag (v*, see
+# release.yml) so the site matches each release. `cli-v*` tags do not match.
+# The `github-pages` environment must allow the `v*` tag pattern, or the
+# deploy job is rejected for a tag run.
 on:
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - 'docs/**'
       - '.github/workflows/docs.yml'
