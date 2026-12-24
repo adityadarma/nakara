@@ -147,6 +147,28 @@ impl Hash {
     pub fn needs_rehash(&self, hash: &str) -> bool {
         self.driver.needs_rehash(hash)
     }
+
+    /// Whether `value` is already an encoded hash of a built-in algorithm
+    /// (bcrypt, or an Argon2id or scrypt PHC string), whatever the configured
+    /// driver. It checks the shape only, not that the hash verifies anything.
+    pub fn is_hashed(value: &str) -> bool {
+        const BCRYPT_ALPHABET: &[u8] =
+            b"./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        if value.len() > 512 {
+            return false;
+        }
+        let bytes = value.as_bytes();
+        let bcrypt = bytes.len() == 60
+            && [b"$2a$", b"$2b$", b"$2y$"]
+                .iter()
+                .any(|prefix| bytes.starts_with(*prefix))
+            && bytes[4..6].iter().all(u8::is_ascii_digit)
+            && bytes[6] == b'$'
+            && bytes[7..].iter().all(|byte| BCRYPT_ALPHABET.contains(byte));
+        let phc = (value.starts_with("$argon2id$") || value.starts_with("$scrypt$"))
+            && value.split('$').count() >= 5;
+        bcrypt || phc
+    }
 }
 
 pub mod prelude {
