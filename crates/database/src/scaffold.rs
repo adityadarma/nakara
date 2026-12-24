@@ -79,6 +79,7 @@ pub fn make_migration(name: &str, directory: &Path) -> Result<PathBuf> {
         name,
         &table_of_migration(name),
         include_str!("../stubs/make/migration.stub"),
+        &[],
         directory,
     )
 }
@@ -125,22 +126,65 @@ pub fn make_queue_table(table: Option<&str>, directory: &Path) -> Result<PathBuf
     )
 }
 
+/// Type of the user key that `make:access-token-table` stores in `user_id`.
+/// It must match the primary key of the users table.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UserKey {
+    /// `table.id()` on the users table: a `BIGINT` `user_id`.
+    #[default]
+    Numeric,
+    /// A `uuid::Uuid` key: a `VARCHAR(36)` `user_id`.
+    Uuid,
+    /// An `ulid::Ulid` key: a `VARCHAR(26)` `user_id`.
+    Ulid,
+}
+
+impl UserKey {
+    fn column(self) -> &'static str {
+        match self {
+            Self::Numeric => "foreign_id(\"user_id\")",
+            Self::Uuid => "uuid(\"user_id\")",
+            Self::Ulid => "ulid(\"user_id\")",
+        }
+    }
+}
+
 /// Migration for the table of `SqlCredentialStore`. `table` defaults to
-/// `auth_access_tokens`.
-pub fn make_access_token_table(table: Option<&str>, directory: &Path) -> Result<PathBuf> {
-    make_store_table(
-        table.unwrap_or("auth_access_tokens"),
+/// `auth_access_tokens`. `key` is the type of the users table key.
+pub fn make_access_token_table(
+    table: Option<&str>,
+    key: UserKey,
+    directory: &Path,
+) -> Result<PathBuf> {
+    let table = table.unwrap_or("auth_access_tokens");
+    validate_name(table)?;
+    write_migration(
+        &format!("create_{table}_table"),
+        table,
         include_str!("../stubs/make/access_token_table.stub"),
+        &[("user_id", key.column())],
         directory,
     )
 }
 
 fn make_store_table(table: &str, stub: &str, directory: &Path) -> Result<PathBuf> {
     validate_name(table)?;
-    write_migration(&format!("create_{table}_table"), table, stub, directory)
+    write_migration(
+        &format!("create_{table}_table"),
+        table,
+        stub,
+        &[],
+        directory,
+    )
 }
 
-fn write_migration(name: &str, table: &str, stub: &str, directory: &Path) -> Result<PathBuf> {
+fn write_migration(
+    name: &str,
+    table: &str,
+    stub: &str,
+    extra: &[(&str, &str)],
+    directory: &Path,
+) -> Result<PathBuf> {
     validate_name(name)?;
     let prefix = chrono::Utc::now().format("%Y%m%d_%H%M%S").to_string();
     let migration_name = format!("{prefix}_{name}");
@@ -151,14 +195,13 @@ fn write_migration(name: &str, table: &str, stub: &str, directory: &Path) -> Res
     }
     let struct_name = pascal(name);
     fs::create_dir_all(directory).with_context(|| format!("create {}", directory.display()))?;
-    let source = fill(
-        stub,
-        &[
-            ("struct", &struct_name),
-            ("migration", &migration_name),
-            ("table", table),
-        ],
-    );
+    let mut values = vec![
+        ("struct", struct_name.as_str()),
+        ("migration", migration_name.as_str()),
+        ("table", table),
+    ];
+    values.extend_from_slice(extra);
+    let source = fill(stub, &values);
     create(&file, source.as_bytes())?;
     if let Err(error) = register_source(
         &directory.join("mod.rs"),

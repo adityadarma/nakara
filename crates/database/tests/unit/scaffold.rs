@@ -69,19 +69,34 @@ fn creates_session_and_cache_table_migrations() {
 fn creates_access_token_table_migration() {
     let root = std::env::temp_dir().join(format!("nakara-db-tokens-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
-    let default = make_access_token_table(None, &root).unwrap();
+    let default = make_access_token_table(None, UserKey::Numeric, &root).unwrap();
     let source = fs::read_to_string(&default).unwrap();
     assert!(source.contains("pub struct CreateAuthAccessTokensTable;"));
     assert!(source.contains("schema.create(\"auth_access_tokens\""));
     assert!(source.contains("\"abilities\""));
-    let custom = make_access_token_table(Some("api_tokens"), &root).unwrap();
+    assert!(source.contains("table.foreign_id(\"user_id\");"));
+    let custom = make_access_token_table(Some("api_tokens"), UserKey::Numeric, &root).unwrap();
     let source = fs::read_to_string(&custom).unwrap();
     assert!(source.contains("pub struct CreateApiTokensTable;"));
     assert!(source.contains("\"idx_api_tokens_user_id\""));
     let index = fs::read_to_string(root.join("mod.rs")).unwrap();
     assert!(index.contains("::CreateAuthAccessTokensTable,"));
     assert!(index.contains("::CreateApiTokensTable,"));
-    assert!(make_access_token_table(Some("Bad-Name"), &root).is_err());
+    assert!(make_access_token_table(Some("Bad-Name"), UserKey::Numeric, &root).is_err());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn access_token_user_id_follows_the_user_key() {
+    let root = std::env::temp_dir().join(format!("nakara-db-token-key-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let uuid = make_access_token_table(Some("uuid_tokens"), UserKey::Uuid, &root).unwrap();
+    let source = fs::read_to_string(&uuid).unwrap();
+    assert!(source.contains("table.uuid(\"user_id\");"), "{source}");
+    assert!(!source.contains("foreign_id"));
+    let ulid = make_access_token_table(Some("ulid_tokens"), UserKey::Ulid, &root).unwrap();
+    let source = fs::read_to_string(&ulid).unwrap();
+    assert!(source.contains("table.ulid(\"user_id\");"), "{source}");
     fs::remove_dir_all(root).unwrap();
 }
 

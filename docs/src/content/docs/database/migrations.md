@@ -196,9 +196,11 @@ Some drivers of other packages store data in the database. These commands write 
 | `make:session-table [table]` | `sessions` | The `database` session driver |
 | `make:cache-table [table]` | `cache` | The `database` cache store |
 | `make:queue-table [table]` | `jobs` | The `database` queue driver |
-| `make:access-token-table [table]` | `auth_access_tokens` | The `token` authentication guard |
+| `make:access-token-table [table] [--uuid\|--ulid]` | `auth_access_tokens` | The `token` authentication guard |
 
 Pass a table name when your config uses another one. Run `migrate` afterwards.
+
+`make:access-token-table` writes a `BIGINT` `user_id`, which matches `table.id()` on the users table. When the users table has a UUID or ULID key, add `--uuid` or `--ulid` so `user_id` is a `VARCHAR(36)` or `VARCHAR(26)` column of the same type.
 
 ## Seeders
 
