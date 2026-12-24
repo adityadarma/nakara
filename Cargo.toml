@@ -139,7 +139,7 @@ validator = { version = "0.20", features = ["derive"] }
 clap = { version = "4", features = ["derive"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 rand = { version = "0.9", default-features = false, features = ["std", "std_rng", "os_rng", "thread_rng"] }
-ulid = "1"
+ulid = { version = "1", features = ["serde"] }
 chrono = { version = "0.4", features = ["clock"] }
 chrono-tz = "0.10"
 aws-config = "1"

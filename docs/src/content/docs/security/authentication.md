@@ -143,6 +143,31 @@ pub struct User {
 }
 ```
 
+### UUID or ULID user keys
+
+The user key can be a UUID or a ULID. Mark the model with `primary_key_type` and use the same type in the migration, the model, and the token table:
+
+```rust
+#[derive(Clone, Debug, PartialEq, Model, Authenticatable)]
+#[model(table = "users", primary_key_type = "uuid")]   // or "ulid"
+pub struct User {
+    pub id: uuid::Uuid,                                // or ulid::Ulid
+    pub email: String,
+    #[column(hashed)]
+    pub password: String,
+}
+```
+
+```rust
+table.uuid("id").primary_key();                        // or table.ulid("id").primary_key()
+```
+
+```bash
+cargo run -- make:access-token-table --uuid            # or --ulid
+```
+
+`--uuid` and `--ulid` make `user_id` a `VARCHAR(36)` or `VARCHAR(26)` column. Without them it is a `BIGINT` that matches `table.id()`. `DatabaseAuthProvider::<User>::new()` works with every key type.
+
 To end every session of a user, for example after a password reset, implement `Authenticatable` by hand. Return a value from `session_version` that changes, such as a digest of the password hash. A session or remember-me cookie that stored a different value counts as a guest.
 
 ## Registering the provider
