@@ -14,6 +14,7 @@ pub fn queue() -> Result<QueueConfig, EnvError> {
 {drivers}
         ]
         .into(),
+        events: env::parse("QUEUE_EVENTS").into(),
         ..Default::default()
     })
 }

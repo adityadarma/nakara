@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
-use nakara_core::{FrameworkError, Provider, RegisterContext, Result};
+use nakara_core::{FrameworkError, Listener, Provider, RegisterContext, Result};
 
-use crate::{ConnectionContext, JobHandler, Queue, QueueConfig, QueueFactory, QueueManager};
+use crate::{
+    ConnectionContext, JobEvent, JobHandler, Queue, QueueConfig, QueueFactory, QueueManager,
+};
 
 /// Job source owned by an application or package. Each package keeps jobs
 /// in its own crate and contributes one source to `QueueProvider`.
@@ -22,6 +24,7 @@ pub struct QueueProvider {
     dependencies: &'static [&'static str],
     factories: Vec<(String, QueueFactory)>,
     sources: Vec<Arc<dyn JobSource>>,
+    listeners: Vec<Listener<JobEvent>>,
 }
 
 impl QueueProvider {
@@ -40,6 +43,15 @@ impl QueueProvider {
 
     pub fn source(mut self, source: impl JobSource) -> Self {
         self.sources.push(Arc::new(source));
+        self
+    }
+
+    /// Registers a listener for the `JobEvent`s of every worker: processing,
+    /// processed, retrying, failed, and lease lost, with durations. It is
+    /// called only when `QueueConfig::events` is `true`, in the worker task,
+    /// so keep it short.
+    pub fn listen(mut self, listener: impl Fn(&JobEvent) + Send + Sync + 'static) -> Self {
+        self.listeners.push(Arc::new(listener));
         self
     }
 
@@ -74,6 +86,9 @@ impl Provider for QueueProvider {
         let manager = builder
             .build(ctx.container())
             .map_err(|error| FrameworkError::Configuration(format!("queue: {error}")))?;
+        for listener in &self.listeners {
+            manager.events().listen_arc(listener.clone());
+        }
         ctx.bind(manager);
         Ok(())
     }

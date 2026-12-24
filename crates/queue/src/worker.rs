@@ -6,11 +6,13 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use nakara_core::{Container, CorrelationId, telemetry::redact_text};
+use nakara_core::{Container, CorrelationId, EventBus, telemetry::redact_text};
 use serde_json::Value;
 use tracing::Instrument;
 
-use crate::{Claim, Envelope, JobError, JobHandler, Outcome, Queue, unix_millis};
+use crate::{
+    Claim, Envelope, JobAttempt, JobError, JobEvent, JobHandler, Outcome, Queue, unix_millis,
+};
 
 /// Time a claimed job stays leased beyond its timeout, so a slow
 /// acknowledgement does not hand the job to another worker.
@@ -45,6 +47,7 @@ pub struct Worker {
     poll_interval: Duration,
     container: Container,
     connection: String,
+    events: EventBus<JobEvent>,
 }
 
 impl Worker {
@@ -56,7 +59,20 @@ impl Worker {
             poll_interval,
             container: Container::new(),
             connection: String::new(),
+            events: EventBus::new(),
         }
+    }
+
+    /// Listeners of this worker's `JobEvent`s. `QueueManager::worker` hands
+    /// out workers that share the manager's bus.
+    pub fn events(&self) -> &EventBus<JobEvent> {
+        &self.events
+    }
+
+    /// Replaces the event bus, to share one between workers.
+    pub fn with_events(mut self, events: EventBus<JobEvent>) -> Self {
+        self.events = events;
+        self
     }
 
     /// Connection name recorded in job events. `QueueManager::worker` sets
@@ -166,6 +182,11 @@ impl Worker {
                     bytes = claim.raw.len(),
                     "unreadable job moved to the failed list"
                 );
+                self.events.emit_with(|| JobEvent::Unreadable {
+                    connection: connection.to_owned(),
+                    bytes: claim.raw.len(),
+                    correlation_id: correlation.clone(),
+                });
                 self.queue
                     .finish(claim, Outcome::Fail(claim.raw.clone()))
                     .await?;
@@ -202,6 +223,17 @@ impl Worker {
         safe_id: String,
     ) -> Result<()> {
         let connection = self.connection.as_str();
+        let attempt = job.attempts + 1;
+        let max_attempts = job.max_attempts;
+        let info = || JobAttempt {
+            connection: connection.to_owned(),
+            job: safe_job.clone(),
+            id: safe_id.clone(),
+            attempt,
+            max_attempts,
+            correlation_id: correlation.clone(),
+        };
+        self.events.emit_with(|| JobEvent::Processing(info()));
         let started = Instant::now();
         let result = match handlers.iter().find(|handler| handler.name() == job.name) {
             Some(handler) => self.execute(handler.clone(), job.payload.clone()).await,
@@ -210,8 +242,8 @@ impl Worker {
                 format!("no handler registered for job `{}`", job.name),
             )),
         };
-        let duration_ms = started.elapsed().as_millis() as u64;
-        let attempt = job.attempts + 1;
+        let elapsed = started.elapsed();
+        let duration_ms = elapsed.as_millis() as u64;
         let outcome = match result {
             Ok(()) => {
                 tracing::info!(
@@ -226,6 +258,10 @@ impl Worker {
                     outcome = "completed",
                     "job completed"
                 );
+                self.events.emit_with(|| JobEvent::Processed {
+                    job: info(),
+                    duration: elapsed,
+                });
                 Outcome::Ack
             }
             Err(error) => {
@@ -250,6 +286,12 @@ impl Worker {
                         error_message = error.message(),
                         "job failed"
                     );
+                    self.events.emit_with(|| JobEvent::Failed {
+                        job: info(),
+                        duration: elapsed,
+                        error_code: error.code().to_owned(),
+                        error_message: error.message().to_owned(),
+                    });
                     Outcome::Fail(raw)
                 } else {
                     let delay_ms = 2_u64.saturating_pow(job.attempts.min(8)) * 1000;
@@ -268,6 +310,13 @@ impl Worker {
                         error_message = error.message(),
                         "job will be retried"
                     );
+                    self.events.emit_with(|| JobEvent::Retrying {
+                        job: info(),
+                        duration: elapsed,
+                        retry_in: Duration::from_millis(delay_ms),
+                        error_code: error.code().to_owned(),
+                        error_message: error.message().to_owned(),
+                    });
                     Outcome::Retry {
                         raw,
                         due_millis: unix_millis() + delay_ms,
@@ -286,6 +335,7 @@ impl Worker {
                 outcome = "lease_lost",
                 "lease expired before the job finished; it may run again"
             );
+            self.events.emit_with(|| JobEvent::LeaseLost(info()));
         }
         Ok(())
     }

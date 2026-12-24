@@ -1,10 +1,10 @@
 use std::{collections::HashMap, sync::Arc};
 
-use nakara_core::{Application, Configuration, Container, NamedResourceError};
+use nakara_core::{Application, Configuration, Container, EventBus, NamedResourceError};
 use serde::Serialize;
 
 use crate::config::WorkerSettings;
-use crate::{MemoryQueue, Queue, QueueConfig, QueueConnectionConfig, Worker, dispatch};
+use crate::{JobEvent, MemoryQueue, Queue, QueueConfig, QueueConnectionConfig, Worker, dispatch};
 
 /// Builds the backend of a kind this crate does not provide.
 pub type QueueFactory =
@@ -51,6 +51,7 @@ pub struct QueueManager {
     /// Connection name to its kind.
     kinds: HashMap<String, String>,
     settings: WorkerSettings,
+    events: EventBus<JobEvent>,
 }
 
 impl QueueManager {
@@ -122,7 +123,14 @@ impl QueueManager {
             self.settings.job_timeout,
             self.settings.poll_interval,
         )
-        .with_connection_name(name))
+        .with_connection_name(name)
+        .with_events(self.events.clone()))
+    }
+
+    /// Listeners of the `JobEvent`s of every worker this manager builds.
+    /// Delivery is on only when `QueueConfig::events` is `true`.
+    pub fn events(&self) -> &EventBus<JobEvent> {
+        &self.events
     }
 
     /// Names of every configured connection, sorted.
@@ -200,11 +208,14 @@ impl QueueManagerBuilder {
             };
             connections.insert(name.clone(), queue);
         }
+        let events = EventBus::new();
+        events.set_enabled(self.config.events_enabled()?);
         Ok(QueueManager {
             default: self.config.default_name()?.to_owned(),
             connections,
             kinds,
             settings: self.config.worker_settings()?,
+            events,
         })
     }
 }

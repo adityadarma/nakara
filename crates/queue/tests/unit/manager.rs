@@ -85,3 +85,18 @@ fn redis_kind_needs_a_factory_without_the_feature() {
         "{error}"
     );
 }
+
+#[test]
+fn events_are_off_by_default_and_follow_the_config_switch() {
+    let build = |config: QueueConfig| {
+        QueueManager::builder(config)
+            .build(&Container::new())
+            .unwrap()
+    };
+    let config = || QueueConfig::new("sync").connection("sync", QueueConnectionConfig::Memory);
+    assert!(!build(config()).events().is_enabled());
+    let manager = build(config().events(true));
+    assert!(manager.events().is_enabled());
+    assert!(manager.worker(None).unwrap().events().is_enabled());
+    assert!(config().events(true).events_enabled().unwrap());
+}

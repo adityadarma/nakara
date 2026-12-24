@@ -52,3 +52,21 @@ async fn unreadable_entries_fail_and_are_not_retried() {
     assert_eq!(queue.retry(None).await.unwrap(), 0);
     let _ = only_job;
 }
+
+#[tokio::test]
+async fn unreadable_entries_emit_an_event_with_their_size_only() {
+    let queue = Arc::new(MemoryQueue::new());
+    queue.state().ready.push_back("not json".into());
+    let worker = Worker::new(queue, Duration::from_secs(1), Duration::from_millis(10));
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    worker
+        .events()
+        .listen(move |event| sink.lock().unwrap().push(event.clone()));
+    let (handlers, _) = probe(Behavior::Succeed);
+    assert!(worker.work_once(&handlers).await.unwrap());
+    assert!(matches!(
+        seen.lock().unwrap().as_slice(),
+        [crate::JobEvent::Unreadable { bytes: 8, .. }]
+    ));
+}

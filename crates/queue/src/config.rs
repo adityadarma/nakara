@@ -24,6 +24,9 @@ pub struct QueueConfig {
     pub connections: BTreeMap<String, QueueConnectionConfig>,
     pub job_timeout: Setting<Duration>,
     pub poll_interval: Setting<Duration>,
+    /// Calls the listeners registered with `QueueProvider::listen` for every
+    /// `JobEvent`. Off unless set to `true` (`QUEUE_EVENTS`).
+    pub events: Setting<bool>,
 }
 
 /// Worker settings with defaults filled in and checked.
@@ -44,7 +47,21 @@ impl QueueConfig {
             connections: BTreeMap::new(),
             job_timeout: Setting::Unset,
             poll_interval: Setting::Unset,
+            events: Setting::Unset,
         }
+    }
+
+    /// Turns `JobEvent` delivery on or off. Defaults to off.
+    pub fn events(mut self, enabled: impl Into<Setting<bool>>) -> Self {
+        self.events = enabled.into();
+        self
+    }
+
+    /// Whether `JobEvent`s reach listeners.
+    pub fn events_enabled(&self) -> Result<bool, String> {
+        self.events
+            .resolve(false)
+            .map_err(|error| format!("events: {error}"))
     }
 
     /// Adds connection `name`. A later one with the same name replaces it.
@@ -109,6 +126,7 @@ impl QueueConfig {
 impl nakara_core::Configuration for QueueConfig {
     fn validate(&self) -> Result<(), String> {
         self.worker_settings()?;
+        self.events_enabled()?;
         for (name, connection) in &self.connections {
             if !is_name(name) {
                 return Err(format!(

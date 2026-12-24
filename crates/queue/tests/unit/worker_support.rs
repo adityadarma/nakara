@@ -415,3 +415,94 @@ async fn jobs_run_inside_the_task_scopes_of_the_workers_container() {
     assert!(worker.work_once(&handlers).await.unwrap());
     assert_eq!(*seen.lock().unwrap(), Some("scoped"));
 }
+
+fn recorded(worker: &Worker) -> Arc<std::sync::Mutex<Vec<JobEvent>>> {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    worker
+        .events()
+        .listen(move |event| sink.lock().unwrap().push(event.clone()));
+    seen
+}
+
+#[tokio::test]
+async fn job_events_follow_each_attempt_through_retry_and_failure() {
+    let queue = Arc::new(crate::MemoryQueue::new());
+    let worker = worker(queue.clone()).with_connection_name("sync");
+    let seen = recorded(&worker);
+    let (handlers, _) = probe(Behavior::Fail);
+    let id = dispatch(queue.as_ref(), "probe", &(), 2).await.unwrap();
+
+    assert!(worker.work_once(&handlers).await.unwrap());
+    queue.make_delayed_due();
+    assert!(worker.work_once(&handlers).await.unwrap());
+
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 4);
+    let JobEvent::Processing(first) = &seen[0] else {
+        panic!("expected Processing, got {:?}", seen[0]);
+    };
+    assert_eq!(
+        (first.job.as_str(), first.id.as_str(), first.attempt),
+        ("probe", id.as_str(), 1)
+    );
+    assert_eq!((first.connection.as_str(), first.max_attempts), ("sync", 2));
+    match &seen[1] {
+        JobEvent::Retrying {
+            job,
+            retry_in,
+            error_code,
+            error_message,
+            ..
+        } => {
+            assert_eq!(job.attempt, 1);
+            assert_eq!(*retry_in, Duration::from_secs(2));
+            assert_eq!(error_code, "probe_failed");
+            assert_eq!(error_message, "probe failed");
+        }
+        other => panic!("expected Retrying, got {other:?}"),
+    }
+    assert!(matches!(&seen[2], JobEvent::Processing(job) if job.attempt == 2));
+    assert!(matches!(&seen[3], JobEvent::Failed { job, .. } if job.attempt == 2));
+}
+
+#[tokio::test]
+async fn job_events_report_success_and_duration() {
+    let queue = Arc::new(crate::MemoryQueue::new());
+    let worker = worker(queue.clone());
+    let seen = recorded(&worker);
+    let (handlers, _) = probe(Behavior::Sleep(Duration::from_millis(30)));
+    dispatch(queue.as_ref(), "probe", &(), 1).await.unwrap();
+    assert!(worker.work_once(&handlers).await.unwrap());
+
+    let seen = seen.lock().unwrap();
+    assert!(matches!(&seen[0], JobEvent::Processing(_)));
+    match &seen[1] {
+        JobEvent::Processed { duration, .. } => assert!(*duration >= Duration::from_millis(30)),
+        other => panic!("expected Processed, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn job_events_never_carry_the_error_source() {
+    let queue = Arc::new(crate::MemoryQueue::new());
+    let worker = worker(queue.clone());
+    let seen = recorded(&worker);
+    let (handlers, _) = probe(Behavior::Unsafe);
+    dispatch(queue.as_ref(), "probe", &(), 1).await.unwrap();
+    assert!(worker.work_once(&handlers).await.unwrap());
+    let text = format!("{:?}", seen.lock().unwrap());
+    assert!(!text.contains("supersecret"), "{text}");
+}
+
+#[tokio::test]
+async fn a_disabled_event_bus_delivers_nothing() {
+    let queue = Arc::new(crate::MemoryQueue::new());
+    let worker = worker(queue.clone());
+    let seen = recorded(&worker);
+    worker.events().set_enabled(false);
+    let (handlers, _) = probe(Behavior::Succeed);
+    dispatch(queue.as_ref(), "probe", &(), 1).await.unwrap();
+    assert!(worker.work_once(&handlers).await.unwrap());
+    assert!(seen.lock().unwrap().is_empty());
+}

@@ -22,6 +22,7 @@ pub mod commands;
 mod config;
 pub mod driver;
 mod error;
+mod event;
 mod manager;
 mod module;
 #[cfg(feature = "scaffold")]
@@ -44,6 +45,7 @@ pub use driver::{
     QueueTarget,
 };
 pub use error::{JobError, MAX_JOB_ERROR_CODE, MAX_JOB_ERROR_MESSAGE};
+pub use event::{JobAttempt, JobEvent};
 pub use manager::{ConnectionContext, QueueFactory, QueueManager, QueueManagerBuilder};
 pub use module::{JobSource, QueueProvider};
 pub use worker::{JOB_EVENTS, Worker};
