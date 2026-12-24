@@ -1,6 +1,6 @@
 # nakara-authorization
 
-Role and permission checks for the Nakara framework.
+Gates, policies, and token ability checks for the Nakara framework.
 
 Part of [Nakara](https://github.com/adityadarma/nakara), a modular web and background-job framework for Rust. Applications normally use this crate through the `nakara` facade, where it is available as `nakara::authorization`.
 
@@ -21,8 +21,9 @@ nakara = { version = "0.1", default-features = false, features = ["authorization
 
 ## What it provides
 
-- Roles, permissions, and abilities checked in code.
-- With the `authorization-authentication` feature, the `abilities` and `ability` route middleware, which read what the authenticated token may do.
+- `Gate`: abilities you define, `before` hooks, and `allows`, `denies`, and `authorize` checks for authenticated users.
+- `Policy`: the rules for one resource type, answered by action.
+- With the `authorization-authentication` feature, the `Authz` extractor, the `can` route middleware, and the `abilities` and `ability` middleware, which read what the authenticated token may do.
 
 ## Documentation
 

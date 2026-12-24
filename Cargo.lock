@@ -2956,8 +2956,7 @@ dependencies = [
  "nakara-core",
  "nakara-http",
  "tokio",
- "ulid",
- "uuid",
+ "tracing",
 ]
 
 [[package]]

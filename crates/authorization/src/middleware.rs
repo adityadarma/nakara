@@ -1,10 +1,13 @@
-//! Route middleware that checks the abilities of the credential
-//! `nakara_authentication::auth` accepted:
+//! Route middleware that runs after `nakara_authentication::auth`.
+//! `abilities` and `ability` check the abilities of the credential it
+//! accepted; `can` asks the application's `Gate`:
 //!
 //! ```ignore
 //! HttpKernel::new(app)
+//!     .bind(gate)
 //!     .middleware_group("api", [auth::<User>(["api"])])
-//!     .append_to_group("api", abilities::<User>(["orders:read"]));
+//!     .append_to_group("api", abilities::<User>(["orders:read"]))
+//!     .append_to_group("api", can::<User>("view-dashboard"));
 //! ```
 
 use std::sync::Arc;
@@ -14,6 +17,8 @@ use nakara_http::{
     HttpMiddleware, IntoResponse, Next,
     contract::{HttpRequest, HttpResponse},
 };
+
+use crate::Gate;
 
 fn names(list: impl IntoIterator<Item = impl Into<String>>) -> Arc<Vec<String>> {
     Arc::new(list.into_iter().map(Into::into).collect())
@@ -34,6 +39,37 @@ pub fn ability<U: Authenticatable>(
     list: impl IntoIterator<Item = impl Into<String>>,
 ) -> HttpMiddleware {
     HttpMiddleware::state((names(list), false), check_abilities::<U>).named("ability")
+}
+
+/// Requires the `Gate` to allow `ability`, an ability defined without a
+/// resource. Runs after `auth`; without it the request gets a 401. A denial
+/// is a 403 whose body is the message of the denial. The `Gate` must be bound
+/// with `HttpKernel::bind`. This checks what the user may do; `abilities`
+/// checks what the access token may do. Abilities on a resource are checked
+/// in the handler with `Authz`.
+pub fn can<U: Authenticatable>(ability: impl Into<String>) -> HttpMiddleware {
+    HttpMiddleware::state(Arc::<str>::from(ability.into()), check_can::<U>).named("can")
+}
+
+async fn check_can<U: Authenticatable>(
+    ability: Arc<str>,
+    request: HttpRequest,
+    next: Next,
+) -> HttpResponse {
+    let Some(gate) = next.container().get::<Gate<U>>() else {
+        return AuthError::Internal("Gate is not bound".into()).into_response();
+    };
+    let Some(user) = request.parts.extensions.get::<U>().cloned() else {
+        return AuthError::Unauthorized {
+            guard: String::new(),
+            challenge: None,
+        }
+        .into_response();
+    };
+    match gate.authorize(&user, &ability).await {
+        Ok(()) => next.run(request).await,
+        Err(denied) => AuthError::from(denied).into_response(),
+    }
 }
 
 async fn check_abilities<U: Authenticatable>(

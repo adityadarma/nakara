@@ -53,8 +53,8 @@ hash-bcrypt = ["hash", "nakara-hash/bcrypt"]
 hash-scrypt = ["hash", "nakara-hash/scrypt"]
 crypt = ["dep:nakara-crypt"]
 authorization = ["dep:nakara-authorization"]
-# `nakara::authorization::{abilities, ability}`: route middleware that reads
-# what `nakara::authentication::auth` accepted.
+# `nakara::authorization::{Authz, can, abilities, ability}`: the extractor and
+# route middleware that read what `nakara::authentication::auth` accepted.
 authorization-authentication = ["authorization", "authentication", "nakara-authorization/authentication"]
 # With `authentication`, also enables its `session` guard.
 # With `database`, also binds the SQL `SessionDatabase` for the `database` driver.

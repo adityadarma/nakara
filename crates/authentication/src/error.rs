@@ -26,6 +26,10 @@ pub enum AuthError {
         scope: Vec<String>,
         challenge: Option<String>,
     },
+    /// 403: an authorization check (`nakara-authorization`) refused the
+    /// action. `message` is sent to the client, so it must not hold internal
+    /// data.
+    Forbidden { message: String },
     /// 429: too many failed logins. `retry_after` is in seconds.
     TooManyAttempts { retry_after: u64 },
     /// 400: no guard with this name is configured.
@@ -44,6 +48,7 @@ impl AuthError {
             Self::InvalidCredentials => "E_INVALID_CREDENTIALS",
             Self::CsrfMismatch => "E_CSRF_TOKEN_MISMATCH",
             Self::InsufficientScope { .. } => "E_INSUFFICIENT_SCOPE",
+            Self::Forbidden { .. } => "E_AUTHORIZATION_FAILURE",
             Self::TooManyAttempts { .. } => "E_TOO_MANY_ATTEMPTS",
             Self::UnknownGuard(_) => "E_UNKNOWN_GUARD",
             Self::Unsupported { .. } => "E_UNSUPPORTED_ACTION",
@@ -63,6 +68,7 @@ impl fmt::Display for AuthError {
                 "guard `{guard}` credential lacks the abilities: {}",
                 scope.join(" ")
             ),
+            Self::Forbidden { message } => write!(f, "forbidden: {message}"),
             Self::TooManyAttempts { retry_after } => {
                 write!(f, "too many attempts, retry in {retry_after} seconds")
             }
@@ -109,6 +115,7 @@ impl From<AuthError> for HttpError {
             AuthError::InvalidCredentials => Self::Unauthorized("invalid credentials".into()),
             AuthError::CsrfMismatch => Self::Forbidden("CSRF token mismatch".into()),
             AuthError::InsufficientScope { .. } => Self::Forbidden("insufficient scope".into()),
+            AuthError::Forbidden { message } => Self::Forbidden(message),
             AuthError::TooManyAttempts { .. } => Self::TooManyRequests("too many attempts".into()),
             AuthError::UnknownGuard(_) => Self::BadRequest("unknown guard".into()),
             error @ AuthError::Unsupported { .. } => Self::BadRequest(error.to_string()),

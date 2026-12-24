@@ -12,3 +12,15 @@ fn internal_error_display_and_debug_redact_credentials() {
         assert!(visible.contains(nakara_core::telemetry::REDACTED));
     }
 }
+
+#[test]
+fn forbidden_carries_its_message_into_a_403() {
+    let error = AuthError::Forbidden {
+        message: "not your post".into(),
+    };
+    assert_eq!(error.code(), "E_AUTHORIZATION_FAILURE");
+    assert!(matches!(
+        HttpError::from(error),
+        HttpError::Forbidden(message) if message == "not your post"
+    ));
+}

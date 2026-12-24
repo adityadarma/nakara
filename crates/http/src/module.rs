@@ -54,7 +54,7 @@ impl HttpMiddleware {
     }
     /// Names the middleware so a route can leave it out with
     /// `#[skip_middleware("name")]`. Middleware without a name cannot be
-    /// skipped. `auth`, `guest`, `abilities`, `ability`, and `throttle` are
+    /// skipped. `auth`, `guest`, `can`, `abilities`, `ability`, and `throttle` are
     /// named after themselves.
     pub fn named(mut self, name: impl Into<String>) -> Self {
         self.name = Some(Arc::from(name.into()));

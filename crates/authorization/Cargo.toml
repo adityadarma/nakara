@@ -6,23 +6,23 @@ rust-version.workspace=true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Role and permission checks for the Nakara framework."
-keywords = ["authorization", "permissions", "roles", "framework"]
+description = "Gates, policies, and token ability checks for the Nakara framework."
+keywords = ["authorization", "gate", "policy", "framework"]
 categories = ["authentication", "web-programming"]
 
 [features]
-# `abilities` and `ability` route middleware, which read the credential that
-# `nakara_authentication::auth` accepted. Without it the crate has no
-# dependencies.
-authentication = ["dep:nakara-authentication", "dep:nakara-http"]
+# The `abilities`, `ability`, and `can` route middleware and the `Authz`
+# extractor, which work with the user that `nakara_authentication::auth`
+# accepted. Without it, `Gate` and `Policy` stand alone.
+authentication = ["dep:nakara-authentication", "dep:nakara-http", "dep:nakara-core"]
 
 [dependencies]
+nakara-core = { workspace = true, optional = true }
+tracing.workspace = true
 nakara-authentication = { workspace = true, optional = true }
 nakara-http = { workspace = true, optional = true }
 
 [dev-dependencies]
-uuid.workspace=true
-ulid.workspace=true
 nakara-core = { workspace = true }
 # Unit tests run the routes through the default Axum-backed kernel.
 nakara-http = { workspace = true, features = ["axum"] }

@@ -5,11 +5,12 @@ use nakara_authentication::{
 };
 use nakara_core::{Application, Container};
 use nakara_http::{
-    AppRouter, HttpApplication, HttpKernel, Routes,
+    AppRouter, HttpApplication, HttpError, HttpKernel, Routes,
     contract::{Body, Request, RequestParts as Parts, StatusCode},
 };
 
 use super::*;
+use crate::{Authz, Decision};
 
 #[derive(Clone, Debug, PartialEq)]
 struct User {
@@ -90,6 +91,32 @@ impl Guard<User> for HeaderGuard {
     }
 }
 
+struct Post {
+    owner: i64,
+}
+
+fn gate() -> Gate<User> {
+    Gate::new()
+        .define("view-dashboard", |user: &User| user.id == 1)
+        .define("edit-post", |user: &User, post: &Post| {
+            if post.owner == user.id {
+                Decision::allow()
+            } else {
+                Decision::deny_with("not your post")
+            }
+        })
+}
+
+async fn own_post(authz: Authz<User>) -> Result<&'static str, HttpError> {
+    authz.authorize_for("edit-post", &Post { owner: 1 }).await?;
+    Ok("ok")
+}
+
+async fn other_post(authz: Authz<User>) -> Result<&'static str, HttpError> {
+    authz.authorize_for("edit-post", &Post { owner: 2 }).await?;
+    Ok("ok")
+}
+
 struct Fixture;
 
 impl Routes for Fixture {
@@ -112,6 +139,15 @@ impl Routes for Fixture {
             .middleware_group("api")
             .middleware(ability::<User>(["orders:read"]))
             .skip_middleware("ability");
+        router
+            .get("/dashboard", || async { "ok" })
+            .middleware_group("api")
+            .middleware(can::<User>("view-dashboard"));
+        router
+            .get("/dashboard-without-auth", || async { "ok" })
+            .middleware(can::<User>("view-dashboard"));
+        router.get("/own-post", own_post);
+        router.get("/other-post", other_post);
         router
             .get("/guest-blocks", || async { "ok" })
             .middleware(guest::<User>(["gateway"]));
@@ -138,6 +174,7 @@ async fn application() -> HttpApplication {
         .unwrap();
     let mut container = Container::new();
     container.bind(manager);
+    container.bind(gate());
     let app = Application::builder().build().await.unwrap();
     // `auth` is in a group, not global: global middleware cannot be skipped.
     HttpKernel::new(app)
@@ -245,5 +282,56 @@ async fn built_in_middleware_carry_their_names() {
     assert_eq!(
         get(&application, "/all", &[]).await.0,
         StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn can_asks_the_gate_for_the_authenticated_user() {
+    let application = application().await;
+    assert_eq!(
+        get(&application, "/dashboard", &[("x-user-id", "1")])
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        get(&application, "/dashboard", &[("x-user-id", "2")])
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        get(&application, "/dashboard", &[]).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        get(
+            &application,
+            "/dashboard-without-auth",
+            &[("x-user-id", "1")]
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED,
+        "`can` needs the user that `auth` accepted"
+    );
+}
+
+#[tokio::test]
+async fn authz_authorizes_a_resource_in_the_handler() {
+    let application = application().await;
+    let user = ("x-user-id", "1");
+    assert_eq!(
+        get(&application, "/own-post", &[user]).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        get(&application, "/other-post", &[user]).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        get(&application, "/own-post", &[]).await.0,
+        StatusCode::UNAUTHORIZED,
+        "without a user the extractor answers 401"
     );
 }

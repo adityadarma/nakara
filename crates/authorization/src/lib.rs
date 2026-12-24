@@ -1,55 +1,26 @@
-//! Role and permission checks. With the `authentication` feature it also has
-//! the `abilities` and `ability` route middleware.
+//! Authorization for authenticated users: a `Gate` with abilities defined by
+//! the application, per-resource `Policy` types, and `before` hooks. With
+//! the `authentication` feature it also has the `Authz` extractor, the `can`
+//! route middleware, and the `abilities` and `ability` middleware that check
+//! the scope of an access token.
 
+mod decision;
+mod gate;
+mod policy;
+
+#[cfg(feature = "authentication")]
+mod authz;
 #[cfg(feature = "authentication")]
 mod middleware;
+
 #[cfg(feature = "authentication")]
-pub use middleware::{abilities, ability};
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Role(pub String);
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Permission(pub String);
-pub trait Authorize {
-    fn has_permission(&self, permission: &Permission) -> bool;
-}
-
-#[derive(Debug, Clone)]
-pub struct Principal<I = i64> {
-    pub user_id: I,
-    pub role: Role,
-}
-
-impl<I> Authorize for Principal<I> {
-    fn has_permission(&self, permission: &Permission) -> bool {
-        match self.role.0.as_str() {
-            "admin" => true,
-            "user" => matches!(
-                permission.0.as_str(),
-                "todos:create"
-                    | "todos:read"
-                    | "todos:update-own"
-                    | "todos:delete-own"
-                    | "orders:read"
-                    | "orders:create"
-                    | "orders:pay"
-            ),
-            _ => false,
-        }
-    }
-}
-
-pub fn require(principal: &impl Authorize, permission: &str) -> bool {
-    principal.has_permission(&Permission(permission.to_owned()))
-}
-
-pub fn owns<I: PartialEq>(principal: &Principal<I>, owner_id: I) -> bool {
-    principal.role.0 == "admin" || principal.user_id == owner_id
-}
+pub use authz::Authz;
+pub use decision::{DEFAULT_DENIAL, Decision, Denied};
+pub use gate::{Ability, Gate, IntoAbility, NoResource, OnResource};
+#[cfg(feature = "authentication")]
+pub use middleware::{abilities, ability, can};
+pub use policy::{Policy, PolicyFuture};
 
 pub mod prelude {
-    pub use crate::{Authorize, Permission, Principal, Role, owns, require};
+    pub use crate::{Decision, Denied, Gate, Policy, PolicyFuture};
 }
-#[cfg(test)]
-#[path = "../tests/unit/lib.rs"]
-mod tests;
