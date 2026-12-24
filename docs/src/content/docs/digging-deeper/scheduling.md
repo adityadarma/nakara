@@ -238,6 +238,7 @@ pub fn schedule() -> Result<ScheduleConfig, EnvError> {
             ),
         ]
         .into(),
+        events: env::parse("SCHEDULE_EVENTS").into(),
         ..Default::default()
     })
 }

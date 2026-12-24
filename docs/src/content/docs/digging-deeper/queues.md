@@ -71,6 +71,7 @@ pub fn queue() -> Result<QueueConfig, EnvError> {
             ("sync".into(), nakara::queue::QueueConnectionConfig::Memory),
         ]
         .into(),
+        events: env::parse("QUEUE_EVENTS").into(),
         ..Default::default()
     })
 }

@@ -93,6 +93,7 @@ pub fn database() -> Result<DatabaseConfig, EnvError> {
             ),
         ]
         .into(),
+        events: env::parse("DB_EVENTS").into(),
     })
 }
 ```
@@ -244,7 +245,7 @@ A transaction dropped without `commit` rolls back.
 
 ## Query observability
 
-The framework never logs SQL text or bind values. At `debug`, the target `nakara.database.query` records the operation, duration, row count, and number of binds.
+The framework never logs SQL text or bind values. At `debug`, the target `nakara.database.query` records the operation, duration, row count, and number of binds. SQL text reaches only the listeners you register, and only when `DB_EVENTS=true` (see [Events](../../digging-deeper/events/)). Bind values are never part of an event.
 
 To find N+1 patterns in a request or job, run it inside a `QueryObserver` scope:
 

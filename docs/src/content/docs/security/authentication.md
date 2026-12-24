@@ -68,6 +68,7 @@ pub fn auth() -> Result<AuthConfig, EnvError> {
             ),
         ]
         .into(),
+        events: env::parse("AUTH_EVENTS").into(),
         ..Default::default()
     })
 }

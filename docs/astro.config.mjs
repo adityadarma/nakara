@@ -89,6 +89,7 @@ export default defineConfig({
             { label: 'Task Scheduling', slug: 'digging-deeper/scheduling' },
             { label: 'File Storage', slug: 'digging-deeper/storage' },
             { label: 'Mail', slug: 'digging-deeper/mail' },
+            { label: 'Events', slug: 'digging-deeper/events' },
             { label: 'Redis', slug: 'digging-deeper/redis' },
           ],
         },
