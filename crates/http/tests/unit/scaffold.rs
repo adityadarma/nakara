@@ -9,6 +9,16 @@ fn args(values: &[&str]) -> Vec<String> {
 
 const REGISTRY: &str = "use nakara::prelude::*;\n\npub fn routes() -> Vec<Box<dyn Routes>> {\n    vec![\n        // nakara:routes:end\n    ]\n}\n";
 
+const CONTROLLERS: &str = include_str!("../../stubs/controllers/mod.rs");
+
+/// An application that has `src/controllers/mod.rs`, as `nakara new` writes it.
+fn application_with_controllers(tag: &str) -> PathBuf {
+    let src = application(tag);
+    fs::create_dir_all(src.join("controllers")).unwrap();
+    fs::write(src.join("controllers/mod.rs"), CONTROLLERS).unwrap();
+    src
+}
+
 fn application(tag: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("nakara-http-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -124,6 +134,69 @@ fn single_controller_is_named_after_its_module() {
             .unwrap()
             .contains("Box::new(blog::controller::BlogController),")
     );
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn controller_without_a_module_is_registered_in_the_controllers_registry() {
+    let src = application_with_controllers("controller-registry");
+    make_controller(&src, &args(&["PostsAdmin"])).unwrap();
+    let source = fs::read_to_string(src.join("controllers/posts_admin.rs")).unwrap();
+    assert!(source.contains("`controllers::routes()`"), "{source}");
+    let registry = fs::read_to_string(src.join("controllers/mod.rs")).unwrap();
+    assert!(registry.contains("pub mod posts_admin;"), "{registry}");
+    assert!(
+        registry.contains(
+            "        Box::new(posts_admin::PostsAdminController),\n        // nakara:routes:end"
+        ),
+        "{registry}"
+    );
+    assert_eq!(
+        fs::read_to_string(src.join("modules/mod.rs")).unwrap(),
+        REGISTRY,
+        "the module registry is untouched"
+    );
+
+    // A second run registers nothing twice.
+    make_controller(&src, &args(&["PostsAdmin", "--force"])).unwrap();
+    let registry = fs::read_to_string(src.join("controllers/mod.rs")).unwrap();
+    assert_eq!(registry.matches("PostsAdminController").count(), 1);
+    assert_eq!(registry.matches("pub mod posts_admin;").count(), 1);
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn a_controller_in_a_module_still_goes_to_the_module_registry() {
+    let src = application_with_controllers("controller-module-registry");
+    make_module(&src, &args(&["blog"])).unwrap();
+    make_controller(&src, &args(&["post", "--module", "blog", "--folder"])).unwrap();
+    assert!(
+        fs::read_to_string(src.join("modules/mod.rs"))
+            .unwrap()
+            .contains("Box::new(blog::controllers::post::PostController),")
+    );
+    assert_eq!(
+        fs::read_to_string(src.join("controllers/mod.rs")).unwrap(),
+        CONTROLLERS
+    );
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn a_controllers_registry_without_the_marker_falls_back_to_modules() {
+    // `src/controllers/mod.rs` of a project made before the registry existed
+    // only lists `pub mod` lines.
+    let src = application("controller-legacy");
+    fs::create_dir_all(src.join("controllers")).unwrap();
+    fs::write(src.join("controllers/mod.rs"), "pub mod admin;\n").unwrap();
+    make_controller(&src, &args(&["health"])).unwrap();
+    assert!(
+        fs::read_to_string(src.join("modules/mod.rs"))
+            .unwrap()
+            .contains("Box::new(crate::controllers::health::HealthController),")
+    );
+    let source = fs::read_to_string(src.join("controllers/health.rs")).unwrap();
+    assert!(source.contains("`modules::routes()`"), "{source}");
     fs::remove_dir_all(src).unwrap();
 }
 

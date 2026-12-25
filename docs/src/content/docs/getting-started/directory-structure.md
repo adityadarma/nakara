@@ -27,8 +27,10 @@ demo/
       server.rs         ServerConfig: HTTP_HOST, HTTP_PORT
     providers/
       mod.rs            framework and application providers, in order
-    modules/
+    controllers/
       mod.rs            controller registry: routes()
+    modules/
+      mod.rs            registry of controllers inside modules: routes()
     database/
       mod.rs            ApplicationDatabase: migrations and seeders
       migrations/mod.rs migrations![...] registry
@@ -125,7 +127,7 @@ The kernel decides which providers and modules a process starts. Its shape depen
 ```rust
 use nakara::prelude::*;
 
-use crate::{modules, providers};
+use crate::{controllers, modules, providers};
 
 pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
     ConsoleKernel::new(app)
@@ -136,6 +138,7 @@ pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
         .providers(providers::all())
+        .routes(controllers::routes())
         .routes(modules::routes())
 }
 ```
@@ -177,9 +180,9 @@ pub fn all() -> Vec<Box<dyn Provider>> {
 
 `nakara add` inserts the import above `// nakara:imports:end` and the entry above `// nakara:providers:end`. Each entry stays on one line, so `#[rustfmt::skip]` keeps rustfmt from reflowing them. When a provider needs another one, the CLI writes `.depends_on(&["redis"])` into its entry. `cargo run -- make:provider audit_trail` writes `src/providers/audit_trail.rs` and registers it here.
 
-## src/modules/
+## src/controllers/
 
-Application code is grouped by feature. In an HTTP project, `mod.rs` is the controller registry:
+In an HTTP project, `src/controllers/mod.rs` is the registry of the controllers that do not belong to a module:
 
 ```rust
 use nakara::prelude::*;
@@ -191,7 +194,25 @@ pub fn routes() -> Vec<Box<dyn Routes>> {
 }
 ```
 
-`make:controller` adds a `Box::new(...)` entry above the marker. `make:module blog` creates `src/modules/blog/mod.rs` and adds `pub mod blog;`. Inside a module, generators write either one file per kind (`--single`, for example `blog/controller.rs`) or a folder (`--folder`, for example `blog/controllers/post.rs`). In the `worker`, `scheduler`, and `console` profiles, `mod.rs` holds `all()`, a list of application providers, instead of `routes()`. See [Modules](/basics/modules/).
+`cargo run -- make:controller posts` writes `src/controllers/posts.rs`, adds `pub mod posts;` here, and adds `Box::new(posts::PostsController),` above the marker. `src/kernel.rs` passes the list to `HttpKernel::routes`. An application that does not use modules never opens `src/modules/`.
+
+A project made before this registry existed has no marker in `src/controllers/mod.rs`. `make:controller` then keeps registering in `src/modules/mod.rs`, so nothing breaks.
+
+## src/modules/
+
+Application code can also be grouped by feature. In an HTTP project, `mod.rs` is the registry of the controllers inside modules:
+
+```rust
+use nakara::prelude::*;
+
+pub fn routes() -> Vec<Box<dyn Routes>> {
+    vec![
+        // nakara:routes:end
+    ]
+}
+```
+
+`make:controller --module blog` adds a `Box::new(...)` entry above this marker. `make:module blog` creates `src/modules/blog/mod.rs` and adds `pub mod blog;`. Inside a module, generators write either one file per kind (`--single`, for example `blog/controller.rs`) or a folder (`--folder`, for example `blog/controllers/post.rs`). In the `worker`, `scheduler`, and `console` profiles, `mod.rs` holds `all()`, a list of application providers, instead of `routes()`. See [Modules](/basics/modules/).
 
 ## Top-level generated folders
 
@@ -229,7 +250,7 @@ Every list that tools edit ends with a marker comment:
 | `// nakara:configs:end` | `src/config/mod.rs` | `nakara add`, `nakara remove` |
 | `// nakara:imports:end` | `src/providers/mod.rs` | `nakara add`, `nakara remove` |
 | `// nakara:providers:end` | `src/providers/mod.rs` | `nakara add`, `nakara remove`, `make:provider` |
-| `// nakara:routes:end` | `src/modules/mod.rs` | `make:controller` |
+| `// nakara:routes:end` | `src/controllers/mod.rs`, `src/modules/mod.rs` | `make:controller` |
 | `// nakara:items:end` | `src/database/migrations/mod.rs`, `src/database/seeders/mod.rs`, `src/jobs/mod.rs`, `src/schedules/mod.rs` | `make:migration`, `make:seeder`, `make:job`, and the `make:*-table` commands. `src/schedules/mod.rs` is edited by hand. |
 
 Tools insert lines directly above the marker and leave the rest of the file alone, so you can add entries by hand anywhere in the list. Do not delete a marker. Without it, `make:controller` and the other tools stop with an error that tells you to restore it.

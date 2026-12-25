@@ -1,4 +1,4 @@
-//! Application controllers, grouped by feature (`nakara make:module`, `make:controller`).
+//! Controllers grouped by feature (`nakara make:module`, `make:controller --module`).
 use nakara::prelude::*;
 
 /// URLs only, built after every framework provider has booted. Services are

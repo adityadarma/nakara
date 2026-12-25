@@ -51,7 +51,7 @@ Generators write plain Rust into the application and add the `mod` declarations 
 | Command | Writes |
 | --- | --- |
 | `make:module <name>` | `src/modules/<name>/mod.rs` |
-| `make:controller [name]` | A controller, registered in `modules::routes()` |
+| `make:controller [name]` | A controller, registered in `controllers::routes()`, or in `modules::routes()` with `--module` |
 | `make:service [name]` | A service struct |
 | `make:model <name>` | A database model |
 | `make:middleware <name>` | `src/middleware/<name>.rs` |

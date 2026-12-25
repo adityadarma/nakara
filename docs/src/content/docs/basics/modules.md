@@ -65,7 +65,7 @@ src/modules/
 
 ## Registering controllers
 
-`src/modules/mod.rs` lists every controller in `routes()`. `make:controller` adds the line above the marker for you:
+`src/modules/mod.rs` lists the controllers that live inside modules in `routes()`. `make:controller --module blog` adds the line above the marker for you. Controllers outside a module go to `src/controllers/mod.rs` instead, see [Routing](/basics/routing/):
 
 ```rust
 use nakara::prelude::*;
@@ -79,7 +79,7 @@ pub fn routes() -> Vec<Box<dyn Routes>> {
 }
 ```
 
-`src/kernel.rs` passes this list to `HttpKernel::routes(modules::routes())`. Routes are built after every provider has booted. See [Routing](/basics/routing/).
+`src/kernel.rs` passes this list to `HttpKernel::routes(modules::routes())`, next to `controllers::routes()`. Routes are built after every provider has booted. See [Routing](/basics/routing/).
 
 ## Modules in console, worker, and scheduler processes
 

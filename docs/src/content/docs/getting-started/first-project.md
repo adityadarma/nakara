@@ -132,7 +132,7 @@ Without `--module`, the controller goes into `src/controllers/`:
 Added `pub mod posts;` to /home/you/blog/src/controllers/mod.rs.
 Added `pub mod controllers;` to /home/you/blog/src/lib.rs.
 Created /home/you/blog/src/controllers/posts.rs.
-Registered PostsController in /home/you/blog/src/modules/mod.rs.
+Registered PostsController in /home/you/blog/src/controllers/mod.rs.
 ```
 
 The generated file declares its routes with `#[controller]`:
@@ -140,7 +140,7 @@ The generated file declares its routes with `#[controller]`:
 ```rust
 use nakara::prelude::*;
 
-/// HTTP routes for posts. Registered in `modules::routes()`.
+/// HTTP routes for posts. Registered in `controllers::routes()`.
 pub struct PostsController;
 
 #[controller("/posts")]
@@ -152,12 +152,12 @@ impl PostsController {
 }
 ```
 
-The generator also adds the controller to `routes()` in `src/modules/mod.rs`, above the marker:
+The generator also adds the controller to `routes()` in `src/controllers/mod.rs`, above the marker:
 
 ```rust
 pub fn routes() -> Vec<Box<dyn Routes>> {
     vec![
-        Box::new(crate::controllers::posts::PostsController),
+        Box::new(posts::PostsController),
         // nakara:routes:end
     ]
 }

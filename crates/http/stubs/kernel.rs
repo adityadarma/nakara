@@ -1,6 +1,6 @@
 use nakara::prelude::*;
 
-use crate::{modules, providers};
+use crate::{controllers, modules, providers};
 
 /// `serve` runs when no command is given. Framework modules add their own
 /// commands, such as `migrate` or `queue:work`. Controllers are only in
@@ -15,5 +15,6 @@ pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
         .providers(providers::all())
+        .routes(controllers::routes())
         .routes(modules::routes())
 }

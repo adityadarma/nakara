@@ -38,7 +38,7 @@ pub async fn run() -> anyhow::Result<()> {
 ```rust
 use nakara::prelude::*;
 
-use crate::{modules, providers};
+use crate::{controllers, modules, providers};
 
 pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
     ConsoleKernel::new(app)
@@ -49,6 +49,7 @@ pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
         .providers(providers::all())
+        .routes(controllers::routes())
         .routes(modules::routes())
 }
 ```

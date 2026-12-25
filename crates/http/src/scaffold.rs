@@ -133,7 +133,7 @@ fn make_module(src: &Path, args: &[String]) -> CommandResult {
     Ok(())
 }
 
-/// Adds `entry` before the `nakara:routes:end` marker of `modules/mod.rs`.
+/// Adds `entry` before the `nakara:routes:end` marker of a controller registry.
 fn register_controller(index: &Path, entry: &str) -> CommandResult {
     let contents =
         fs::read_to_string(index).map_err(|error| format!("read {}: {error}", index.display()))?;
@@ -160,8 +160,17 @@ fn register_controller(index: &Path, entry: &str) -> CommandResult {
     Ok(())
 }
 
+/// Whether `index` is a controller registry: it exists and keeps its marker.
+fn has_routes_marker(index: &Path) -> bool {
+    fs::read_to_string(index)
+        .is_ok_and(|contents| contents.lines().any(|line| line.trim() == ROUTES_MARKER))
+}
+
 /// Writes a `<Name>Controller` struct whose routes are declared with the
-/// `#[controller]` attributes, and registers it in `modules::routes()`.
+/// `#[controller]` attributes, and registers it. A controller outside a module
+/// goes to `controllers::routes()` in `src/controllers/mod.rs`. A project made
+/// before that registry existed, or a controller inside a module, uses
+/// `modules::routes()` in `src/modules/mod.rs`.
 fn make_controller(src: &Path, args: &[String]) -> CommandResult {
     let request = Request::parse(args)?;
     let name = match request.args.as_slice() {
@@ -169,7 +178,13 @@ fn make_controller(src: &Path, args: &[String]) -> CommandResult {
         [name] => Some(name.as_str()),
         _ => return Err(CONTROLLER_USAGE.into()),
     };
-    let index = src.join("modules/mod.rs");
+    let controllers = src.join("controllers/mod.rs");
+    let in_controllers = request.module.is_none() && has_routes_marker(&controllers);
+    let (index, registry_name) = if in_controllers {
+        (controllers, "controllers::routes()")
+    } else {
+        (src.join("modules/mod.rs"), "modules::routes()")
+    };
     let registry =
         fs::read_to_string(&index).map_err(|error| format!("read {}: {error}", index.display()))?;
     if !registry.lines().any(|line| line.trim() == ROUTES_MARKER) {
@@ -181,20 +196,25 @@ fn make_controller(src: &Path, args: &[String]) -> CommandResult {
     }
 
     let mut target = scaffold::target(src, CONTROLLER, &request, name)?;
-    // `modules::routes()` names the controller from outside its module.
+    // The registry names the controller from outside its module.
     for (_, declaration) in &mut target.declarations {
         if declaration.starts_with("mod ") {
             *declaration = format!("pub {declaration}");
         }
     }
     let struct_name = format!("{}Controller", target.type_name);
-    let entry = match &request.module {
-        Some(module) => format!("Box::new({module}::{}::{struct_name}),", target.path),
-        None => format!("Box::new({}::{struct_name}),", target.path),
+    let entry = match (&request.module, in_controllers) {
+        (Some(module), _) => format!("Box::new({module}::{}::{struct_name}),", target.path),
+        (None, true) => format!("Box::new({}::{struct_name}),", target.name),
+        (None, false) => format!("Box::new({}::{struct_name}),", target.path),
     };
     let source = scaffold::fill(
         CONTROLLER_STUB,
-        &[("name", &target.name), ("struct", &struct_name)],
+        &[
+            ("name", &target.name),
+            ("struct", &struct_name),
+            ("registry", registry_name),
+        ],
     );
     scaffold::write(&target, &source, request.force, request.dry_run)?;
     if request.dry_run {

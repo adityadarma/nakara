@@ -350,6 +350,7 @@ They can also join a middleware group in `src/kernel.rs`:
 ```rust
 HttpKernel::new(app)
     .providers(providers::all())
+    .routes(controllers::routes())
     .routes(modules::routes())
     .append_to_group("api", auth::<User>(["api"]))
     .append_to_group("api", abilities::<User>(["orders:read"]))

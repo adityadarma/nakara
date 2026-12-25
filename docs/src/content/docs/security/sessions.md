@@ -204,6 +204,7 @@ pub fn http(app: Application) -> HttpKernel {
             HttpMiddleware::container(nakara::session::start_http),
             HttpMiddleware::new(nakara::session::verify_csrf_http),
         ])
+        .routes(controllers::routes())
         .routes(modules::routes())
 }
 ```

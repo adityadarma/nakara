@@ -41,18 +41,18 @@ Handlers are `async fn`s. Their arguments are extractors and their return type i
 
 ## Registering a controller
 
-Add the controller to `routes()` in `src/modules/mod.rs`:
+Add the controller to `routes()` in `src/controllers/mod.rs`, or in `src/modules/mod.rs` when it lives in a module:
 
 ```rust
 pub fn routes() -> Vec<Box<dyn Routes>> {
     vec![
-        Box::new(todos::controller::TodosController),
+        Box::new(todos::TodosController),
         // nakara:routes:end
     ]
 }
 ```
 
-`src/kernel.rs` passes the list to `HttpKernel::routes(..)`. You can also add one controller with `HttpKernel::route(TodosController)`.
+`src/kernel.rs` passes both lists to `HttpKernel::routes(..)`. You can also add one controller with `HttpKernel::route(TodosController)`.
 
 ## Generating a controller
 
