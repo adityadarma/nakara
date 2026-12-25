@@ -178,11 +178,7 @@ impl<I: Clone + Send + Sync + 'static> AccessTokens<I> {
     /// Revokes every token of `user_id` on this guard, except token
     /// `except_id` (usually the current one, so the caller stays logged in).
     /// Returns how many were removed. Use it after a password change.
-    pub async fn revoke_all(
-        &self,
-        user_id: I,
-        except_id: Option<&str>,
-    ) -> Result<u64, AuthError> {
+    pub async fn revoke_all(&self, user_id: I, except_id: Option<&str>) -> Result<u64, AuthError> {
         Ok(self
             .store
             .revoke_all(user_id, &self.kind, except_id)

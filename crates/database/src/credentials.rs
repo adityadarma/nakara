@@ -260,8 +260,7 @@ impl<I: SqlAuthId> CredentialStore<I> for SqlCredentialStore {
                 .first()
                 .await
                 .map_err(failure)?;
-            row.map(|row| self.token(&row).map_err(failure))
-                .transpose()
+            row.map(|row| self.token(&row).map_err(failure)).transpose()
         })
     }
 
@@ -298,12 +297,7 @@ impl<I: SqlAuthId> CredentialStore<I> for SqlCredentialStore {
         })
     }
 
-    fn revoke_by_id<'a>(
-        &'a self,
-        user_id: I,
-        kind: &'a str,
-        id: &'a str,
-    ) -> StoreFuture<'a, bool> {
+    fn revoke_by_id<'a>(&'a self, user_id: I, kind: &'a str, id: &'a str) -> StoreFuture<'a, bool> {
         Box::pin(async move {
             let Some(id) = self.id_value(id) else {
                 return Ok(false);

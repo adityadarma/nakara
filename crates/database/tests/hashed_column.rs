@@ -107,7 +107,10 @@ async fn hashes_on_create_and_update_and_keeps_existing_hashes() {
     // `create_many` hashes each model.
     let many = User::create_many_on(
         &database,
-        vec![user("a@example.com", "aaaaaaaa"), user("b@example.com", "bbbbbbbb")],
+        vec![
+            user("a@example.com", "aaaaaaaa"),
+            user("b@example.com", "bbbbbbbb"),
+        ],
     )
     .await
     .unwrap();

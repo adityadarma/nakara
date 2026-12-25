@@ -161,7 +161,9 @@ async fn exercise(database: &Database) -> Result<(), String> {
         .await
         .map_err(|e| fail("uuid count trashed", e))?;
     if (visible, trashed) != (0, 1) {
-        return Err(format!("soft delete counts: visible {visible}, trashed {trashed}"));
+        return Err(format!(
+            "soft delete counts: visible {visible}, trashed {trashed}"
+        ));
     }
     changed
         .restore_on(database)

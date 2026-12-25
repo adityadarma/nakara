@@ -6,7 +6,9 @@
 
 extern crate nakara_database as nakara;
 
-use nakara_authentication::{Authenticatable, CredentialStore, DatabaseProviderConfig, UserProvider};
+use nakara_authentication::{
+    Authenticatable, CredentialStore, DatabaseProviderConfig, UserProvider,
+};
 use nakara_database::{
     ConnectionConfig, Database, DatabaseDriver, DatabaseUserProvider, Model, SqlCredentialStore,
     connect_pool, set_default_hash,
@@ -96,7 +98,13 @@ async fn uuid_primary_key_users_authenticate_and_hold_tokens() {
                 provider.find_by_id(user.id).await.unwrap().map(|u| u.id),
                 Some(user.id)
             );
-            assert!(provider.find_by_id(uuid::Uuid::now_v7()).await.unwrap().is_none());
+            assert!(
+                provider
+                    .find_by_id(uuid::Uuid::now_v7())
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
 
             let tokens: &dyn CredentialStore<uuid::Uuid> =
                 &SqlCredentialStore::with_table("uuid_tokens");
