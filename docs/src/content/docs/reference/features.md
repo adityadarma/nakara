@@ -17,7 +17,7 @@ nakara = { path = "...", default-features = false, features = ["database", "data
 | Feature | Enables |
 | --- | --- |
 | `default` | `logging` |
-| `full` | Every crate and driver: `logging`, `http-axum`, `view`, `view-http`, `database`, `database-sqlite`, `database-postgres`, `database-mysql`, `hash-argon2id`, `hash-bcrypt`, `hash-scrypt`, `crypt`, `authorization`, `session`, `authentication`, `authorization-authentication`, `validation-database`, `queue`, `schedule`, `storage`, `storage-s3`, `mail-smtp`, `mail-sendmail`, `cache`, `redis` |
+| `full` | Every crate and driver: `logging`, `http-axum`, `view`, `view-http`, `database`, `database-sqlite`, `database-postgres`, `database-mysql`, `hash-argon2id`, `hash-bcrypt`, `hash-scrypt`, `crypt`, `events`, `authorization`, `session`, `authentication`, `authorization-authentication`, `validation-database`, `queue`, `schedule`, `storage`, `storage-s3`, `mail-smtp`, `mail-sendmail`, `cache`, `redis` |
 
 Generated projects turn `default` off, so logging is present only when you choose it. `full` is meant for trying the framework and for documentation builds, not for applications.
 
@@ -71,6 +71,7 @@ Enable at least one `hash-*` algorithm when you use `hash`.
 | --- | --- |
 | `queue` | `nakara-queue`. With `database`, also the SQL queue store |
 | `schedule` | `nakara-schedule` |
+| `events` | `nakara-events`, `Emitter` and `EventProvider` for application events, plus `make:event` and `make:listener` |
 | `cache` | `nakara-cache`. With `database`, also the SQL cache store |
 | `redis` | `nakara-redis`, named Redis connections. Also turns on the built-in `redis` drivers of `session`, `cache`, `queue`, and `schedule` when those are enabled |
 | `storage` | `nakara-storage` with the `local` disk |

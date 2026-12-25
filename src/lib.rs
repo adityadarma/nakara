@@ -18,6 +18,8 @@ pub use nakara_core as core;
 pub use nakara_crypt as crypt;
 #[cfg(feature = "database")]
 pub use nakara_database as database;
+#[cfg(feature = "events")]
+pub use nakara_events as events;
 #[cfg(feature = "hash")]
 pub use nakara_hash as hash;
 #[cfg(feature = "http")]
@@ -65,6 +67,8 @@ pub mod prelude {
     };
     #[cfg(feature = "database")]
     pub use crate::database::{builder, orm};
+    #[cfg(feature = "events")]
+    pub use crate::events::{Emitter, EventProvider};
     #[cfg(feature = "hash")]
     pub use crate::hash::Hash;
     #[cfg(feature = "http")]

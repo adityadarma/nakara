@@ -63,6 +63,7 @@ The profile only decides the default command and the shape of `src/kernel.rs`. E
 | View | `nakara-view` | MiniJinja templates, optional HTML responses |
 | Redis | `nakara-redis` | Named Redis connections shared by cache, session, queue, and schedule |
 | Hash / Crypt | `nakara-hash`, `nakara-crypt` | Argon2id, bcrypt, scrypt; AES-256-GCM encryption |
+| Events | `nakara-events` | Application events with async listeners |
 | Logging | `nakara-logging` | `tracing` setup: `compact`, `pretty`, and `json` formats, one line per request |
 | CLI | `nakara-cli` | Project manager (the `nakara` binary) |
 

@@ -36,6 +36,7 @@ In a release build, run the binary directly: `./target/release/blog queue:work`.
 | Core | `make:service`, `make:provider` |
 | HTTP | `serve`, `make:module`, `make:controller`, `make:middleware` |
 | Database | `migrate`, `migrate:status`, `migrate:rollback`, `db:seed`, `make:model`, `make:migration`, `make:seeder`, `make:session-table`, `make:cache-table`, `make:queue-table`, `make:access-token-table` |
+| Events | `make:event`, `make:listener` |
 | Queue | `queue:work`, `queue:failed`, `queue:retry`, `queue:stats`, `queue:health`, `make:job` |
 | Schedule | `schedule:work`, `schedule:run`, `schedule:list` |
 | Cache | `cache:clear`, `cache:prune` |
@@ -53,6 +54,8 @@ Generators write plain Rust into the application and add the `mod` declarations 
 | `make:module <name>` | `src/modules/<name>/mod.rs` |
 | `make:controller [name]` | A controller, registered in `controllers::routes()`, or in `modules::routes()` with `--module` |
 | `make:service [name]` | A service struct |
+| `make:event [name]` | An event struct, in `src/events/<name>.rs`. Needs `events` |
+| `make:listener [name] [event-type]` | A listener function, in `src/listeners/<name>.rs`, registered in `src/listeners/mod.rs`. See [Events](/digging-deeper/events/#application-events). Needs `events` |
 | `make:model <name>` | A database model |
 | `make:middleware <name>` | `src/middleware/<name>.rs` |
 | `make:provider <name>` | `src/providers/<name>.rs`, registered in `providers::all()` |

@@ -30,7 +30,7 @@ validation-database = ["database"]
 
 [features]
 default = ["logging"]
-full = ["logging", "http-axum", "view", "view-http", "database", "hash-argon2id", "hash-bcrypt", "hash-scrypt", "database-sqlite", "database-postgres", "database-mysql", "crypt", "authorization", "session", "authentication", "authorization-authentication", "validation-database", "queue", "schedule", "storage", "storage-s3", "mail-smtp", "mail-sendmail", "cache", "redis"]
+full = ["logging", "http-axum", "view", "view-http", "database", "hash-argon2id", "hash-bcrypt", "hash-scrypt", "database-sqlite", "database-postgres", "database-mysql", "crypt", "events", "authorization", "session", "authentication", "authorization-authentication", "validation-database", "queue", "schedule", "storage", "storage-s3", "mail-smtp", "mail-sendmail", "cache", "redis"]
 logging = ["nakara-core/logging", "dep:nakara-logging"]
 # HTTP kernel, router, and middleware. It has no server: enable `http-axum` or
 # `http-actix` too, or pass your own adapter to `HttpKernel::adapter`.
@@ -52,6 +52,9 @@ hash-argon2id = ["hash", "nakara-hash/argon2id"]
 hash-bcrypt = ["hash", "nakara-hash/bcrypt"]
 hash-scrypt = ["hash", "nakara-hash/scrypt"]
 crypt = ["dep:nakara-crypt"]
+# `Emitter` and `EventProvider` for application events, with `make:event` and
+# `make:listener`.
+events = ["dep:nakara-events"]
 authorization = ["dep:nakara-authorization"]
 # `nakara::authorization::{Authz, can, abilities, ability}`: the extractor and
 # route middleware that read what `nakara::authentication::auth` accepted.
@@ -90,6 +93,7 @@ nakara-http = { workspace = true, optional = true }
 nakara-authentication = { workspace = true, optional = true, default-features = false }
 nakara-hash = { workspace = true, optional = true }
 nakara-crypt = { workspace = true, optional = true }
+nakara-events = { workspace = true, optional = true }
 nakara-authorization = { workspace = true, optional = true }
 nakara-database = { workspace = true, optional = true }
 nakara-queue = { workspace = true, optional = true }
@@ -108,7 +112,7 @@ tokio.workspace=true
 
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/http", "crates/authentication", "macros/authentication", "macros/http", "crates/hash", "crates/crypt", "crates/authorization", "crates/database", "macros/database", "macros/validation", "crates/queue", "crates/schedule", "crates/storage", "crates/mail", "crates/view", "crates/logging", "crates/cache", "crates/session", "crates/redis", "crates/validation", "cli"]
+members = ["crates/core", "crates/http", "crates/authentication", "macros/authentication", "macros/http", "crates/hash", "crates/crypt", "crates/authorization", "crates/database", "macros/database", "macros/validation", "crates/queue", "crates/schedule", "crates/storage", "crates/mail", "crates/view", "crates/logging", "crates/cache", "crates/events", "crates/session", "crates/redis", "crates/validation", "cli"]
 
 [workspace.package]
 edition = "2024"
@@ -157,6 +161,7 @@ nakara-http = { path = "crates/http", version = "0.1.0", default-features = fals
 nakara-authentication = { path = "crates/authentication", version = "0.1.0", default-features = false }
 nakara-hash = { path = "crates/hash", version = "0.1.0", default-features = false }
 nakara-crypt = { path = "crates/crypt", version = "0.1.0" }
+nakara-events = { path = "crates/events", version = "0.1.0" }
 nakara-authorization = { path = "crates/authorization", version = "0.1.0" }
 nakara-database = { path = "crates/database", version = "0.1.0", default-features = false }
 nakara-queue = { path = "crates/queue", version = "0.1.0" }

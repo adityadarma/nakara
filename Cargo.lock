@@ -2906,6 +2906,7 @@ dependencies = [
  "nakara-core",
  "nakara-crypt",
  "nakara-database",
+ "nakara-events",
  "nakara-hash",
  "nakara-http",
  "nakara-logging",
@@ -3055,6 +3056,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "nakara-events"
+version = "0.1.0"
+dependencies = [
+ "nakara-core",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

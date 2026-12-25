@@ -90,6 +90,7 @@ jobs:
           - nakara-authentication
           - nakara-authentication-macros
           - nakara-crypt
+          - nakara-events
           - nakara-hash
           - nakara-authorization
           - nakara-database
@@ -215,6 +216,12 @@ jobs:
             command: cargo test -p nakara-crypt
           - name: facade-crypt
             command: cargo test -p nakara --no-default-features --features crypt
+          - name: events
+            command: cargo test -p nakara-events
+          - name: events-no-scaffold
+            command: cargo test -p nakara-events --no-default-features
+          - name: facade-events
+            command: cargo test -p nakara --no-default-features --features events
           - name: storage-s3
             command: cargo test -p nakara-storage --features s3
           - name: facade-storage

@@ -1,0 +1,8 @@
+use std::sync::Arc;
+{{ event_import }}
+/// Runs for every `{{ event }}` the application emits, once it is registered in
+/// `register` in `src/listeners/mod.rs`. Keep it short: `emit` waits for it.
+/// Spawn a task for slow work.
+pub async fn handle(event: Arc<{{ event }}>) {
+    let _ = event;
+}

@@ -1,0 +1,5 @@
+/// Emitted with `Emitter::emit({{ struct }} { .. })`. Listeners receive it as
+/// `Arc<{{ struct }}>`, so add the data they need as fields. Never put
+/// passwords or tokens here.
+#[derive(Clone, Debug)]
+pub struct {{ struct }};

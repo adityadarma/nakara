@@ -1,0 +1,31 @@
+[package]
+name = "nakara-events"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Application events with async listeners and the make:event and make:listener generators for the Nakara framework."
+keywords = ["events", "listeners", "framework"]
+categories = ["asynchronous"]
+
+[features]
+default = ["scaffold"]
+# `make:event` and `make:listener`, which `EventProvider` registers.
+scaffold = ["nakara-core/scaffold"]
+
+[dependencies]
+nakara-core = { workspace = true }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
+[package.metadata.nakara.install]
+provider = { name = "events", import = "use nakara::events::EventProvider;", entry = "Box::new(EventProvider::new(){depends_on}.listeners(crate::listeners::register))," }
+module = "listeners"
+files = [{ stub = "listeners/mod.rs", path = "src/listeners/mod.rs" }]

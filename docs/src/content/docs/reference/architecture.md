@@ -29,6 +29,7 @@ These ideas shape every part of the framework:
 | `nakara-validation` | The `Validate` derive, conditional and file rules, and database rules |
 | `nakara-hash` | Argon2id, bcrypt, and scrypt password hashing |
 | `nakara-crypt` | AES-256-GCM encryption with `APP_KEY` |
+| `nakara-events` | `Emitter` and `EventProvider` for application events with async listeners, plus `make:event` and `make:listener` |
 | `nakara-queue` | Jobs, retries, backoff, failed jobs, and the worker |
 | `nakara-schedule` | Cron tasks with IANA timezones, overlap leases, and one-server claims |
 | `nakara-cache` | `array`, `file`, `database`, and `redis` stores |

@@ -24,3 +24,9 @@ fn mail_is_available_through_the_facade() {
 fn crypt_is_available_through_the_facade() {
     let _config = crate::crypt::CryptConfig::new();
 }
+
+#[cfg(feature = "events")]
+#[test]
+fn events_is_available_through_the_facade() {
+    let _emitter = crate::events::Emitter::new();
+}
