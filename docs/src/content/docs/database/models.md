@@ -299,7 +299,7 @@ user.password = "new-password".into();
 user.save().await?;           // hashed again
 ```
 
-- The hasher is the container's `Hash`, built from `HashConfig` (`HASH_DRIVER`). Turn on `hash` with a `hash-*` driver next to `database`. `DatabaseProvider` registers it at startup. Outside the framework, call `nakara::database::set_default_hash(hash)`.
+- The hasher is the container's `Hash`, built from `HashConfig` (`HASH_DRIVER`). Turn on `hash` with a `hash-*` driver next to `database`. `DatabaseProvider` registers it at startup, and `db:seed` registers it from `HashConfig` because seeders run without providers. Outside the framework, call `nakara::database::set_default_hash(hash)`.
 - `save`, `create`, `create_many`, and `Create`/`Update` inputs hash a value that is still plain text after the `before_save`, `before_create`, and `before_update` hooks have run. Hooks therefore see the plain value and can validate it.
 - A value that already looks like a bcrypt, Argon2id, or scrypt hash is stored as given, so saving a loaded model does not hash its password again. A new password that happens to look like one is stored unhashed. Validate input before assigning it.
 - With dirty tracking (`original`), an unchanged password is not written again.

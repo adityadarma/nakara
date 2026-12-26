@@ -862,6 +862,23 @@ fn install_hash(ctx: &mut nakara_core::InitContext<'_>) -> nakara_core::Result<(
     Ok(())
 }
 
+/// Registers the hasher for `#[column(hashed)]` fields from `HashConfig`, for
+/// commands such as `db:seed` that run without providers. Like `install_hash`,
+/// a hasher that cannot be built only warns.
+#[cfg(feature = "hash")]
+pub(crate) fn install_hash_from(app: &nakara_core::Application) {
+    let hash = app
+        .config::<nakara_hash::HashConfig>()
+        .map_err(|error| error.to_string())
+        .and_then(|config| {
+            nakara_hash::Hash::from_config(&config).map_err(|error| error.to_string())
+        });
+    match hash {
+        Ok(hash) => set_default_hash(hash),
+        Err(error) => tracing::warn!(%error, "no default hasher for `hashed` columns"),
+    }
+}
+
 /// The container's scopes plus the database scope.
 fn task_scopes(ctx: &nakara_core::InitContext<'_>, database: Database) -> nakara_core::TaskScopes {
     ctx.get::<nakara_core::TaskScopes>()

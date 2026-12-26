@@ -256,3 +256,61 @@ fn provides_database_commands_without_lifecycle() {
     assert_eq!(names, expected);
     assert!(commands.iter().all(|command| command.mode().is_none()));
 }
+
+#[cfg(feature = "hash")]
+struct HashingSeeder {
+    hashed: Arc<Mutex<Option<String>>>,
+}
+#[cfg(feature = "hash")]
+impl DatabaseSeeder for HashingSeeder {
+    fn name(&self) -> &'static str {
+        "hashing"
+    }
+    fn run<'a>(
+        &'a self,
+        _: &'a Database,
+        _: &'a Application,
+    ) -> crate::seeder::DatabaseSeedFuture<'a> {
+        Box::pin(async move {
+            let mut value = "password123".to_owned();
+            crate::hashing::hash_value(&mut value).await?;
+            *self.hashed.lock().unwrap() = Some(value);
+            Ok(())
+        })
+    }
+}
+
+#[cfg(feature = "hash")]
+#[tokio::test]
+async fn db_seed_gives_hashed_columns_their_hasher() {
+    use nakara_core::{CommandContext, Container};
+
+    let config = DatabaseConfig::new("main").connection(
+        "main",
+        ConnectionConfig::new(DatabaseDriver::Sqlite).url("sqlite::memory:"),
+    );
+    let loaded = config.clone();
+    let app = Application::builder()
+        .config(move || Ok::<_, String>(loaded.clone()))
+        .build()
+        .await
+        .unwrap();
+    let hashed = Arc::new(Mutex::new(None));
+    let seeded = hashed.clone();
+    let commands = database_commands(migrator, move || {
+        vec![Box::new(HashingSeeder {
+            hashed: seeded.clone(),
+        }) as Box<dyn DatabaseSeeder>]
+    });
+    let seed = commands
+        .iter()
+        .find(|command| command.name() == "db:seed")
+        .unwrap();
+    let container = Container::new();
+    let args = Vec::<String>::new();
+    seed.run(CommandContext::new(&app, &container, None, &args))
+        .await
+        .unwrap();
+    let value = hashed.lock().unwrap().clone().unwrap();
+    assert!(value.starts_with("$argon2id$"), "{value}");
+}

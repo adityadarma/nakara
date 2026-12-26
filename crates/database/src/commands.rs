@@ -227,6 +227,10 @@ impl Command for DbSeed {
             let (target, flags) = command_target(ctx.args())?;
             let options = options(self.name(), &flags, false)?;
             let db = database(ctx.app(), options.connection).await?;
+            // Seeders run without providers, so `#[column(hashed)]` needs its
+            // hasher here.
+            #[cfg(feature = "hash")]
+            crate::install_hash_from(ctx.app());
             let seeders = (self.0.database_seeders)();
             match target {
                 Some(target) => {
