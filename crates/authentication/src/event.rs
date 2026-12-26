@@ -1,7 +1,7 @@
 /// Emitted by `Auth`: `Attempting`, `Failed`, `Lockout`, `Login`,
 /// `Authenticated`, and `Logout` events. Register listeners with
 /// `AuthManagerBuilder::on`. Listeners run synchronously in the request;
-/// spawn a task for slow work.
+/// spawn a task for slow work. A listener that panics is logged and skipped.
 #[derive(Debug)]
 pub enum AuthEvent<'a, U> {
     /// Before credentials are checked by `Auth::attempt`.

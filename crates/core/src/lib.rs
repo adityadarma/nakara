@@ -21,7 +21,7 @@ pub use config::{Config, Configuration};
 pub use console::ConsoleKernel;
 pub use container::Container;
 pub use error::{FrameworkError, NamedResourceError, Result};
-pub use event::{EventBus, Listener};
+pub use event::{EventBus, Listener, call_listener};
 pub use module::{
     ExecutionMode, InitContext, Lifecycle, Provider, ProviderContext, ProviderFuture,
     RegisterContext,

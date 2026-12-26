@@ -106,12 +106,15 @@ impl<U: Authenticatable> AuthManager<U> {
         self.throttler.as_deref()
     }
 
-    pub(crate) fn emit(&self, event: &AuthEvent<'_, U>) {
-        if !self.events {
+    /// Builds the event only when events are on and a listener exists. A
+    /// listener that panics is logged and skipped, like on `EventBus`.
+    pub(crate) fn emit<'a>(&self, build: impl FnOnce() -> AuthEvent<'a, U>) {
+        if !self.events || self.listeners.is_empty() {
             return;
         }
+        let event = build();
         for listener in &self.listeners {
-            listener(event);
+            nakara_core::call_listener(|| listener(&event));
         }
     }
 }

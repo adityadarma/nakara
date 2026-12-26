@@ -78,3 +78,35 @@ fn a_disabled_bus_keeps_listeners_but_never_calls_them() {
     bus.emit(&1);
     assert_eq!(count.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn a_listener_added_during_an_emit_is_heard_from_the_next_emit() {
+    let bus = EventBus::<u32>::new();
+    let count = Arc::new(AtomicUsize::new(0));
+    let late = bus.clone();
+    let counter = count.clone();
+    bus.listen(move |_| {
+        let counter = counter.clone();
+        late.listen(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+    });
+    bus.emit(&1);
+    assert_eq!(
+        count.load(Ordering::SeqCst),
+        0,
+        "the running emit is unchanged"
+    );
+    bus.emit(&1);
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn call_listener_swallows_a_panic() {
+    let ran = AtomicUsize::new(0);
+    call_listener(|| panic!("listener bug"));
+    call_listener(|| {
+        ran.fetch_add(1, Ordering::SeqCst);
+    });
+    assert_eq!(ran.load(Ordering::SeqCst), 1);
+}

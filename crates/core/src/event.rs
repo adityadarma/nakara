@@ -23,10 +23,23 @@ use std::{
 /// A registered listener of events of type `E`.
 pub type Listener<E> = Arc<dyn Fn(&E) + Send + Sync>;
 
+/// Calls one listener. A panic is logged under `nakara.event` and swallowed,
+/// so a listener never fails the operation that emitted the event. Buses of
+/// the framework crates that cannot use `EventBus` call listeners through it.
+pub fn call_listener(call: impl FnOnce()) {
+    if catch_unwind(AssertUnwindSafe(call)).is_err() {
+        tracing::error!(target: "nakara.event", "event listener panicked");
+    }
+}
+
 /// Listeners of one event type. Clones share the same listeners and the
 /// same enabled flag. A new bus is enabled.
+///
+/// Listeners are added at startup and read on every emit, so the list is an
+/// `Arc` that `emit` shares instead of copying. Adding a listener while an
+/// emit is running copies the list once and leaves that emit unchanged.
 pub struct EventBus<E> {
-    listeners: Arc<RwLock<Vec<Listener<E>>>>,
+    listeners: Arc<RwLock<Arc<Vec<Listener<E>>>>>,
     enabled: Arc<AtomicBool>,
 }
 
@@ -42,10 +55,11 @@ impl<E> EventBus<E> {
     }
 
     pub fn listen_arc(&self, listener: Listener<E>) {
-        self.listeners
+        let mut listeners = self
+            .listeners
             .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .push(listener);
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Arc::make_mut(&mut listeners).push(listener);
     }
 
     /// Turns the bus on or off for every clone of it.
@@ -70,15 +84,14 @@ impl<E> EventBus<E> {
         if !self.is_enabled() {
             return;
         }
-        let listeners = self
-            .listeners
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
-        for listener in listeners {
-            if catch_unwind(AssertUnwindSafe(|| listener(event))).is_err() {
-                tracing::error!(target: "nakara.event", "event listener panicked");
-            }
+        let listeners = Arc::clone(
+            &self
+                .listeners
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        );
+        for listener in listeners.iter() {
+            call_listener(|| listener(event));
         }
     }
 

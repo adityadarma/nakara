@@ -1,7 +1,7 @@
 // Compiled as a child module to retain access to crate-private details.
 use http::{HeaderValue, Request, StatusCode, header, request::Parts};
 use nakara_http::IntoResponse;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 use crate::testing::{Credentials, TestUser, Users};
@@ -354,4 +354,50 @@ async fn events_are_off_unless_the_config_enables_them() {
         .await
         .unwrap();
     assert!(log.lock().unwrap().is_empty());
+}
+
+fn event_manager(events: bool, listeners: Vec<Log>, panics: bool) -> Arc<AuthManager<TestUser>> {
+    let config = AuthConfig::new("api")
+        .provider("users", ProviderConfig::custom())
+        .driver("token", TokenDriverConfig::new())
+        .guard("api", "token", "users")
+        .events(events);
+    let mut builder = AuthManager::<TestUser>::builder(config)
+        .provider("users", Arc::new(Users::default()))
+        .credentials(Arc::new(Credentials::default()));
+    if panics {
+        builder = builder.on(|_| panic!("listener bug"));
+    }
+    for log in listeners {
+        builder = builder.on(move |event| log.lock().unwrap().push(event.guard().to_owned()));
+    }
+    Arc::new(builder.build().unwrap())
+}
+
+#[tokio::test]
+async fn a_panicking_listener_neither_fails_the_login_nor_stops_the_others() {
+    let log = Log::default();
+    let manager = event_manager(true, vec![log.clone()], true);
+    let auth = Auth::new(manager, &mut parts(HeaderMap::new()));
+    auth.attempt("user@example.com", "password", false)
+        .await
+        .unwrap();
+    assert!(!log.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_event_is_built_only_when_events_are_on_and_a_listener_exists() {
+    let built = AtomicUsize::new(0);
+    let build = || {
+        built.fetch_add(1, Ordering::SeqCst);
+        AuthEvent::Failed {
+            guard: "api",
+            uid: "user@example.com",
+        }
+    };
+    event_manager(false, vec![Log::default()], false).emit(build);
+    event_manager(true, Vec::new(), false).emit(build);
+    assert_eq!(built.load(Ordering::SeqCst), 0);
+    event_manager(true, vec![Log::default()], false).emit(build);
+    assert_eq!(built.load(Ordering::SeqCst), 1);
 }

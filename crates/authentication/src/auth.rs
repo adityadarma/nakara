@@ -156,7 +156,7 @@ impl<U: Authenticatable> Auth<U> {
         }
         let user = self.driver().authenticate(&self.parts).await?;
         if let Some(user) = &user {
-            self.manager.emit(&AuthEvent::Authenticated {
+            self.manager.emit(|| AuthEvent::Authenticated {
                 guard: &self.guard,
                 user,
             });
@@ -243,7 +243,7 @@ impl<U: Authenticatable> Auth<U> {
             && let Err(error) = throttler.ensure(&self.guard, uid, client).await
         {
             if let AuthError::TooManyAttempts { retry_after } = &error {
-                self.manager.emit(&AuthEvent::Lockout {
+                self.manager.emit(|| AuthEvent::Lockout {
                     guard: &self.guard,
                     uid,
                     retry_after: *retry_after,
@@ -288,13 +288,13 @@ impl<U: Authenticatable> Auth<U> {
         remember: bool,
     ) -> Result<(U, AuthTicket), AuthError> {
         self.validate_login_request().await?;
-        self.manager.emit(&AuthEvent::Attempting {
+        self.manager.emit(|| AuthEvent::Attempting {
             guard: &self.guard,
             uid,
             remember,
         });
         let Some(user) = self.verify(uid, password).await? else {
-            self.manager.emit(&AuthEvent::Failed {
+            self.manager.emit(|| AuthEvent::Failed {
                 guard: &self.guard,
                 uid,
             });
@@ -311,7 +311,7 @@ impl<U: Authenticatable> Auth<U> {
         self.validate_login_request().await?;
         let ticket = self.driver().login(&self.parts, user, remember).await?;
         self.store(Some(user.clone()));
-        self.manager.emit(&AuthEvent::Login {
+        self.manager.emit(|| AuthEvent::Login {
             guard: &self.guard,
             user,
             remember,
@@ -345,7 +345,7 @@ impl<U: Authenticatable> Auth<U> {
         let user = self.authenticate().await?;
         let ticket = self.driver().logout(&self.parts).await?;
         self.store(None);
-        self.manager.emit(&AuthEvent::Logout {
+        self.manager.emit(|| AuthEvent::Logout {
             guard: &self.guard,
             user: &user,
         });
