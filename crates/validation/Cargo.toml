@@ -12,7 +12,7 @@ categories = ["web-programming"]
 [dependencies]
 validator.workspace=true
 serde = { workspace = true, optional = true }
-nakara-core = { workspace = true, optional = true }
+nakara-core = { workspace = true }
 nakara-http = { workspace = true, optional = true }
 nakara-validation-macros = { workspace = true }
 async-trait = { version = "0.1", optional = true }
@@ -21,8 +21,10 @@ uuid = { workspace = true, optional = true }
 ulid = { workspace = true, optional = true }
 
 [features]
-default = []
-http = ["dep:serde", "dep:nakara-core", "dep:nakara-http", "dep:serde_json"]
+default = ["scaffold"]
+# `make:validation`, which `ValidationProvider` registers.
+scaffold = ["nakara-core/scaffold"]
+http = ["dep:serde", "dep:nakara-http", "dep:serde_json"]
 multipart = ["http"]
 database-rules = ["dep:async-trait", "dep:uuid", "dep:ulid"]
 # Compatibility feature: enables declarative database rules without selecting an ORM.
@@ -31,3 +33,11 @@ database = ["database-rules"]
 [dev-dependencies]
 http.workspace = true
 tokio.workspace=true
+
+# What `nakara new` and `nakara add` copy into an application. Data only: the
+# CLI reads it with `cargo metadata` and never runs code from this package.
+# Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
+[package.metadata.nakara.install]
+provider = { name = "validation", import = "use nakara::validation::ValidationProvider;", entry = "Box::new(ValidationProvider::new())," }
+module = "validations"
+files = [{ stub = "validations/mod.rs", path = "src/validations/mod.rs" }]

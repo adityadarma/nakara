@@ -26,7 +26,7 @@ These ideas shape every part of the framework:
 | `nakara-authentication` | `token`, `session`, and `basic` guards, and the `auth` and `guest` middleware |
 | `nakara-authorization` | `Gate` and `Policy` checks, and the `can`, `abilities`, and `ability` middleware |
 | `nakara-session` | Sessions with `database`, `redis`, `file`, `array`, and encrypted `cookie` drivers, plus CSRF |
-| `nakara-validation` | The `Validate` derive, conditional and file rules, and database rules |
+| `nakara-validation` | The `Validate` derive, conditional and file rules, database rules, and the `make:validation` generator |
 | `nakara-hash` | Argon2id, bcrypt, and scrypt password hashing |
 | `nakara-crypt` | AES-256-GCM encryption with `APP_KEY` |
 | `nakara-events` | `Emitter` and `EventProvider` for application events with async listeners, plus `make:event` and `make:listener` |

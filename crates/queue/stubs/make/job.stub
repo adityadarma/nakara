@@ -10,7 +10,7 @@ impl JobHandler for {{ struct }} {
 
     fn handle<'a>(
         &'a self,
-        payload: serde_json::Value,
+        payload: nakara::core::json::Value,
         _container: &'a Container,
     ) -> JobFuture<'a> {
         Box::pin(async move {

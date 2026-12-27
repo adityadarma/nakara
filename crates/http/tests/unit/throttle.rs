@@ -301,3 +301,46 @@ async fn memory_store_counts_per_key_and_restarts_after_the_window() {
     assert_eq!(store.hit("a", 1).await.unwrap().count, 1);
     assert_eq!(store.hit("b", 60).await.unwrap().count, 2);
 }
+
+/// A limit on the group and a stricter one on a single route.
+struct Stacked;
+
+impl Routes for Stacked {
+    fn routes(&self, router: &mut AppRouter) {
+        router
+            .group("/api", |api| {
+                api.get("/strict", || async { "strict" })
+                    .middleware(Throttle::new(2, 1).name("route").middleware());
+                api.get("/loose", || async { "loose" });
+            })
+            .middleware(Throttle::new(10, 1).name("group").middleware());
+    }
+}
+
+#[tokio::test]
+async fn stacked_limits_report_the_one_closest_to_running_out() {
+    let app = Application::builder().build().await.unwrap();
+    let application = HttpKernel::new(app)
+        .route(Stacked)
+        .into_application()
+        .await
+        .unwrap();
+    let client = Some("10.0.0.1");
+    for remaining in ["1", "0"] {
+        let response = application.handle(request("/api/strict", client)).await;
+        assert_eq!(response.parts.status, StatusCode::OK);
+        assert_eq!(response.parts.headers["x-ratelimit-limit"], "2");
+        assert_eq!(response.parts.headers["x-ratelimit-remaining"], remaining);
+    }
+    let response = application.handle(request("/api/strict", client)).await;
+    assert_eq!(response.parts.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(response.parts.headers["x-ratelimit-limit"], "2");
+    assert_eq!(response.parts.headers["x-ratelimit-remaining"], "0");
+
+    // The group counted all three requests above, so this one leaves 6.
+    let response = application.handle(request("/api/loose", client)).await;
+    assert_eq!(response.parts.status, StatusCode::OK);
+    assert_eq!(response.parts.headers["x-ratelimit-limit"], "10");
+    assert_eq!(response.parts.headers["x-ratelimit-remaining"], "6");
+    application.shutdown();
+}

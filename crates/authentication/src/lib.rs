@@ -47,6 +47,22 @@ pub use provider::{Authenticatable, UserProvider};
 pub use store::{AccessToken, CredentialStore, NewAccessToken, StoreFuture};
 pub use throttle::{ClientAddress, MemoryThrottleStore, ThrottleStore, Throttler};
 
+/// The logged-in user of an [`Auth`], or an early `return Ok(response)` from the
+/// handler: a redirect to the second argument for a guest.
+///
+/// ```ignore
+/// let me = nakara::authentication::user!(auth, "/login");
+/// ```
+#[macro_export]
+macro_rules! user {
+    ($auth:expr, $to:expr) => {
+        match $auth.user_or_redirect($to).await {
+            Ok(user) => user,
+            Err(response) => return Ok(*response),
+        }
+    };
+}
+
 pub mod prelude {
     #[cfg(feature = "session")]
     pub use crate::SessionGuard;

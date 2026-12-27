@@ -25,6 +25,7 @@ nakara = { version = "0.1", default-features = false, features = ["validation", 
 - `ValidJson<T>` with `validation-http`, and `ValidMultipart<T>` with file rules (`file`, `files`) with `validation-multipart`.
 - `unique` and `exists` rules against the database with `validation-database`.
 - A 422 response with the messages of every failing field.
+- `make:validation <name>`, which writes `src/validations/<name>.rs`. `ValidationProvider` registers it.
 
 ## Documentation
 

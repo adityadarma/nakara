@@ -80,7 +80,7 @@ Enable at least one `hash-*` algorithm when you use `hash`.
 | `mail-smtp` | `mail` plus the `smtp` transport |
 | `mail-sendmail` | `mail` plus the `sendmail` transport |
 | `view` | `nakara-view`, MiniJinja templates |
-| `validation` | `nakara-validation`, the `Validate` derive and rules |
+| `validation` | `nakara-validation`, the `Validate` derive and rules, plus `make:validation` |
 
 ## Bridge features
 

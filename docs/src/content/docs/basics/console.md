@@ -37,6 +37,7 @@ In a release build, run the binary directly: `./target/release/blog queue:work`.
 | HTTP | `serve`, `make:module`, `make:controller`, `make:middleware` |
 | Database | `migrate`, `migrate:status`, `migrate:rollback`, `db:seed`, `make:model`, `make:migration`, `make:seeder`, `make:session-table`, `make:cache-table`, `make:queue-table`, `make:access-token-table` |
 | Events | `make:event`, `make:listener` |
+| Validation | `make:validation` |
 | Queue | `queue:work`, `queue:failed`, `queue:retry`, `queue:stats`, `queue:health`, `make:job` |
 | Schedule | `schedule:work`, `schedule:run`, `schedule:list` |
 | Cache | `cache:clear`, `cache:prune` |
@@ -59,6 +60,7 @@ Generators write plain Rust into the application and add the `mod` declarations 
 | `make:model <name>` | A database model |
 | `make:middleware <name>` | `src/middleware/<name>.rs` |
 | `make:provider <name>` | `src/providers/<name>.rs`, registered in `providers::all()` |
+| `make:validation [name]` | A validation struct, in `src/validations/<name>.rs`. See [Validation](/basics/validation/#generating-a-validation). Needs `validation` |
 | `make:job <name>` | A queue job |
 | `make:migration <name>` | A migration file |
 | `make:seeder <name>` | A seeder |
@@ -77,6 +79,8 @@ Rules:
 
 - Inside a module, choose `--single` or `--folder`. `make:model` and `make:listener` are the exceptions. `make:model` always writes `models/<name>.rs`. `make:listener` always writes `<module>/listeners/<name>.rs`, because every listener is a function named `handle`, and refuses `--single`.
 - `--single` and `--folder` without `--module` are an error.
+- `--single` on an existing file appends the new item below the old ones and merges `use` lines. The command fails when that name is already defined in the file. `--force` overwrites the whole file instead.
+- Only `--single` appends. Without it, an existing file always needs `--force`.
 - Without `--module`, the name is required and the file goes to `src/<kinds>/<name>.rs`, for example `src/services/mailer.rs`.
 - `make:middleware` and `make:provider` always write to `src/middleware/` and `src/providers/`; `--module` does not apply.
 - Names are converted to `snake_case` for files and `PascalCase` for types: `make:service PostPublisher` writes `post_publisher.rs` with `struct PostPublisher`.

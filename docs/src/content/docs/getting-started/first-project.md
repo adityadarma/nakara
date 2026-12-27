@@ -146,8 +146,8 @@ pub struct PostsController;
 #[controller("/posts")]
 impl PostsController {
     #[get("/")]
-    async fn index() -> HttpResult<Json<serde_json::Value>> {
-        Ok(Json(serde_json::json!([])))
+    async fn index() -> HttpResult<Json<nakara::core::json::Value>> {
+        Ok(Json(nakara::core::json::json!([])))
     }
 }
 ```
@@ -187,13 +187,13 @@ Add another route by adding a method to the `impl`:
 #[controller("/posts")]
 impl PostsController {
     #[get("/")]
-    async fn index() -> HttpResult<Json<serde_json::Value>> {
-        Ok(Json(serde_json::json!([])))
+    async fn index() -> HttpResult<Json<nakara::core::json::Value>> {
+        Ok(Json(nakara::core::json::json!([])))
     }
 
     #[get("/latest")]
-    async fn latest() -> HttpResult<Json<serde_json::Value>> {
-        Ok(Json(serde_json::json!({ "title": "Hello, Nakara" })))
+    async fn latest() -> HttpResult<Json<nakara::core::json::Value>> {
+        Ok(Json(nakara::core::json::json!({ "title": "Hello, Nakara" })))
     }
 }
 ```

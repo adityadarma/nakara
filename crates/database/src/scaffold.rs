@@ -246,6 +246,7 @@ pub fn make_model(root: &Path, args: &[String]) -> std::result::Result<(), BoxEr
             path: format!("models::{name}"),
             declarations,
             registry_header: "//! Models of this application.\n\n",
+            append: false,
             name,
         }
     };

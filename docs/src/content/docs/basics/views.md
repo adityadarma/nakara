@@ -18,7 +18,7 @@ VIEW_PATH=views
 VIEW_EXTENSION=html
 ```
 
-When the application also serves HTTP, the CLI adds the `view-http` bridge feature. That feature provides the `Html` response type for handlers.
+When the application also serves HTTP, the CLI adds the `view-http` bridge feature. That feature provides the `Html` response type and the `Views` extractor for handlers.
 
 ## Configuration
 
@@ -54,7 +54,7 @@ Inject the `ViewManager` and return `Html`:
 ```rust
 use nakara::prelude::*;
 use nakara::view::{Html, ViewManager};
-use serde_json::json;
+use nakara::core::json::json;
 
 pub struct HomeController;
 
@@ -69,13 +69,63 @@ impl HomeController {
 
 `ViewManager::html` sets `Content-Type: text/html; charset=utf-8`. A render failure becomes a generic 500 response, and the cause is logged.
 
+## Shared data
+
+Most pages need the same values: the current user, the CSRF token, flash messages. Add them once with `ViewProvider::share`, and every page rendered through the `Views` extractor receives them.
+
+`Views` replaces `Inject<ViewManager>` in a handler. `views.response(name, data)` returns a `200` HTML response, and `data` is a JSON object or `()`:
+
+```rust
+use nakara::core::json::json;
+use nakara::prelude::*;
+use nakara::view::Views;
+
+#[get("/")]
+async fn home(views: Views) -> HttpResult<Response> {
+    views.response("home", json!({ "posts": posts }))
+}
+```
+
+For another status, wrap the response: `(StatusCode::UNPROCESSABLE_ENTITY, views.response("form", data)?)`. `views.html(name, data)` returns `Html` when you want the body type itself.
+
+A composer is a function from the request parts and the container to a JSON object. Register it on the provider:
+
+```rust
+use nakara::core::Container;
+use nakara::core::json::json;
+use nakara::http::contract::{FromRequestParts, RequestParts};
+use nakara::session::Session;
+use nakara::view::ComposerFuture;
+
+pub fn shared<'a>(parts: &'a mut RequestParts, container: &'a Container) -> ComposerFuture<'a> {
+    Box::pin(async move {
+        let session = Session::from_request_parts(parts, container).await?;
+        Ok(json!({
+            "csrf": session.token(),
+            "status": session.get::<String>("status"),
+        }))
+    })
+}
+```
+
+```rust
+Box::new(ViewProvider::new().share(shared)),
+```
+
+Rules:
+
+- A composer runs once per request, before the handler, and only for handlers that take `Views`. A composer that fails returns its error as the response.
+- Composers run in the order of `share` calls. A later key replaces an earlier one, and the data a handler passes replaces a shared key of the same name.
+- The shared value and the handler data must be JSON objects. Anything else becomes a generic 500.
+- `View::render`, `View::html`, and `ViewManager::render` have no request, so they do not receive shared data. Use them for jobs, commands, and mail, and pass every value yourself.
+
 ## Rendering without injection
 
 The `View` facade uses the default manager, like `Db` for the database:
 
 ```rust
 use nakara::view::View;
-use serde_json::json;
+use nakara::core::json::json;
 
 let body = View::render("emails.welcome", json!({ "name": "Ana" }))?;
 let exists = View::exists("emails.welcome");
@@ -129,7 +179,7 @@ use nakara::view::{ViewConfig, ViewManager};
 let views = ViewManager::builder(ViewConfig::default())
     .template("greeting", "Hello {{ name }}")
     .build()?;
-assert_eq!(views.render("greeting", serde_json::json!({ "name": "Ana" }))?, "Hello Ana");
+assert_eq!(views.render("greeting", nakara::core::json::json!({ "name": "Ana" }))?, "Hello Ana");
 ```
 
 To use `View` with a container you built by hand, register the scope yourself:

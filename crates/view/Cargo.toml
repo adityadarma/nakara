@@ -10,14 +10,16 @@ keywords = ["view", "template", "minijinja", "framework"]
 categories = ["template-engine", "web-programming"]
 
 [features]
-# `Html` response and `ViewManager::html` for `nakara-http` handlers.
-http = ["dep:nakara-http"]
+# `Html` response, `ViewManager::html`, and the `Views` extractor with shared
+# data (`ViewProvider::share`) for `nakara-http` handlers.
+http = ["dep:nakara-http", "dep:serde_json"]
 
 [dependencies]
 nakara-core.workspace = true
 nakara-http = { workspace = true, optional = true }
 minijinja.workspace = true
 serde.workspace = true
+serde_json = { workspace = true, optional = true }
 tokio.workspace = true
 
 [dev-dependencies]

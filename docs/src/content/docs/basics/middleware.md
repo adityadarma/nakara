@@ -193,7 +193,7 @@ Throttle::per_seconds(100, 10)
 Behavior:
 
 - A request over the limit gets 429 with `Retry-After`.
-- Every response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
+- Every response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. When limits stack, for example a group limit and a stricter limit on one route, the headers show the limit with the fewest requests left.
 - One `Throttle` attached to several routes shares one counter, so a limit on a group limits the group as a whole.
 - The default key is the client address set by the server adapter. A request without a key is not limited.
 - If the store fails, the request goes through and the failure is logged.

@@ -3,13 +3,23 @@ use std::sync::Arc;
 use minijinja::Environment;
 use nakara_core::{FrameworkError, Provider, RegisterContext, Result, TaskScopes};
 
+#[cfg(feature = "http")]
+use crate::views::ViewComposers;
+#[cfg(feature = "http")]
+use crate::{ComposerFuture, ViewComposer};
 use crate::{ViewConfig, ViewConfigurator, ViewManager, ViewScope};
+#[cfg(feature = "http")]
+use nakara_core::Container;
+#[cfg(feature = "http")]
+use nakara_http::contract::RequestParts;
 
 /// Binds `ViewManager` in every execution mode, so jobs and commands can render too.
 #[derive(Default)]
 pub struct ViewProvider {
     dependencies: &'static [&'static str],
     configurators: Vec<ViewConfigurator>,
+    #[cfg(feature = "http")]
+    composers: Vec<ViewComposer>,
 }
 
 impl ViewProvider {
@@ -29,6 +39,36 @@ impl ViewProvider {
         F: Fn(&mut Environment<'static>) + Send + Sync + 'static,
     {
         self.configurators.push(Arc::new(configure));
+        self
+    }
+
+    /// Adds data to every page rendered through `Views`, such as the current
+    /// user or the CSRF token. `composer` runs once per request, before the
+    /// handler, with the request and the container, and returns a JSON object.
+    /// Data a handler passes to `Views::response` wins over a shared key.
+    ///
+    /// ```ignore
+    /// fn shared<'a>(parts: &'a mut RequestParts, container: &'a Container) -> ComposerFuture<'a> {
+    ///     Box::pin(async move {
+    ///         let session = Session::from_request_parts(parts, container).await?;
+    ///         Ok(json!({ "csrf": session.token() }))
+    ///     })
+    /// }
+    ///
+    /// ViewProvider::new().share(shared)
+    /// ```
+    ///
+    /// `View::render` and `ViewManager::render` have no request and do not
+    /// receive shared data.
+    #[cfg(feature = "http")]
+    pub fn share<F>(mut self, composer: F) -> Self
+    where
+        F: for<'a> Fn(&'a mut RequestParts, &'a Container) -> ComposerFuture<'a>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.composers.push(Arc::new(composer));
         self
     }
 }
@@ -58,6 +98,8 @@ impl Provider for ViewProvider {
             .unwrap_or_default()
             .with(ViewScope::new(manager.clone()));
         crate::facade::set_default(manager.clone());
+        #[cfg(feature = "http")]
+        context.bind(ViewComposers(self.composers.clone()));
         context.bind_arc(manager).bind(scopes);
         Ok(())
     }

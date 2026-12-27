@@ -17,6 +17,7 @@ mod json_response;
 mod kernel;
 mod module;
 mod multipart;
+mod redirect;
 mod request;
 #[cfg(feature = "scaffold")]
 mod scaffold;
@@ -39,12 +40,13 @@ pub use dispatch::{
 pub use error::{HttpError, HttpResult};
 pub use event::{HttpEvent, RequestInfo};
 pub use inject::Inject;
-pub use kernel::{HttpApplication, HttpKernel, ServerConfig};
 pub use json_response::JsonResponse;
+pub use kernel::{HttpApplication, HttpKernel, ServerConfig};
 pub use module::{AppRouter, HttpMiddleware, Next, Routes};
 pub use multipart::{MultipartData, MultipartError, UploadedFile, multipart_data};
 pub use nakara_core::{CorrelationId, Provider};
 pub use nakara_http_macros::controller;
+pub use redirect::redirect;
 pub use request::{REQUEST_EVENTS, REQUEST_ID_HEADER};
 pub use throttle::{Hit, MemoryThrottleStore, Throttle, ThrottleFuture, ThrottleStore, throttle};
 

@@ -129,7 +129,7 @@ impl JobHandler for SendWelcomeEmail {
 
     fn handle<'a>(
         &'a self,
-        payload: serde_json::Value,
+        payload: nakara::core::json::Value,
         _container: &'a Container,
     ) -> JobFuture<'a> {
         Box::pin(async move {
@@ -146,7 +146,7 @@ impl JobHandler for SendWelcomeEmail {
 use nakara::mail::{MailManager, MailMessage};
 use nakara::queue::JobError;
 
-fn handle<'a>(&'a self, payload: serde_json::Value, container: &'a Container) -> JobFuture<'a> {
+fn handle<'a>(&'a self, payload: nakara::core::json::Value, container: &'a Container) -> JobFuture<'a> {
     Box::pin(async move {
         let to = payload["email"]
             .as_str()
@@ -192,7 +192,7 @@ Only the code and message are stored, logged, and shown by `queue:failed`. Attac
 ```rust
 use nakara::http::{HttpError, HttpResult, Inject};
 use nakara::queue::QueueManager;
-use serde_json::json;
+use nakara::core::json::json;
 
 async fn register(Inject(queue): Inject<QueueManager>) -> HttpResult<&'static str> {
     queue

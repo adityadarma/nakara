@@ -11,7 +11,7 @@ description: Validate JSON and multipart request bodies, uploaded files, and dat
 nakara add validation
 ```
 
-`validation` has no config file or provider. The CLI adds the bridge features that connect it to the other features you have:
+`validation` has no config file. It adds `ValidationProvider` to `src/providers/mod.rs`, which only registers `make:validation`, and writes `src/validations/mod.rs`. The CLI also adds the bridge features that connect it to the other features you have:
 
 | Feature | Adds | Turned on when |
 | --- | --- | --- |
@@ -19,6 +19,28 @@ nakara add validation
 | `validation-http` | The `ValidJson<T>` extractor | `validation` and `http` are on |
 | `validation-multipart` | The `ValidMultipart<T>` extractor and file rules | `validation` and `http` are on |
 | `validation-database` | `unique` and `exists` rules | `validation` and `database` are on |
+
+## Generating a validation
+
+```bash
+cargo run -- make:validation StorePost
+```
+
+This writes `src/validations/store_post.rs` with a `StorePost` struct that derives `Deserialize` and `Validate`, and declares it in `src/validations/mod.rs`. Keep one struct per file there, make its fields `pub`, and import it in the controller:
+
+```rust
+use crate::validations::store_post::StorePost;
+```
+
+Inside a module, choose where the file goes with `--single` or `--folder`. Create the module first with `make:module <module>`:
+
+| Command | File |
+| --- | --- |
+| `make:validation --module blog --single` | `src/modules/blog/validation.rs`, with a struct named after the module |
+| `make:validation StorePost --module blog --single` | The same file, with a struct named `StorePost`. When the file exists, the struct goes below the existing ones |
+| `make:validation StorePost --module blog --folder` | `src/modules/blog/validations/store_post.rs` |
+
+The module declares the file with a private `mod`, so controllers of the same module reach it as `super::validations::store_post::StorePost`. `--single` fails when the file already defines the same struct, and `--force` replaces the whole file. `--dry-run` only reports.
 
 ## Validating JSON
 

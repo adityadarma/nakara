@@ -229,8 +229,18 @@ impl Throttle {
         response
     }
 
+    /// Sets the rate limit headers. Limits stack, and the innermost runs
+    /// first, so a header already on the response is kept when it has fewer
+    /// requests left: the client sees the limit it will hit first.
     fn report(response: &mut HttpResponse, limit: u64, remaining: u64) {
         let headers = response.headers_mut();
+        let reported = headers
+            .get("x-ratelimit-remaining")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok());
+        if reported.is_some_and(|reported| reported <= remaining) {
+            return;
+        }
         headers.insert(
             HeaderName::from_static("x-ratelimit-limit"),
             HeaderValue::from(limit),

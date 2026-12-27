@@ -258,7 +258,7 @@ Jobs and scheduled tasks have no request, so there is no `Authz` and no `auth`. 
 ```rust
 use nakara::authorization::Gate;
 
-fn handle<'a>(&'a self, payload: serde_json::Value, container: &'a Container) -> JobFuture<'a> {
+fn handle<'a>(&'a self, payload: nakara::core::json::Value, container: &'a Container) -> JobFuture<'a> {
     Box::pin(async move {
         let gate = container.resolve::<Gate<User>>().map_err(|error| {
             JobError::new("gate_unavailable", "gate is not bound").with_source(error)

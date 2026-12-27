@@ -26,6 +26,26 @@ use validator::{ValidationErrors, ValidationErrorsKind};
 
 pub use validator::{self, Validate as ValidatorValidate};
 
+mod module;
+#[cfg(feature = "scaffold")]
+mod scaffold;
+
+pub use module::ValidationProvider;
+
+/// One `field: message` line per failed rule of a `validator` check, sorted.
+/// A rule without a custom message falls back to its code.
+pub fn messages(errors: &validator::ValidationErrors) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (field, items) in errors.field_errors() {
+        for item in items {
+            let message = item.message.as_deref().unwrap_or(item.code.as_ref());
+            lines.push(format!("{field}: {message}"));
+        }
+    }
+    lines.sort();
+    lines
+}
+
 /// Parses and validates JSON with a consistent rejection shape.
 #[cfg(feature = "http")]
 pub struct ValidJson<T>(pub T);

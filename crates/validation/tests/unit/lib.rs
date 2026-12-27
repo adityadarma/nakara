@@ -450,3 +450,20 @@ async fn json_extractor_resolves_database_adapter_automatically() {
     assert!(result.is_ok());
     assert_eq!(*ignores.lock().unwrap(), vec![None]);
 }
+
+#[test]
+fn messages_lists_sorted_field_lines_with_a_code_fallback() {
+    #[derive(Validate)]
+    struct Signup {
+        #[validate(length(min = 2, message = "is too short"))]
+        name: String,
+        #[validate(email)]
+        email: String,
+    }
+    let errors = ValidatorValidate::validate(&Signup {
+        name: "a".into(),
+        email: "nope".into(),
+    })
+    .unwrap_err();
+    assert_eq!(messages(&errors), ["email: email", "name: is too short"]);
+}

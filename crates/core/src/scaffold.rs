@@ -116,6 +116,9 @@ pub struct Target {
     pub declarations: Vec<(PathBuf, String)>,
     /// Initial contents of a registry file that does not exist yet.
     pub registry_header: &'static str,
+    /// The file may hold several items, as with `--single`: when it exists,
+    /// `write` adds the new items below the old ones instead of failing.
+    pub append: bool,
 }
 
 /// Decides where a file goes. `src` is the application's `src/` directory.
@@ -149,6 +152,7 @@ pub fn target(src: &Path, kind: Kind, request: &Request, name: Option<&str>) -> 
             path: format!("crate::{plural}::{name}"),
             declarations,
             registry_header: "",
+            append: false,
             name,
         });
     };
@@ -173,6 +177,7 @@ pub fn target(src: &Path, kind: Kind, request: &Request, name: Option<&str>) -> 
                 path: singular.to_owned(),
                 declarations: vec![(dir.join("mod.rs"), format!("mod {singular};"))],
                 registry_header: "",
+                append: true,
                 name,
             })
         }
@@ -189,6 +194,7 @@ pub fn target(src: &Path, kind: Kind, request: &Request, name: Option<&str>) -> 
                     (dir.join(plural).join("mod.rs"), format!("pub mod {name};")),
                 ],
                 registry_header: "",
+                append: false,
                 name,
             })
         }
@@ -196,15 +202,31 @@ pub fn target(src: &Path, kind: Kind, request: &Request, name: Option<&str>) -> 
 }
 
 /// Writes `source` to the target file and adds its declarations. An existing
-/// file is kept unless `force` is set. With `dry_run`, only reports.
+/// file is kept unless `force` is set. A target that allows `append` (the
+/// `--single` layout) gets the new items below the old ones instead, and
+/// fails only when one of them is already defined there. With `dry_run`,
+/// only reports.
 pub fn write(target: &Target, source: &str, force: bool, dry_run: bool) -> Result<()> {
     let exists = target.file.exists();
-    if exists && !force {
+    let appending = exists && !force && target.append;
+    if exists && !force && !appending {
         return fail(format!(
             "{} already exists; use --force to overwrite it",
             target.file.display()
         ));
     }
+    let original = if appending {
+        Some(
+            fs::read_to_string(&target.file)
+                .map_err(|error| format!("read {}: {error}", target.file.display()))?,
+        )
+    } else {
+        None
+    };
+    let contents = match &original {
+        Some(existing) => append(&target.file, existing, source)?,
+        None => source.to_owned(),
+    };
     let mut updates = Vec::new();
     for (registry, declaration) in &target.declarations {
         let contents = if registry.exists() {
@@ -219,7 +241,13 @@ pub fn write(target: &Target, source: &str, force: bool, dry_run: bool) -> Resul
     }
 
     if dry_run {
-        let action = if exists { "overwrite" } else { "create" };
+        let action = if appending {
+            "append to"
+        } else if exists {
+            "overwrite"
+        } else {
+            "create"
+        };
         println!("would {action} {}", target.file.display());
         for (registry, _, declaration) in &updates {
             println!("would add `{declaration}` to {}", registry.display());
@@ -231,12 +259,18 @@ pub fn write(target: &Target, source: &str, force: bool, dry_run: bool) -> Resul
         fs::create_dir_all(parent)
             .map_err(|error| format!("create {}: {error}", parent.display()))?;
     }
-    fs::write(&target.file, source)
+    fs::write(&target.file, &contents)
         .map_err(|error| format!("write {}: {error}", target.file.display()))?;
     for (registry, updated, declaration) in updates {
         if let Err(error) = fs::write(registry, updated) {
-            if !exists {
-                let _ = fs::remove_file(&target.file);
+            match &original {
+                Some(existing) => {
+                    let _ = fs::write(&target.file, existing);
+                }
+                None if !exists => {
+                    let _ = fs::remove_file(&target.file);
+                }
+                None => {}
             }
             return fail(format!(
                 "add `{declaration}` to {}: {error}",
@@ -245,12 +279,114 @@ pub fn write(target: &Target, source: &str, force: bool, dry_run: bool) -> Resul
         }
         println!("Added `{declaration}` to {}.", registry.display());
     }
-    println!(
-        "{} {}.",
-        if exists { "Overwrote" } else { "Created" },
-        target.file.display()
-    );
+    let action = if appending {
+        "Appended to"
+    } else if exists {
+        "Overwrote"
+    } else {
+        "Created"
+    };
+    println!("{action} {}.", target.file.display());
     Ok(())
+}
+
+/// The existing file with the items of `source` below them. A `use` line the
+/// file already has is dropped, and the other `use` lines join its `use`
+/// block. Fails when the file already defines a top-level item of `source`,
+/// such as the same struct, so a repeated command cannot write it twice.
+fn append(file: &Path, existing: &str, source: &str) -> Result<String> {
+    let defined = top_level_items(existing);
+    if let Some(name) = top_level_items(source)
+        .into_iter()
+        .find(|name| defined.contains(name))
+    {
+        return fail(format!(
+            "{} already defines `{name}`; use --force to overwrite the file",
+            file.display()
+        ));
+    }
+    let have: Vec<&str> = existing.lines().map(str::trim_end).collect();
+    let (mut uses, mut body) = (Vec::new(), Vec::new());
+    for line in source.lines() {
+        if is_use(line) {
+            if !have.contains(&line.trim_end()) && !uses.contains(&line) {
+                uses.push(line);
+            }
+        } else {
+            body.push(line);
+        }
+    }
+    while body.first().is_some_and(|line| line.trim().is_empty()) {
+        body.remove(0);
+    }
+    while body.last().is_some_and(|line| line.trim().is_empty()) {
+        body.pop();
+    }
+
+    let mut lines: Vec<&str> = existing.lines().collect();
+    if !uses.is_empty() {
+        let has_uses = lines.iter().any(|line| line.starts_with("use "));
+        let at = use_insert_point(&lines);
+        let mut inserted = uses;
+        if !has_uses {
+            inserted.push("");
+        }
+        lines.splice(at..at, inserted);
+    }
+    let head = lines.join("\n");
+    Ok(format!("{}\n\n{}\n", head.trim_end(), body.join("\n")))
+}
+
+fn is_use(line: &str) -> bool {
+    line.starts_with("use ") && line.trim_end().ends_with(';')
+}
+
+/// Where new `use` lines go: after the last `use` statement, else after the
+/// leading `//!` documentation and the blank lines below it.
+fn use_insert_point(lines: &[&str]) -> usize {
+    if let Some(last) = lines.iter().rposition(|line| line.starts_with("use ")) {
+        let mut end = last;
+        while end + 1 < lines.len() && !lines[end].trim_end().ends_with(';') {
+            end += 1;
+        }
+        return end + 1;
+    }
+    let docs = lines
+        .iter()
+        .take_while(|line| line.starts_with("//!"))
+        .count();
+    docs + lines[docs..]
+        .iter()
+        .take_while(|line| line.trim().is_empty())
+        .count()
+}
+
+/// Names of the items declared at the top level of `text`: structs, enums,
+/// traits, functions, types, and constants, public or not. Indented lines,
+/// such as methods inside an `impl`, are not top level.
+fn top_level_items(text: &str) -> Vec<String> {
+    const KEYWORDS: [&str; 7] = [
+        "struct ",
+        "enum ",
+        "trait ",
+        "async fn ",
+        "fn ",
+        "type ",
+        "const ",
+    ];
+    text.lines()
+        .filter_map(|line| {
+            let line = line.strip_prefix("pub ").unwrap_or(line);
+            let rest = KEYWORDS
+                .iter()
+                .find_map(|keyword| line.strip_prefix(keyword))?;
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            (!name.is_empty()).then_some(name)
+        })
+        .collect()
 }
 
 /// Application root: the current directory, which must hold `Cargo.toml` and

@@ -1,0 +1,8 @@
+use nakara::validation::Validate;
+use serde::Deserialize;
+
+#[derive(Deserialize, Validate)]
+pub struct {{ struct }} {
+    // #[validate(length(min = 3, max = 120, message = "must have 3 to 120 characters"))]
+    // pub title: String,
+}

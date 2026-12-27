@@ -200,7 +200,18 @@ async fn logout() -> Response {
 }
 ```
 
-Use `303 See Other` after a form post and `302 Found` or `307 Temporary Redirect` otherwise. For a dynamic location, build the value with `HeaderValue::from_str(&url)` and handle its error.
+For the common `303 See Other` after a form post, use `redirect`:
+
+```rust
+use nakara::http::{Response, redirect};
+
+#[post("/logout")]
+async fn logout() -> Response {
+    redirect("/login")
+}
+```
+
+A location that is not a valid header value becomes a generic 500. Use `302 Found` or `307 Temporary Redirect` with the manual form above. For a dynamic location in that form, build the value with `HeaderValue::from_str(&url)` and handle its error.
 
 ## Errors
 
@@ -228,17 +239,6 @@ Return `HttpError` from a handler, usually through `HttpResult<T>` and `?`. Ever
 { "message": "validation failed", "errors": { "title": ["title is required"] } }
 ```
 
-### Internal errors
-
-`HttpError::internal(error)` turns any `Display` error into a 500. The client only sees `{"error":{"message":"internal server error"}}`. The cause is redacted and logged at `error` with the request's correlation ID, so you can find it from the `x-request-id` response header.
-
-```rust
-#[get("/{id}")]
-async fn show(Path(id): Path<i64>) -> HttpResult<Json<Todo>> {
-    let todo = Todo::find(id)
-        .await
-        .map_err(HttpError::internal)?
-        .ok_or_else(|| HttpError::not_found("todo not found"))?;
 ### Errors converted by `?`
 
 A handler that returns `HttpResult<T>` does not build these errors by hand. `?` converts the error of a package into the `HttpError` of its kind, and the framework writes the response:
@@ -262,6 +262,17 @@ async fn show(Path(id): Path<i64>) -> HttpResult<JsonResponse> {
 }
 ```
 
+### Internal errors
+
+`HttpError::internal(error)` turns any `Display` error into a 500. The client only sees `{"error":{"message":"internal server error"}}`. The cause is redacted and logged at `error` with the request's correlation ID, so you can find it from the `x-request-id` response header.
+
+```rust
+#[get("/{id}")]
+async fn show(Path(id): Path<i64>) -> HttpResult<Json<Todo>> {
+    let todo = Todo::find(id)
+        .await
+        .map_err(HttpError::internal)?
+        .ok_or_else(|| HttpError::not_found("todo not found"))?;
     Ok(Json(todo))
 }
 ```

@@ -72,8 +72,8 @@ pub struct PostsController;
 #[controller("/posts")]
 impl PostsController {
     #[get("/")]
-    async fn index() -> HttpResult<Json<serde_json::Value>> {
-        Ok(Json(serde_json::json!([])))
+    async fn index() -> HttpResult<Json<nakara::core::json::Value>> {
+        Ok(Json(nakara::core::json::json!([])))
     }
 }
 ```

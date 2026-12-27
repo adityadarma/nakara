@@ -123,10 +123,12 @@ fn existing_files_are_kept_unless_forced_and_dry_run_writes_nothing() {
     );
 
     run(&MAKE_SERVICE, &root, &single).unwrap();
-    fs::write(&file, "// edited\n").unwrap();
+    let edited = fs::read_to_string(&file).unwrap() + "\n// edited\n";
+    fs::write(&file, &edited).unwrap();
     let error = run(&MAKE_SERVICE, &root, &single).unwrap_err().to_string();
+    assert!(error.contains("already defines `BlogService`"), "{error}");
     assert!(error.contains("--force"), "{error}");
-    assert_eq!(fs::read_to_string(&file).unwrap(), "// edited\n");
+    assert_eq!(fs::read_to_string(&file).unwrap(), edited);
 
     run(&MAKE_SERVICE, &root, &[&single[..], &["--force"]].concat()).unwrap();
     assert!(
@@ -142,6 +144,91 @@ fn existing_files_are_kept_unless_forced_and_dry_run_writes_nothing() {
         1
     );
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_second_single_item_goes_below_the_first() {
+    let root = application("append");
+    let file = root.join("src/modules/blog/service.rs");
+    run(&MAKE_SERVICE, &root, &["--module", "blog", "--single"]).unwrap();
+    run(
+        &MAKE_SERVICE,
+        &root,
+        &["Mailer", "--module", "blog", "--single"],
+    )
+    .unwrap();
+    let source = fs::read_to_string(&file).unwrap();
+    let first = source.find("pub struct BlogService;").unwrap();
+    let second = source.find("pub struct MailerService;").unwrap();
+    assert!(first < second, "{source}");
+    assert!(source.ends_with("}\n"), "{source}");
+    assert_eq!(
+        source.matches("pub fn new() -> Self").count(),
+        2,
+        "{source}"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("src/modules/blog/mod.rs"))
+            .unwrap()
+            .matches("mod service;")
+            .count(),
+        1
+    );
+
+    let error = run(
+        &MAKE_SERVICE,
+        &root,
+        &["Mailer", "--module", "blog", "--single"],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("already defines `MailerService`"), "{error}");
+    assert_eq!(fs::read_to_string(&file).unwrap(), source);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn appending_merges_use_lines_and_dry_run_writes_nothing() {
+    let root = application("append-use");
+    let file = root.join("src/modules/blog/thing.rs");
+    let target = Target {
+        file: file.clone(),
+        name: "thing".to_owned(),
+        type_name: "Thing".to_owned(),
+        path: "thing".to_owned(),
+        declarations: Vec::new(),
+        registry_header: "",
+        append: true,
+    };
+    let first = "use std::sync::Arc;\n\npub struct One(Arc<u8>);\n";
+    let second = "use std::collections::HashMap;\nuse std::sync::Arc;\n\n/// Two.\npub struct Two(Arc<u8>, HashMap<u8, u8>);\n";
+    write(&target, first, false, false).unwrap();
+
+    write(&target, second, false, true).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), first);
+
+    write(&target, second, false, false).unwrap();
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "use std::sync::Arc;\nuse std::collections::HashMap;\n\npub struct One(Arc<u8>);\n\n/// Two.\npub struct Two(Arc<u8>, HashMap<u8, u8>);\n"
+    );
+
+    let without_append = Target {
+        append: false,
+        ..target
+    };
+    let error = write(&without_append, second, false, false)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("--force"), "{error}");
+    assert!(!error.contains("already defines"), "{error}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn top_level_items_ignore_methods_and_comments() {
+    let text = "/// `struct Fake`\npub struct A;\nenum B {}\npub async fn run() {}\nfn helper() {}\nimpl A {\n    pub fn new() -> Self { A }\n}\nconst MAX: u8 = 1;\n";
+    assert_eq!(top_level_items(text), ["A", "B", "run", "helper", "MAX"]);
 }
 
 #[test]

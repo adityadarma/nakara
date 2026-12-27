@@ -401,3 +401,19 @@ fn an_event_is_built_only_when_events_are_on_and_a_listener_exists() {
     event_manager(true, vec![Log::default()], false).emit(build);
     assert_eq!(built.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn user_or_redirect_sends_guests_to_the_login_page() {
+    let (manager, _, _) = setup();
+    let guest = Auth::new(manager.clone(), &mut parts(HeaderMap::new()));
+    let response = guest.user_or_redirect("/login").await.unwrap_err();
+    assert_eq!(response.parts.status, StatusCode::SEE_OTHER);
+    assert_eq!(response.parts.headers[header::LOCATION], "/login");
+
+    let (_, ticket) = guest
+        .attempt("user@example.com", "password", false)
+        .await
+        .unwrap();
+    let member = Auth::new(manager, &mut parts(ticket.client_headers()));
+    assert_eq!(member.user_or_redirect("/login").await.unwrap().id, 1);
+}

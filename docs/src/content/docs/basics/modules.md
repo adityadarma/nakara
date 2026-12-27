@@ -36,6 +36,7 @@ Rules:
 
 - Inside a module, `--single` or `--folder` is required. `make:model` and `make:listener` are the exceptions: `make:model` always writes `models/<name>.rs`, and `make:listener` always writes `<module>/listeners/<name>.rs`, one file per listener, and refuses `--single`.
 - `--single` uses the module name when you leave out the name. `--folder` needs a name.
+- `--single` on a file that already exists adds the new item below the existing ones, merging its `use` lines. It fails only when the file already defines the same name; `--force` then replaces the whole file.
 - The module must exist first; otherwise the generator asks you to run `make:module`.
 - `--single` and `--folder` only apply with `--module`.
 - `--force` overwrites an existing file. `--dry-run` writes nothing.

@@ -148,6 +148,17 @@ impl<U: Authenticatable> Auth<U> {
         self.cached().is_some()
     }
 
+    /// The authenticated user, or the response to return from the handler: a
+    /// `303` redirect to `to` for a guest, the error response when the check fails.
+    /// The [`user!`](crate::user) macro returns that response for you.
+    pub async fn user_or_redirect(&self, to: &str) -> Result<U, Box<nakara_http::Response>> {
+        match self.user().await {
+            Ok(Some(user)) => Ok(user),
+            Ok(None) => Err(Box::new(nakara_http::redirect(to))),
+            Err(error) => Err(Box::new(nakara_http::IntoResponse::into_response(error))),
+        }
+    }
+
     /// The authenticated user, or `None` for a guest. Checked once per
     /// request and guard; later calls return the cached result.
     pub async fn user(&self) -> Result<Option<U>, AuthError> {

@@ -63,7 +63,6 @@ tokio = { version = "1", features = ["full"] }
 anyhow = "1"
 # Job payloads and JSON responses use serde types.
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 ```
 
 - `[package.metadata.nakara] profile` records the profile. `nakara remove` reads it to switch `src/kernel.rs` to the `console` profile when you remove the package that provides the current one.
@@ -227,6 +226,7 @@ Without `--module`, generators write to a folder named after the kind. The first
 | `make:provider audit_trail` | `src/providers/audit_trail.rs` |
 | `make:event UserRegistered` | `src/events/user_registered.rs` |
 | `make:listener SendWelcomeEmail UserRegistered` | `src/listeners/send_welcome_email.rs` |
+| `make:validation StorePost` | `src/validations/store_post.rs` |
 
 `make:listener` also registers the listener in `src/listeners/mod.rs`. Both folders need the `events` feature. See [Application events](/digging-deeper/events/#application-events).
 

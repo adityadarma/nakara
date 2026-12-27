@@ -124,6 +124,7 @@ fn make_module(src: &Path, args: &[String]) -> CommandResult {
         path: name.clone(),
         declarations: vec![(index, format!("pub mod {name};"))],
         registry_header: "",
+        append: false,
     };
     let source = scaffold::fill(MODULE_STUB, &[("name", &name)]);
     scaffold::write(&target, &source, false, dry_run)?;
