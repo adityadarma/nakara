@@ -127,7 +127,7 @@ fn a_listener_needs_the_registry_and_its_marker() {
 }
 
 #[test]
-fn a_listener_in_a_module_is_written_but_not_registered() {
+fn a_listener_in_a_module_gets_its_own_file_and_is_registered() {
     let root = application("module");
     let module = root.join("src/modules/blog");
     fs::create_dir_all(&module).unwrap();
@@ -135,13 +135,53 @@ fn a_listener_in_a_module_is_written_but_not_registered() {
     run(
         &MAKE_LISTENER,
         &root,
-        &["Notify", "PostPublished", "--module", "blog", "--folder"],
+        &["Notify", "PostPublished", "--module", "blog"],
     )
     .unwrap();
     assert!(module.join("listeners/notify.rs").is_file());
     let declared = fs::read_to_string(module.join("mod.rs")).unwrap();
     assert!(declared.contains("pub mod listeners;"), "{declared}");
+    let listeners = fs::read_to_string(module.join("listeners/mod.rs")).unwrap();
+    assert!(listeners.contains("pub mod notify;"), "{listeners}");
+    let registry = read(&root, "src/listeners/mod.rs");
+    assert!(
+        registry.contains("emitter.on(crate::modules::blog::listeners::notify::handle);"),
+        "{registry}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_listener_in_a_module_refuses_single() {
+    let root = application("module-single");
+    let module = root.join("src/modules/blog");
+    fs::create_dir_all(&module).unwrap();
+    fs::write(module.join("mod.rs"), "").unwrap();
+    let error = run(
+        &MAKE_LISTENER,
+        &root,
+        &["Notify", "--module", "blog", "--single"],
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("--single"), "{error}");
+    assert!(!module.join("listeners").exists());
     assert_eq!(read(&root, "src/listeners/mod.rs"), REGISTRY);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_event_in_a_module_still_takes_a_layout() {
+    let root = application("event-module");
+    let module = root.join("src/modules/blog");
+    fs::create_dir_all(&module).unwrap();
+    fs::write(module.join("mod.rs"), "").unwrap();
+    run(
+        &MAKE_EVENT,
+        &root,
+        &["PostPublished", "--module", "blog", "--single"],
+    )
+    .unwrap();
+    assert!(module.join("event.rs").is_file());
     fs::remove_dir_all(root).unwrap();
 }
 

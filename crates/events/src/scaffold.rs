@@ -9,7 +9,7 @@ use std::{fs, path::Path};
 use nakara_core::{
     Command, CommandContext, CommandFuture, CommandResult, ExecutionMode,
     scaffold::{
-        Kind, Request, application_root, fill, pascal, snake, target, validate_name, write,
+        Kind, Layout, Request, application_root, fill, pascal, snake, target, validate_name, write,
     },
 };
 
@@ -46,7 +46,7 @@ const MAKE_EVENT: Generate = Generate {
 
 const MAKE_LISTENER: Generate = Generate {
     name: "make:listener",
-    description: "Create and register a listener: make:listener [name] [event-type] [--module <module> --single|--folder]",
+    description: "Create and register a listener: make:listener [name] [event-type] [--module <module>]",
     kind: LISTENER,
     stub: include_str!("../stubs/make/listener.stub"),
     event_argument: true,
@@ -59,7 +59,17 @@ pub(crate) fn commands() -> Vec<Box<dyn Command>> {
 
 impl Generate {
     fn generate(&self, src: &Path, args: &[String]) -> CommandResult {
-        let request = Request::parse(args)?;
+        let mut request = Request::parse(args)?;
+        if self.registers && request.module.is_some() {
+            if request.layout == Some(Layout::Single) {
+                return Err(format!(
+                    "{} writes one file per listener; drop `--single`",
+                    self.name
+                )
+                .into());
+            }
+            request.layout = Some(Layout::Folder);
+        }
         let (name, event) = match (request.args.as_slice(), self.event_argument) {
             ([], _) => (None, None),
             ([name], _) => (Some(name.as_str()), None),
@@ -70,8 +80,13 @@ impl Generate {
                 } else {
                     ""
                 };
+                let layout = if self.registers {
+                    ""
+                } else {
+                    " --single|--folder"
+                };
                 return Err(format!(
-                    "usage: {} [name]{event} [--module <module> --single|--folder] [--force] [--dry-run]",
+                    "usage: {} [name]{event} [--module <module>{layout}] [--force] [--dry-run]",
                     self.name
                 )
                 .into());
@@ -90,8 +105,7 @@ impl Generate {
             }
         }
         let registry = src.join("listeners/mod.rs");
-        let in_registry = self.registers && request.module.is_none();
-        if in_registry {
+        if self.registers {
             check_registry(&registry)?;
         }
         let mut target = target(src, self.kind, &request, name)?;
@@ -121,25 +135,19 @@ impl Generate {
         if !self.registers {
             return Ok(());
         }
-        if let Some(module) = &request.module {
-            println!(
-                "Not registered: the listener lives in module `{module}`. Add `emitter.on(crate::modules::{module}::{}::handle);` to `register` in {} by hand.",
-                target.path,
-                registry.display()
-            );
-            return Ok(());
-        }
-        let entry = format!("emitter.on({}::handle);", target.name);
+        let entry = match &request.module {
+            Some(module) => format!(
+                "emitter.on(crate::modules::{module}::{}::handle);",
+                target.path
+            ),
+            None => format!("emitter.on({}::handle);", target.name),
+        };
         if request.dry_run {
             println!("would add `{entry}` to {}", registry.display());
             return Ok(());
         }
         add_entry(&registry, &entry)?;
-        println!(
-            "Registered {}::handle in {}.",
-            target.name,
-            registry.display()
-        );
+        println!("Registered `{entry}` in {}.", registry.display());
         Ok(())
     }
 }

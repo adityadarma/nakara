@@ -34,7 +34,7 @@ cargo run -- make:model post_comment --module blog               # modules/blog/
 
 Rules:
 
-- Inside a module, `--single` or `--folder` is required. `make:model` is the exception: it always writes `models/<name>.rs`.
+- Inside a module, `--single` or `--folder` is required. `make:model` and `make:listener` are the exceptions: `make:model` always writes `models/<name>.rs`, and `make:listener` always writes `<module>/listeners/<name>.rs`, one file per listener, and refuses `--single`.
 - `--single` uses the module name when you leave out the name. `--folder` needs a name.
 - The module must exist first; otherwise the generator asks you to run `make:module`.
 - `--single` and `--folder` only apply with `--module`.

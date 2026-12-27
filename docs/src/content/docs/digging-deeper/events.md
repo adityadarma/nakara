@@ -156,7 +156,7 @@ Two limits to know:
 
 - Events emitted before `boot`, for example by another provider's `init` or `register`, are not heard by these listeners.
 - `make:event` and `make:listener` refuse to run when `src/events.rs` or `src/listeners.rs` exists, because the generator needs a folder with `mod.rs`. Move the file to `src/events/mod.rs` first.
-- `make:listener --module blog` writes the file into the module and does not register it, because the registry lives in `src/listeners/`. The command prints the line to add to `register`.
+- `make:listener --module blog` writes `src/modules/blog/listeners/<name>.rs`, one file per listener, and registers `crate::modules::blog::listeners::<name>::handle` in `src/listeners/mod.rs`. Do not pass `--single`; the command refuses it. `make:event` still takes `--single` or `--folder` in a module.
 
 For a small application you can skip the registry and list listeners on the provider, `EventProvider::new().on(crate::listeners::send_welcome_email::handle)`. Those run before the ones from `register`.
 

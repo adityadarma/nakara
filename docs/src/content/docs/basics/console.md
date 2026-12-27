@@ -55,7 +55,7 @@ Generators write plain Rust into the application and add the `mod` declarations 
 | `make:controller [name]` | A controller, registered in `controllers::routes()`, or in `modules::routes()` with `--module` |
 | `make:service [name]` | A service struct |
 | `make:event [name]` | An event struct, in `src/events/<name>.rs`. Needs `events` |
-| `make:listener [name] [event-type]` | A listener function, in `src/listeners/<name>.rs`, registered in `src/listeners/mod.rs`. See [Events](/digging-deeper/events/#application-events). Needs `events` |
+| `make:listener [name] [event-type]` | A listener function, in `src/listeners/<name>.rs` (`src/modules/<module>/listeners/<name>.rs` with `--module`), registered in `src/listeners/mod.rs`. See [Events](/digging-deeper/events/#application-events). Needs `events` |
 | `make:model <name>` | A database model |
 | `make:middleware <name>` | `src/middleware/<name>.rs` |
 | `make:provider <name>` | `src/providers/<name>.rs`, registered in `providers::all()` |
@@ -75,7 +75,7 @@ Generators write plain Rust into the application and add the `mod` declarations 
 
 Rules:
 
-- Inside a module, choose `--single` or `--folder`. `make:model` is the exception and always writes `models/<name>.rs`.
+- Inside a module, choose `--single` or `--folder`. `make:model` and `make:listener` are the exceptions. `make:model` always writes `models/<name>.rs`. `make:listener` always writes `<module>/listeners/<name>.rs`, because every listener is a function named `handle`, and refuses `--single`.
 - `--single` and `--folder` without `--module` are an error.
 - Without `--module`, the name is required and the file goes to `src/<kinds>/<name>.rs`, for example `src/services/mailer.rs`.
 - `make:middleware` and `make:provider` always write to `src/middleware/` and `src/providers/`; `--module` does not apply.
