@@ -50,3 +50,32 @@ fn not_null_messages_name_the_column() {
     );
     assert_eq!(parse_not_null("unrelated"), None);
 }
+
+#[cfg(feature = "http")]
+#[test]
+fn converts_to_the_http_error_of_its_kind() {
+    use nakara_http::HttpError;
+
+    let missing = HttpError::from(DatabaseError::NotFound("users".into()));
+    assert!(matches!(&missing, HttpError::NotFound(message) if message == "not found"));
+
+    let duplicate = HttpError::from(DatabaseError::UniqueViolation {
+        constraint: Some("users_email_key".into()),
+        columns: vec!["email".into()],
+    });
+    assert!(matches!(&duplicate, HttpError::Conflict(message) if message == "already exists"));
+
+    let referenced = HttpError::from(DatabaseError::ForeignKeyViolation {
+        constraint: Some("posts_user_id_fkey".into()),
+    });
+    assert!(matches!(referenced, HttpError::Conflict(_)));
+
+    assert!(matches!(
+        HttpError::from(DatabaseError::NotNullViolation { column: None }),
+        HttpError::Internal(_)
+    ));
+    assert!(matches!(
+        HttpError::from(DatabaseError::configuration("bad url")),
+        HttpError::Internal(_)
+    ));
+}

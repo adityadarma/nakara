@@ -59,3 +59,13 @@ impl fmt::Display for CryptError {
 }
 
 impl std::error::Error for CryptError {}
+
+/// Lets handlers use `?` on crypt calls. Every kind is a generic 500: a bad
+/// key or a tampered value is the server's problem, and the cause never
+/// reaches the client.
+#[cfg(feature = "http")]
+impl From<CryptError> for nakara_http::HttpError {
+    fn from(error: CryptError) -> Self {
+        Self::internal(error)
+    }
+}

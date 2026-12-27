@@ -294,7 +294,7 @@ async fn login(auth: Auth<User>, Json(input): Json<Credentials>) -> Response {
 }
 ```
 
-Converting `AuthError` with `error.into_response()` keeps the `WWW-Authenticate` and `Retry-After` headers. The `?` operator into `HttpError` keeps the status code but drops those headers.
+Returning an `AuthError` with `?` from a handler that returns `HttpResult<T>`, or converting it with `error.into_response()`, keeps the `WWW-Authenticate` and `Retry-After` headers.
 
 ```bash
 curl -s -X POST http://127.0.0.1:3000/api/login \

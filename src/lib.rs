@@ -74,7 +74,7 @@ pub mod prelude {
     #[cfg(feature = "http")]
     pub use crate::http::{
         ConsoleServe, HttpApplication, HttpError, HttpKernel, HttpMiddleware, HttpResult, Inject,
-        Json, Routes, ServeCommand, ServerConfig, controller,
+        Json, JsonResponse, Routes, ServeCommand, ServerConfig, controller,
     };
     #[cfg(feature = "logging")]
     pub use crate::logging::{LogColor, LogFormat, LoggingConfig};

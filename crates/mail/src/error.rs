@@ -40,3 +40,11 @@ impl fmt::Display for MailError {
 }
 
 impl std::error::Error for MailError {}
+
+/// Lets handlers use `?` on mail calls. Every kind is a generic 500.
+#[cfg(feature = "http")]
+impl From<MailError> for nakara_http::HttpError {
+    fn from(error: MailError) -> Self {
+        Self::internal(error)
+    }
+}

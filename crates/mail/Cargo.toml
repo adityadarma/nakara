@@ -14,9 +14,12 @@ categories = ["email", "web-programming"]
 # available. Enable at least one transport for real delivery.
 smtp = ["lettre/smtp-transport", "lettre/tokio1-rustls-tls"]
 sendmail = ["lettre/sendmail-transport", "lettre/tokio1"]
+# `?` on a mail call in an HTTP handler gives a 500.
+http = ["dep:nakara-http"]
 
 [dependencies]
 nakara-core.workspace = true
+nakara-http = { workspace = true, optional = true }
 lettre.workspace = true
 tokio.workspace = true
 tracing.workspace = true

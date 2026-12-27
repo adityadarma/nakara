@@ -13,6 +13,7 @@ mod adapter;
 mod command;
 mod event;
 mod inject;
+mod json_response;
 mod kernel;
 mod module;
 mod multipart;
@@ -39,6 +40,7 @@ pub use error::{HttpError, HttpResult};
 pub use event::{HttpEvent, RequestInfo};
 pub use inject::Inject;
 pub use kernel::{HttpApplication, HttpKernel, ServerConfig};
+pub use json_response::JsonResponse;
 pub use module::{AppRouter, HttpMiddleware, Next, Routes};
 pub use multipart::{MultipartData, MultipartError, UploadedFile, multipart_data};
 pub use nakara_core::{CorrelationId, Provider};
@@ -54,8 +56,8 @@ pub mod prelude {
     pub use crate::{
         ConsoleServe, CorrelationId, Extension, HttpApplication, HttpError, HttpKernel,
         HttpMiddleware, HttpResult, HttpServerAdapter, HttpService, Inject, IntoResponse, Json,
-        MultipartData, MultipartError, Next, Path, Provider, REQUEST_EVENTS, REQUEST_ID_HEADER,
-        Response, Routes, ServeCommand, ServerConfig, StatusCode, Throttle, UploadedFile,
-        controller, throttle,
+        JsonResponse, MultipartData, MultipartError, Next, Path, Provider, REQUEST_EVENTS,
+        REQUEST_ID_HEADER, Response, Routes, ServeCommand, ServerConfig, StatusCode, Throttle,
+        UploadedFile, controller, throttle,
     };
 }

@@ -65,3 +65,40 @@ fn internal_error_log_redacts_credentials() {
     assert!(!debug.contains("supersecret"), "{debug}");
     assert!(debug.contains("visible"));
 }
+
+#[test]
+fn headers_are_added_to_the_error_response() {
+    use crate::contract::{HeaderMap, HeaderValue, header};
+
+    let mut headers = HeaderMap::new();
+    headers.insert(header::RETRY_AFTER, HeaderValue::from(30u64));
+    let response = HttpError::TooManyRequests("slow down".into())
+        .with_headers(headers)
+        .into_response();
+    assert_eq!(response.parts.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(response.parts.headers[header::RETRY_AFTER], "30");
+    assert_eq!(
+        response.parts.headers[header::CONTENT_TYPE],
+        "application/json"
+    );
+}
+
+#[test]
+fn empty_headers_leave_the_error_unwrapped() {
+    use crate::contract::HeaderMap;
+
+    assert!(matches!(
+        HttpError::not_found("x").with_headers(HeaderMap::new()),
+        HttpError::NotFound(_)
+    ));
+}
+
+#[test]
+fn an_anyhow_error_is_a_server_error_that_hides_its_cause() {
+    let response =
+        HttpError::from(anyhow::anyhow!("redis://admin:supersecret@host down")).into_response();
+    assert_eq!(response.parts.status, StatusCode::INTERNAL_SERVER_ERROR);
+    let body = String::from_utf8(response.body.to_vec()).unwrap();
+    assert!(!body.contains("supersecret"), "{body}");
+    assert!(body.contains("internal server error"), "{body}");
+}

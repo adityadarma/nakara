@@ -3010,6 +3010,7 @@ dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "nakara-core",
+ "nakara-http",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3085,6 +3086,7 @@ name = "nakara-http"
 version = "0.1.0"
 dependencies = [
  "actix-web",
+ "anyhow",
  "axum",
  "bytes",
  "http 1.5.0",
@@ -3128,6 +3130,7 @@ version = "0.1.0"
 dependencies = [
  "lettre",
  "nakara-core",
+ "nakara-http",
  "nakara-mail",
  "serde_json",
  "tokio",
@@ -3206,6 +3209,7 @@ dependencies = [
  "hyper-util",
  "mime_guess",
  "nakara-core",
+ "nakara-http",
  "rustls 0.23.46",
  "serde_json",
  "tokio",

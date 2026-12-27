@@ -2,7 +2,7 @@ use std::{fmt, future::Future, pin::Pin};
 
 use nakara_http::{
     HttpError, IntoResponse,
-    contract::{HeaderValue, HttpResponse, header},
+    contract::{HeaderMap, HeaderValue, HttpResponse, header},
 };
 /// Future returned by `Guard` and `UserProvider` methods.
 pub type AuthFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, AuthError>> + Send + 'a>>;
@@ -108,8 +108,22 @@ impl From<&str> for AuthError {
     }
 }
 
+/// The error with the headers its response needs: `WWW-Authenticate` when the
+/// guard sends a challenge and `Retry-After` when throttled.
 impl From<AuthError> for HttpError {
     fn from(error: AuthError) -> Self {
+        let mut headers = HeaderMap::new();
+        let challenge = match &error {
+            AuthError::Unauthorized { challenge, .. }
+            | AuthError::InsufficientScope { challenge, .. } => challenge.as_deref(),
+            _ => None,
+        };
+        if let Some(value) = challenge.and_then(|value| HeaderValue::from_str(value).ok()) {
+            headers.insert(header::WWW_AUTHENTICATE, value);
+        }
+        if let AuthError::TooManyAttempts { retry_after } = &error {
+            headers.insert(header::RETRY_AFTER, HeaderValue::from(*retry_after));
+        }
         match error {
             AuthError::Unauthorized { .. } => Self::Unauthorized("unauthorized".into()),
             AuthError::InvalidCredentials => Self::Unauthorized("invalid credentials".into()),
@@ -121,35 +135,14 @@ impl From<AuthError> for HttpError {
             error @ AuthError::Unsupported { .. } => Self::BadRequest(error.to_string()),
             AuthError::Internal(message) => Self::Internal(message),
         }
+        .with_headers(headers)
     }
 }
 
-/// The `HttpError` response for this failure, plus `WWW-Authenticate` when
-/// the guard sends a challenge and `Retry-After` when throttled.
+/// The `HttpError` response for this failure, headers included.
 impl IntoResponse for AuthError {
     fn into_response(self) -> HttpResponse {
-        let challenge = match &self {
-            Self::Unauthorized { challenge, .. } | Self::InsufficientScope { challenge, .. } => {
-                challenge.clone()
-            }
-            _ => None,
-        };
-        let retry_after = match &self {
-            Self::TooManyAttempts { retry_after } => Some(*retry_after),
-            _ => None,
-        };
-        let mut response = HttpError::from(self).into_response();
-        if let Some(value) = challenge.and_then(|value| HeaderValue::from_str(&value).ok()) {
-            response
-                .headers_mut()
-                .insert(header::WWW_AUTHENTICATE, value);
-        }
-        if let Some(seconds) = retry_after {
-            response
-                .headers_mut()
-                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
-        }
-        response
+        HttpError::from(self).into_response()
     }
 }
 

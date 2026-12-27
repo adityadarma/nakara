@@ -183,6 +183,25 @@ fn bare_column(qualified: &str) -> String {
     qualified.rsplit('.').next().unwrap_or(qualified).to_owned()
 }
 
+/// Lets handlers use `?` on database calls. A missing record (`find_or_fail`,
+/// `first_or_fail`, `one_or_fail`) becomes 404, and a unique or foreign-key
+/// violation becomes 409. Both carry a fixed public message, never the table,
+/// constraint, or query. Every other failure is a generic 500: the cause is
+/// redacted before logging and never returned to the client.
+#[cfg(feature = "http")]
+impl From<DatabaseError> for nakara_http::HttpError {
+    fn from(error: DatabaseError) -> Self {
+        match error {
+            DatabaseError::NotFound(_) => Self::NotFound("not found".into()),
+            DatabaseError::UniqueViolation { .. } => Self::Conflict("already exists".into()),
+            DatabaseError::ForeignKeyViolation { .. } => {
+                Self::Conflict("conflicts with related records".into())
+            }
+            error => Self::internal(error),
+        }
+    }
+}
+
 pub type Result<T> = std::result::Result<T, DatabaseError>;
 
 #[cfg(test)]

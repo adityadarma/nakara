@@ -36,7 +36,7 @@ pub struct Extension<T>(pub T);
 pub struct State<T>(pub T);
 pub type Response = HttpResponse;
 
-fn response(
+pub(crate) fn response(
     status: StatusCode,
     bytes: impl Into<bytes::Bytes>,
     content_type: Option<&str>,
@@ -92,7 +92,7 @@ impl<T: IntoResponse> IntoResponse for (StatusCode, T) {
         response
     }
 }
-impl<T: IntoResponse> IntoResponse for Result<T, HttpError> {
+impl<T: IntoResponse, E: IntoResponse> IntoResponse for Result<T, E> {
     fn into_response(self) -> HttpResponse {
         match self {
             Ok(value) => value.into_response(),
@@ -140,6 +140,16 @@ impl IntoResponse for HttpError {
                     .unwrap(),
                     Some("application/json"),
                 );
+            }
+            HttpError::WithHeaders { error, headers } => {
+                let mut response = error.into_response();
+                for name in headers.keys() {
+                    response.headers_mut().remove(name);
+                    for value in headers.get_all(name) {
+                        response.headers_mut().append(name.clone(), value.clone());
+                    }
+                }
+                return response;
             }
             HttpError::Internal(message) => {
                 tracing::error!(message = %nakara_core::telemetry::redact_text(&message), "internal error");

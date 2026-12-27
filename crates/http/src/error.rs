@@ -1,6 +1,8 @@
 use nakara_core::FrameworkError;
 use serde_json::Value;
 
+use crate::contract::HeaderMap;
+
 pub enum HttpError {
     Unauthorized(String),
     BadRequest(String),
@@ -12,6 +14,12 @@ pub enum HttpError {
     TooManyRequests(String),
     Validation(Value),
     Internal(String),
+    /// Another error plus response headers, such as `WWW-Authenticate` or
+    /// `Retry-After`. Build it with `HttpError::with_headers`.
+    WithHeaders {
+        error: Box<HttpError>,
+        headers: HeaderMap,
+    },
 }
 
 pub type HttpResult<T> = Result<T, HttpError>;
@@ -26,6 +34,18 @@ impl HttpError {
     /// Creates a 404 response with an application-defined public message.
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::NotFound(message.into())
+    }
+
+    /// Adds `headers` to the response of this error. An empty map changes
+    /// nothing.
+    pub fn with_headers(self, headers: HeaderMap) -> Self {
+        if headers.is_empty() {
+            return self;
+        }
+        Self::WithHeaders {
+            error: Box::new(self),
+            headers,
+        }
     }
 }
 
@@ -68,7 +88,20 @@ impl std::fmt::Debug for HttpError {
                 .debug_tuple("Internal")
                 .field(&nakara_core::telemetry::redact_text(value))
                 .finish(),
+            Self::WithHeaders { error, headers } => f
+                .debug_struct("WithHeaders")
+                .field("error", error)
+                .field("headers", &headers.keys().collect::<Vec<_>>())
+                .finish(),
         }
+    }
+}
+
+/// Cache and queue calls fail with `anyhow::Error`, so `?` on them gives a
+/// generic 500. The cause is redacted before logging and never returned.
+impl From<anyhow::Error> for HttpError {
+    fn from(error: anyhow::Error) -> Self {
+        Self::internal(error)
     }
 }
 

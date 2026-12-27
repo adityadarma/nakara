@@ -99,13 +99,19 @@ pub struct TokenResponse {
     pub expires_in: Option<u64>,
 }
 
-impl nakara_http::IntoResponse for TokenResponse {
-    fn into_response(self) -> nakara_http::contract::HttpResponse {
-        let mut response = nakara_http::Json(self).into_response();
+impl From<TokenResponse> for nakara_http::JsonResponse {
+    fn from(token: TokenResponse) -> Self {
+        let mut response = Self::ok(token);
         let headers = response.headers_mut();
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
         response
+    }
+}
+
+impl nakara_http::IntoResponse for TokenResponse {
+    fn into_response(self) -> nakara_http::contract::HttpResponse {
+        nakara_http::JsonResponse::from(self).into_response()
     }
 }
 

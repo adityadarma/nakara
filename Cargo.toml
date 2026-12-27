@@ -34,7 +34,7 @@ full = ["logging", "http-axum", "view", "view-http", "database", "hash-argon2id"
 logging = ["nakara-core/logging", "dep:nakara-logging"]
 # HTTP kernel, router, and middleware. It has no server: enable `http-axum` or
 # `http-actix` too, or pass your own adapter to `HttpKernel::adapter`.
-http = ["dep:nakara-http", "nakara-http/scaffold"]
+http = ["dep:nakara-http", "nakara-http/scaffold", "nakara-storage?/http", "nakara-crypt?/http", "nakara-mail?/http"]
 # Axum server (`nakara::http::AxumAdapter`).
 http-axum = ["http", "nakara-http/axum"]
 # Actix Web server (`nakara::http::ActixAdapter`). With both servers on, the

@@ -136,6 +136,7 @@ Nothing reads `X-Forwarded-For`. Behind a reverse proxy, add a middleware that t
 
 | Return type | Response |
 | --- | --- |
+| `JsonResponse` | A JSON body with the status you pick, `application/json` |
 | `Json<T>` | 200, `application/json` |
 | `String`, `&'static str` | 200, `text/plain; charset=utf-8` |
 | `StatusCode` | That status with an empty body |
@@ -151,6 +152,35 @@ async fn store(Json(input): Json<NewTodo>) -> HttpResult<(StatusCode, Json<Todo>
     Ok((StatusCode::CREATED, Json(todo)))
 }
 ```
+
+### JSON and HTML responses
+
+Return `JsonResponse` from handlers that answer with JSON, and `Response` from handlers that answer with HTML or a redirect. Both work inside `HttpResult`:
+
+```rust
+use nakara::http::JsonResponse;
+
+#[get("/")]
+async fn index() -> HttpResult<JsonResponse> {
+    Ok(JsonResponse::ok(Todo::all().await?))
+}
+
+#[post("/")]
+async fn store(Json(input): Json<NewTodo>) -> HttpResult<JsonResponse> {
+    Ok(JsonResponse::created(Todo::create(input).await?))
+}
+```
+
+| Constructor | Response |
+| --- | --- |
+| `JsonResponse::ok(data)` | 200 |
+| `JsonResponse::created(data)` | 201 |
+| `JsonResponse::no_content()` | 204, empty body |
+| `JsonResponse::new(status, data)` | Any status |
+
+A body that cannot be serialized becomes the JSON 500 of `HttpError::Internal`. `JsonResponse` dereferences to the response, so `headers_mut()` adds headers, as `apply_cookies` does after a login.
+
+Use `HttpResult` for every handler. `?` converts `AuthError`, `SessionError`, validation errors, and database errors into `HttpError`, and the framework writes the error response. `HttpError::with_headers` adds headers to an error response. An `AuthError` keeps its `WWW-Authenticate` and `Retry-After` headers this way.
 
 ### Headers and redirects
 
@@ -209,6 +239,29 @@ async fn show(Path(id): Path<i64>) -> HttpResult<Json<Todo>> {
         .await
         .map_err(HttpError::internal)?
         .ok_or_else(|| HttpError::not_found("todo not found"))?;
+### Errors converted by `?`
+
+A handler that returns `HttpResult<T>` does not build these errors by hand. `?` converts the error of a package into the `HttpError` of its kind, and the framework writes the response:
+
+| Error | Becomes | Status |
+| --- | --- | --- |
+| `DatabaseError::NotFound` (`find_or_fail`, `first_or_fail`, `one_or_fail`) | `HttpError::NotFound("not found")` | 404 |
+| `DatabaseError::UniqueViolation` | `HttpError::Conflict("already exists")` | 409 |
+| `DatabaseError::ForeignKeyViolation` | `HttpError::Conflict("conflicts with related records")` | 409 |
+| Any other `DatabaseError` | `HttpError::Internal` | 500 |
+| `AuthError` | The variant of its kind, with `WWW-Authenticate` or `Retry-After` when it has one | 401, 403, 429 |
+| `SessionError`, `FrameworkError` | `HttpError::Internal` | 500 |
+
+The database messages are fixed. They never name the table, constraint, or query. The database conversion needs the `database-http` feature.
+
+```rust
+#[get("/posts/{id}")]
+async fn show(Path(id): Path<i64>) -> HttpResult<JsonResponse> {
+    let post = Post::query()?.find_or_fail(id).await?; // 404 when missing
+    Ok(JsonResponse::ok(post.to_json()))
+}
+```
+
     Ok(Json(todo))
 }
 ```

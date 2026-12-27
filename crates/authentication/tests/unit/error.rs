@@ -24,3 +24,34 @@ fn forbidden_carries_its_message_into_a_403() {
         HttpError::Forbidden(message) if message == "not your post"
     ));
 }
+
+#[test]
+fn an_auth_error_keeps_its_headers_when_it_becomes_an_http_error() {
+    use nakara_http::contract::{StatusCode, header};
+
+    let challenge = AuthError::Unauthorized {
+        guard: "api".into(),
+        challenge: Some("Bearer realm=\"app\"".into()),
+    };
+    let response = HttpError::from(challenge).into_response();
+    assert_eq!(response.parts.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response.parts.headers[header::WWW_AUTHENTICATE],
+        "Bearer realm=\"app\""
+    );
+
+    let throttled = AuthError::TooManyAttempts { retry_after: 42 };
+    let response = HttpError::from(throttled).into_response();
+    assert_eq!(response.parts.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(response.parts.headers[header::RETRY_AFTER], "42");
+
+    let plain = AuthError::InvalidCredentials;
+    let response = HttpError::from(plain).into_response();
+    assert!(
+        !response
+            .parts
+            .headers
+            .contains_key(header::WWW_AUTHENTICATE)
+    );
+    assert!(!response.parts.headers.contains_key(header::RETRY_AFTER));
+}

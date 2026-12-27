@@ -80,3 +80,21 @@ impl fmt::Display for StorageError {
 }
 
 impl std::error::Error for StorageError {}
+
+/// Lets handlers use `?` on storage calls. A missing object is 404 and an
+/// existing one is 409, both with a fixed message. Every other kind is a
+/// generic 500: the cause never reaches the client.
+#[cfg(feature = "http")]
+impl From<StorageError> for nakara_http::HttpError {
+    fn from(error: StorageError) -> Self {
+        match error.kind {
+            StorageErrorKind::NotFound => Self::NotFound("not found".into()),
+            StorageErrorKind::AlreadyExists => Self::Conflict("already exists".into()),
+            _ => Self::internal(error),
+        }
+    }
+}
+
+#[cfg(all(test, feature = "http"))]
+#[path = "../tests/unit/error.rs"]
+mod tests;
