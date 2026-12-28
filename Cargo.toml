@@ -20,7 +20,7 @@ all-features = true
 # it off again when one of them goes. The interactive pickers do not list them;
 # `--with` still accepts them. Data only: the CLI reads it with `cargo metadata`.
 [package.metadata.nakara]
-bridges = ["view-http", "validation-http", "validation-multipart", "validation-database", "authentication-database", "database-http", "authorization-authentication"]
+bridges = ["view-http", "validation-http", "validation-multipart", "validation-session", "validation-database", "authentication-database", "database-http", "authorization-authentication"]
 
 # Features a connector also waits for, although its definition does not enable
 # them. `validation-database` works with another ORM, so it does not enable
@@ -69,6 +69,8 @@ authentication-database = ["authentication", "database", "hash", "nakara-databas
 validation = ["dep:nakara-validation"]
 validation-http = ["validation", "http", "nakara-validation/http"]
 validation-multipart = ["validation-http", "nakara-validation/multipart"]
+# `ValidForm` flashes its errors and redirects back to the form.
+validation-session = ["validation-http", "session", "nakara-validation/session"]
 # `unique` and `exists` rules. With `database`, also binds the SQL adapter; with
 # another ORM, bind your own `ValidationDatabaseService`.
 validation-database = ["validation-http", "nakara-validation/database-rules", "nakara-database?/validation"]

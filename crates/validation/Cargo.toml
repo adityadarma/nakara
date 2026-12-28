@@ -14,6 +14,7 @@ validator.workspace=true
 serde = { workspace = true, optional = true }
 nakara-core = { workspace = true }
 nakara-http = { workspace = true, optional = true }
+nakara-session = { workspace = true, optional = true }
 nakara-validation-macros = { workspace = true }
 async-trait = { version = "0.1", optional = true }
 serde_json = { workspace = true, optional = true }
@@ -26,6 +27,8 @@ default = ["scaffold"]
 scaffold = ["nakara-core/scaffold"]
 http = ["dep:serde", "dep:nakara-http", "dep:serde_json"]
 multipart = ["http"]
+# `ValidForm` flashes its errors and redirects back when a session is running.
+session = ["http", "dep:nakara-session"]
 database-rules = ["dep:async-trait", "dep:uuid", "dep:ulid"]
 # Compatibility feature: enables declarative database rules without selecting an ORM.
 database = ["database-rules"]

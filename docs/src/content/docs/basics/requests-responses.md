@@ -13,6 +13,7 @@ An extractor is a handler argument. A handler takes up to eight of them, and eac
 | --- | --- | --- |
 | `Json<T>` | JSON body into `T: Deserialize` | 415 when `Content-Type` is not `application/json` or `*+json`; 400 for a missing or invalid body |
 | `Form<T>` | `application/x-www-form-urlencoded` body into `T` | 415 for another content type; 400 for an invalid body |
+| `Query<T>` | The query string into `T: Deserialize` | 400 `invalid query string` |
 | `Path<T>` | The single route parameter, parsed with `FromStr` | 400 `invalid route parameter` |
 | `RouteParams` | Every route parameter, in declaration order | Never |
 | `Inject<T>` | A service from the container, as `Arc<T>` | 500 when `T` is not bound |
@@ -86,7 +87,24 @@ if let Some(file) = data.file("avatar") {
 
 ### Query strings and headers
 
-There is no built-in query extractor. Write one with the `FromRequestParts` contract. The request URI and headers are on `RequestParts`:
+`Query<T>` reads the query string into `T: Deserialize`, for example a search form sent with `method="get"`:
+
+```rust
+use nakara::http::Query;
+
+#[derive(Deserialize)]
+struct Search {
+    q: Option<String>,
+    page: Option<u32>,
+}
+
+#[get("/posts")]
+async fn index(Query(search): Query<Search>) -> HttpResult<Response> { /* ... */ }
+```
+
+A missing query reads as empty, so a struct of `Option` fields still extracts. A value that does not fit `T` is a 400 `invalid query string`.
+
+Headers are on `RequestParts` too. To read them, or to build another extractor, implement `FromRequestParts<Container>`:
 
 ```rust
 use std::{future::Future, pin::Pin};
@@ -94,11 +112,10 @@ use std::{future::Future, pin::Pin};
 use nakara::core::Container;
 use nakara::http::contract::{FromRequestParts, RequestParts};
 use nakara::prelude::*;
-use serde::de::DeserializeOwned;
 
-pub struct Query<T>(pub T);
+pub struct UserAgent(pub String);
 
-impl<T: DeserializeOwned + Send + 'static> FromRequestParts<Container> for Query<T> {
+impl FromRequestParts<Container> for UserAgent {
     type Rejection = HttpError;
 
     fn from_request_parts<'a>(
@@ -106,16 +123,14 @@ impl<T: DeserializeOwned + Send + 'static> FromRequestParts<Container> for Query
         _container: &'a Container,
     ) -> Pin<Box<dyn Future<Output = Result<Self, Self::Rejection>> + Send + 'a>> {
         Box::pin(async move {
-            let query = parts.uri.query().unwrap_or_default();
-            serde_urlencoded::from_str(query)
-                .map(Query)
-                .map_err(|_| HttpError::BadRequest("invalid query string".into()))
+            let value = parts.headers.get("user-agent").and_then(|value| value.to_str().ok());
+            Ok(Self(value.unwrap_or_default().to_owned()))
         })
     }
 }
 ```
 
-This example uses the `serde_urlencoded` crate, which you add to your `Cargo.toml`. Any type that implements `FromRequestParts<Container>` with a `Rejection` that implements `IntoResponse` can be a handler argument. The buffered body is available in the extensions as `nakara::http::contract::Body`.
+Any type that implements `FromRequestParts<Container>` with a `Rejection` that implements `IntoResponse` can be a handler argument. The buffered body is available in the extensions as `nakara::http::contract::Body`.
 
 ### Client address
 

@@ -95,3 +95,48 @@ fn csrf_token_is_created_once_and_verified() {
     assert_ne!(renewed, token);
     assert!(!session.verify_token(Some(&token)));
 }
+
+#[test]
+fn the_csrf_token_comes_from_the_header_or_a_form_body() {
+    use nakara_http::contract::{HeaderMap, HeaderValue, header};
+
+    let mut headers = HeaderMap::new();
+    headers.insert(CSRF_HEADER, HeaderValue::from_static("from-header"));
+    assert_eq!(
+        supplied_csrf_token(&headers, None).as_deref(),
+        Some("from-header")
+    );
+
+    let mut urlencoded = HeaderMap::new();
+    urlencoded.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/x-www-form-urlencoded"),
+    );
+    assert_eq!(
+        supplied_csrf_token(&urlencoded, Some(b"a=1&_token=from-form")).as_deref(),
+        Some("from-form")
+    );
+
+    let mut multipart = HeaderMap::new();
+    multipart.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("multipart/form-data; boundary=b"),
+    );
+    let body: &[u8] =
+        b"--b\r\nContent-Disposition: form-data; name=\"_token\"\r\n\r\nfrom-multipart\r\n--b--\r\n";
+    assert_eq!(
+        supplied_csrf_token(&multipart, Some(body)).as_deref(),
+        Some("from-multipart")
+    );
+    assert_eq!(supplied_csrf_token(&multipart, Some(b"garbage")), None);
+
+    headers.insert(
+        header::CONTENT_TYPE,
+        multipart[header::CONTENT_TYPE].clone(),
+    );
+    assert_eq!(
+        supplied_csrf_token(&headers, Some(body)).as_deref(),
+        Some("from-header"),
+        "the header wins"
+    );
+}

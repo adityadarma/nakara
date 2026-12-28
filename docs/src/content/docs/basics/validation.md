@@ -18,6 +18,7 @@ nakara add validation
 | `validation` | The `Validate` derive and the rule types | You choose it |
 | `validation-http` | The `ValidJson<T>` extractor | `validation` and `http` are on |
 | `validation-multipart` | The `ValidMultipart<T>` extractor and file rules | `validation` and `http` are on |
+| `validation-session` | `ValidForm<T>` redirects back with the errors flashed | `validation` and `session` are on |
 | `validation-database` | `unique` and `exists` rules | `validation` and `database` are on |
 
 ## Generating a validation
@@ -79,6 +80,42 @@ impl PostsController {
 | Content type is not JSON | 415 |
 | Body is missing or is not valid JSON for `T` | 400 |
 | A rule fails | 422 |
+
+## Validating an HTML form
+
+Take `ValidForm<T>` instead of `Form<T>`. It parses the `application/x-www-form-urlencoded` body and validates it before the handler runs:
+
+```rust
+use nakara::validation::ValidForm;
+
+#[post("/login")]
+async fn login(auth: Auth<User>, ValidForm(input): ValidForm<LoginForm>) -> HttpResult<Response> {
+    // `input` is valid here
+}
+```
+
+When a rule fails and `validation-session` is on, the handler does not run. If the client is a browser page, the response is a `303` back to the page named by the `Referer` header, and the session flashes two keys for the next request:
+
+| Key | Value |
+| --- | --- |
+| `errors` | Field to messages, the same map as the 422 body |
+| `error` | One line, `field: message` joined with `; `, for a single alert |
+
+The framework decides between a redirect and JSON from the request, not from the extractor:
+
+| Request | Response when a rule fails |
+| --- | --- |
+| `Accept` names `text/html` and not JSON (a browser submitting a form) | `303` back, errors flashed |
+| `Accept: application/json`, `*/*`, or none (`fetch`, `curl`) | 422 JSON |
+| No session, no `Referer`, or `Referer` on another host | 422 JSON |
+
+Only the path and query of `Referer` are used, so a form cannot redirect off the site. A wrong content type is 415 and an unreadable body is 400, as with `Form<T>`.
+
+`ValidMultipart<T>` answers the same way. A plain `<form enctype="multipart/form-data">` gets the redirect back, and a `fetch` upload that sends `Accept: application/json` gets the 422 JSON. The CSRF token of a multipart form can be a `_token` text field or the `X-CSRF-Token` header.
+
+`ValidForm<T>` also runs `unique` and `exists` rules when `validation-database` is on.
+
+Validation runs before the handler body, so a handler that must check permission first (for example `authorize_for`) should keep `Form<T>` and call `validate()` itself.
 
 ## Error response
 

@@ -3226,6 +3226,7 @@ dependencies = [
  "http 1.5.0",
  "nakara-core",
  "nakara-http",
+ "nakara-session",
  "nakara-validation-macros",
  "serde",
  "serde_json",

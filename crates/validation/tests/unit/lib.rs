@@ -1,6 +1,6 @@
 use super::*;
+use nakara_http::IntoResponse;
 use nakara_http::contract::{Body, FromRequestParts, RequestParts, StatusCode, header};
-use nakara_http::{HttpError, IntoResponse};
 use serde::Deserialize;
 #[cfg(feature = "database-rules")]
 use std::sync::{Arc, Mutex};
@@ -145,7 +145,8 @@ async fn extract<T>(
     state: &Container,
 ) -> Result<T, (StatusCode, serde_json::Value)>
 where
-    T: FromRequestParts<Container, Rejection = HttpError>,
+    T: FromRequestParts<Container>,
+    T::Rejection: IntoResponse,
 {
     match T::from_request_parts(&mut parts, state).await {
         Ok(value) => Ok(value),
@@ -466,4 +467,279 @@ fn messages_lists_sorted_field_lines_with_a_code_fallback() {
     })
     .unwrap_err();
     assert_eq!(messages(&errors), ["email: email", "name: is too short"]);
+}
+
+#[derive(Deserialize, Validate)]
+struct FormInput {
+    #[validate(length(min = 2, message = "must have at least 2 characters"))]
+    name: String,
+}
+
+fn form(body: &str, headers: &[(&str, &str)]) -> RequestParts {
+    let mut builder =
+        http::Request::builder().header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    for (name, value) in headers {
+        builder = builder.header(*name, *value);
+    }
+    let (mut parts, ()) = builder.body(()).unwrap().into_parts();
+    parts
+        .extensions
+        .insert(Body::from(body.as_bytes().to_vec()));
+    parts
+}
+
+async fn submit(mut parts: RequestParts) -> Result<FormInput, Box<HttpResponse>> {
+    <ValidForm<FormInput> as FromRequestParts<Container>>::from_request_parts(
+        &mut parts,
+        &Container::new(),
+    )
+    .await
+    .map(|form| form.0)
+    .map_err(Box::new)
+}
+
+#[tokio::test]
+async fn a_valid_form_reaches_the_handler() {
+    let input = submit(form("name=Ada", &[])).await.unwrap();
+    assert_eq!(input.name, "Ada");
+}
+
+#[tokio::test]
+async fn a_form_without_a_session_is_a_422() {
+    let response = submit(form(
+        "name=A",
+        &[
+            ("referer", "http://localhost/register"),
+            ("host", "localhost"),
+        ],
+    ))
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(response.parts.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+    assert_eq!(body["errors"]["name"][0], "must have at least 2 characters");
+}
+
+#[tokio::test]
+async fn a_form_with_the_wrong_content_type_is_a_415() {
+    let mut parts = parts("application/json", "name=Ada");
+    parts
+        .headers
+        .insert(header::REFERER, "/register".parse().unwrap());
+    let response = submit(parts).await.err().unwrap();
+    assert_eq!(response.parts.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+}
+
+#[cfg(feature = "session")]
+mod back {
+    use super::*;
+
+    const BROWSER: &str = "text/html,application/xhtml+xml,*/*;q=0.8";
+    use nakara_session::{Session, SessionConfig, SessionDriverConfig, SessionManager};
+
+    async fn session() -> Session {
+        SessionManager::builder(
+            SessionConfig::new("memory")
+                .driver("memory", SessionDriverConfig::Memory)
+                .secure(false),
+        )
+        .build(&Container::new())
+        .unwrap()
+        .load(None)
+        .await
+        .unwrap()
+    }
+
+    async fn refused(body: &str, headers: &[(&str, &str)]) -> (HttpResponse, Session) {
+        let session = session().await;
+        let mut parts = form(body, headers);
+        parts.extensions.insert(session.clone());
+        (*submit(parts).await.err().unwrap(), session)
+    }
+
+    #[tokio::test]
+    async fn a_refused_form_redirects_back_and_flashes_the_errors() {
+        let (response, session) = refused(
+            "name=A",
+            &[
+                ("referer", "http://localhost:3000/register?plan=pro"),
+                ("host", "localhost:3000"),
+                ("accept", BROWSER),
+            ],
+        )
+        .await;
+        assert_eq!(response.parts.status, StatusCode::SEE_OTHER);
+        assert_eq!(
+            response.parts.headers[header::LOCATION],
+            "/register?plan=pro"
+        );
+        assert_eq!(
+            session.get::<serde_json::Value>("errors").unwrap(),
+            serde_json::json!({ "name": ["must have at least 2 characters"] })
+        );
+        assert_eq!(
+            session.get::<String>("error").unwrap(),
+            "name: must have at least 2 characters"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_relative_referer_is_followed() {
+        let (response, _) =
+            refused("name=A", &[("referer", "/register"), ("accept", BROWSER)]).await;
+        assert_eq!(response.parts.status, StatusCode::SEE_OTHER);
+        assert_eq!(response.parts.headers[header::LOCATION], "/register");
+    }
+
+    #[tokio::test]
+    async fn a_referer_on_another_host_is_a_422() {
+        let (response, session) = refused(
+            "name=A",
+            &[
+                ("referer", "https://evil.example/register"),
+                ("host", "localhost"),
+            ],
+        )
+        .await;
+        assert_eq!(response.parts.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(session.get::<String>("error").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_referer_that_would_leave_the_site_is_a_422() {
+        for referer in ["//evil.example/x", "http://localhost//evil.example/x"] {
+            let (response, _) = refused(
+                "name=A",
+                &[
+                    ("referer", referer),
+                    ("host", "localhost"),
+                    ("accept", BROWSER),
+                ],
+            )
+            .await;
+            assert_eq!(
+                response.parts.status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{referer}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_missing_referer_is_a_422() {
+        let (response, _) = refused("name=A", &[]).await;
+        assert_eq!(response.parts.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn a_valid_form_flashes_nothing() {
+        let session = session().await;
+        let mut parts = form("name=Ada", &[("referer", "/register"), ("accept", BROWSER)]);
+        parts.extensions.insert(session.clone());
+        assert!(submit(parts).await.is_ok());
+        assert!(session.get::<String>("error").is_none());
+    }
+}
+
+#[cfg(feature = "session")]
+mod negotiation {
+    use super::*;
+    use nakara_session::{Session, SessionConfig, SessionDriverConfig, SessionManager};
+
+    const BROWSER: &str = "text/html,application/xhtml+xml,*/*;q=0.8";
+
+    async fn session() -> Session {
+        SessionManager::builder(
+            SessionConfig::new("memory")
+                .driver("memory", SessionDriverConfig::Memory)
+                .secure(false),
+        )
+        .build(&Container::new())
+        .unwrap()
+        .load(None)
+        .await
+        .unwrap()
+    }
+
+    fn with(mut parts: RequestParts, session: &Session, accept: Option<&str>) -> RequestParts {
+        parts
+            .headers
+            .insert(header::REFERER, "/upload".parse().unwrap());
+        if let Some(accept) = accept {
+            parts
+                .headers
+                .insert(header::ACCEPT, accept.parse().unwrap());
+        }
+        parts.extensions.insert(session.clone());
+        parts
+    }
+
+    async fn upload(parts: RequestParts) -> HttpResponse {
+        extract_response::<ValidMultipart<AvatarUpload>>(parts).await
+    }
+
+    async fn extract_response<T>(mut parts: RequestParts) -> HttpResponse
+    where
+        T: FromRequestParts<Container>,
+        T::Rejection: IntoResponse,
+    {
+        match T::from_request_parts(&mut parts, &Container::new()).await {
+            Ok(_) => panic!("the input should be refused"),
+            Err(error) => error.into_response(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_browser_upload_that_fails_redirects_back_with_the_errors() {
+        let session = session().await;
+        let parts = with(
+            multipart_request("avatar.txt", "text/plain", b"not an image"),
+            &session,
+            Some(BROWSER),
+        );
+        let response = upload(parts).await;
+        assert_eq!(response.parts.status, StatusCode::SEE_OTHER);
+        assert_eq!(response.parts.headers[header::LOCATION], "/upload");
+        assert!(session.get::<serde_json::Value>("errors").is_some());
+    }
+
+    #[tokio::test]
+    async fn an_upload_that_asks_for_json_gets_the_422() {
+        for accept in [Some("application/json"), Some("*/*"), None] {
+            let session = session().await;
+            let parts = with(
+                multipart_request("avatar.txt", "text/plain", b"not an image"),
+                &session,
+                accept,
+            );
+            let response = upload(parts).await;
+            assert_eq!(
+                response.parts.status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{accept:?}"
+            );
+            assert!(session.get::<serde_json::Value>("errors").is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn an_accept_that_names_html_and_json_prefers_json() {
+        let session = session().await;
+        let parts = with(
+            form("name=A", &[]),
+            &session,
+            Some("text/html, application/json"),
+        );
+        let response = extract_response::<ValidForm<FormInput>>(parts).await;
+        assert_eq!(response.parts.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn a_fetch_form_without_html_in_accept_gets_the_422() {
+        let session = session().await;
+        let parts = with(form("name=A", &[]), &session, Some("*/*"));
+        let response = extract_response::<ValidForm<FormInput>>(parts).await;
+        assert_eq!(response.parts.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
 }

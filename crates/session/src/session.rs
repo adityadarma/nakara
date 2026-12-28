@@ -304,7 +304,7 @@ impl<S: Send + Sync> ContractFromRequestParts<S> for VerifiedCsrf {
 }
 
 /// The CSRF token a request supplies: the `X-CSRF-Token` header, else the
-/// `_token` field of a urlencoded form body. The header wins.
+/// `_token` field of a urlencoded or multipart form body. The header wins.
 pub fn supplied_csrf_token(
     headers: &nakara_http::contract::HeaderMap,
     body: Option<&[u8]>,
@@ -315,10 +315,13 @@ pub fn supplied_csrf_token(
     {
         return Some(value.to_owned());
     }
-    if !nakara_http::is_form_content_type(headers) {
-        return None;
+    if nakara_http::is_form_content_type(headers) {
+        return nakara_http::form_field(body?, FORM_FIELD);
     }
-    nakara_http::form_field(body?, FORM_FIELD)
+    if nakara_http::is_multipart_content_type(headers) {
+        return nakara_http::multipart_field(headers, body?, FORM_FIELD);
+    }
+    None
 }
 
 /// 64 hex characters (two random UUIDs, 244 random bits).

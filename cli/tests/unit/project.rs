@@ -650,6 +650,7 @@ fn bridges_follow_the_features_they_connect() {
         "view-http",
         "validation-http",
         "validation-multipart",
+        "validation-session",
         "validation-database",
         "authentication-database",
         "database-http",

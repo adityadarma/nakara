@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::contract::{Body, HeaderMap, StatusCode, header};
+use crate::contract::{HeaderMap, StatusCode, header};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UploadedFile {
@@ -74,11 +74,30 @@ fn error(message: impl Into<String>) -> MultipartError {
     }
 }
 
+/// True for `Content-Type: multipart/form-data`, with its boundary parameter.
+pub fn is_multipart_content_type(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("multipart/form-data"))
+}
+
+/// The first text field `name` of a multipart body, or `None` when the body
+/// cannot be parsed or lacks the field. Middleware uses it to read a form's
+/// `_token` before a handler runs.
+pub fn multipart_field(headers: &HeaderMap, body: &[u8], name: &str) -> Option<String> {
+    multipart_data(headers, body)
+        .ok()?
+        .text(name)
+        .map(str::to_owned)
+}
+
 /// Parses an already-buffered multipart request. The dispatcher body limit is
 /// applied before this function, so file data is never streamed or retained
 /// beyond the framework request limit. File parts keep their raw bytes; text
 /// parts must be UTF-8.
-pub fn multipart_data(headers: &HeaderMap, body: &Body) -> Result<MultipartData, MultipartError> {
+pub fn multipart_data(headers: &HeaderMap, body: &[u8]) -> Result<MultipartData, MultipartError> {
     let content_type = headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -165,3 +184,7 @@ fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
         .position(|window| window == needle)
         .map(|position| from + position)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/multipart.rs"]
+mod tests;

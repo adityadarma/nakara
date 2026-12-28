@@ -92,6 +92,7 @@ A bridge connects two features that work alone. It is listed in `[package.metada
 | `view-http` | The `Html` response type and `ViewManager::html` | `view`, `http` |
 | `validation-http` | `ValidJson<T>` | `validation`, `http` |
 | `validation-multipart` | `ValidMultipart<T>` and file rules | `validation-http` |
+| `validation-session` | `ValidForm<T>` flashes errors and redirects back | `validation-http`, `session` |
 | `validation-database` | `unique` and `exists` rules. With `database`, also binds the SQL adapter | `validation-http`, `database` |
 | `authentication-database` | The SQL user provider for the guards (also enables `hash`) | `authentication`, `database` |
 | `authorization-authentication` | The `Authz` extractor and the `can`, `abilities`, and `ability` middleware, which read what `auth` accepted | `authorization`, `authentication` |

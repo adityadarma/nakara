@@ -11,8 +11,8 @@ use nakara_core::Container;
 use nakara_http::multipart_data;
 #[cfg(feature = "http")]
 use nakara_http::{
-    HttpError,
-    contract::{Body, FromRequestParts as ContractFromRequestParts, RequestParts},
+    HttpError, IntoResponse,
+    contract::{Body, FromRequestParts as ContractFromRequestParts, HttpResponse, RequestParts},
 };
 #[cfg(feature = "multipart")]
 pub use nakara_http::{MultipartData, UploadedFile};
@@ -50,10 +50,23 @@ pub fn messages(errors: &validator::ValidationErrors) -> Vec<String> {
 #[cfg(feature = "http")]
 pub struct ValidJson<T>(pub T);
 
+/// Parses and validates an HTML form (`application/x-www-form-urlencoded`).
+///
+/// When a rule fails, the handler does not run. With the `session` feature,
+/// the errors are flashed under `errors` (field to messages) and `error` (one
+/// line) and the response redirects back to the page named by `Referer`.
+/// That needs a browser: `Accept` must ask for `text/html` and not name JSON.
+/// Without a session, for `fetch` or `curl`, or when `Referer` is missing or
+/// points to another host, the response is the 422 JSON of `ValidJson`.
+#[cfg(feature = "http")]
+pub struct ValidForm<T>(pub T);
+
 /// Multipart input parsed by `nakara-http` and validated by this crate.
 ///
 /// Implement [`MultipartForm`] for a request type to map its text and file
 /// fields. Its normal `validator::Validate` implementation is then applied.
+/// A refused upload answers like [`ValidForm`]: a redirect back with the errors
+/// flashed for a browser page, the 422 JSON for everything else.
 #[cfg(feature = "multipart")]
 pub struct ValidMultipart<T>(pub T);
 
@@ -343,6 +356,14 @@ impl<T> Deref for ValidJson<T> {
     }
 }
 
+#[cfg(feature = "http")]
+impl<T> Deref for ValidForm<T> {
+    type Target = T;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
 #[cfg(feature = "multipart")]
 impl<T> Deref for ValidMultipart<T> {
     type Target = T;
@@ -596,7 +617,7 @@ impl<T: DeserializeOwned + validator::Validate + DatabaseValidate + Send>
 impl<T: MultipartForm + validator::Validate + Send> ContractFromRequestParts<Container>
     for ValidMultipart<T>
 {
-    type Rejection = HttpError;
+    type Rejection = HttpResponse;
 
     fn from_request_parts<'a>(
         parts: &'a mut RequestParts,
@@ -605,18 +626,208 @@ impl<T: MultipartForm + validator::Validate + Send> ContractFromRequestParts<Con
         Box<dyn std::future::Future<Output = Result<Self, Self::Rejection>> + Send + 'a>,
     > {
         Box::pin(async move {
-            let body = parts
-                .extensions
-                .get::<Body>()
-                .ok_or_else(|| HttpError::BadRequest("request body is missing".into()))?;
-            let data = multipart_data(&parts.headers, body)
-                .map_err(|error| HttpError::BadRequest(error.message().into()))?;
-            let value = T::from_multipart(&data).map_err(|error| {
-                HttpError::Validation(serde_json::json!({error.field: [error.message]}))
-            })?;
-            value
-                .validate()
-                .map_err(|errors| HttpError::Validation(fields(&errors)))?;
+            let value = read_multipart::<T>(parts).map_err(|error| reject_form(parts, error))?;
+            Ok(Self(value))
+        })
+    }
+}
+
+#[cfg(feature = "multipart")]
+fn read_multipart<T: MultipartForm + validator::Validate>(
+    parts: &RequestParts,
+) -> Result<T, FormError> {
+    let body = parts.extensions.get::<Body>().ok_or_else(|| {
+        FormError::Request(HttpError::BadRequest("request body is missing".into()))
+    })?;
+    let data = multipart_data(&parts.headers, body)
+        .map_err(|error| FormError::Request(HttpError::BadRequest(error.message().into())))?;
+    let value = T::from_multipart(&data)
+        .map_err(|error| FormError::Invalid(json!({ error.field: [error.message] })))?;
+    value
+        .validate()
+        .map_err(|errors| FormError::Invalid(fields(&errors)))?;
+    Ok(value)
+}
+
+/// Why a form was refused: the request itself is wrong, or a rule failed.
+#[cfg(feature = "http")]
+enum FormError {
+    Request(HttpError),
+    /// Field to messages, the shape of the 422 body.
+    Invalid(Value),
+}
+
+#[cfg(feature = "http")]
+async fn read_form<T>(parts: &mut RequestParts, state: &Container) -> Result<T, FormError>
+where
+    T: DeserializeOwned + validator::Validate + Send + 'static,
+{
+    let nakara_http::Form(value) =
+        <nakara_http::Form<T> as ContractFromRequestParts<Container>>::from_request_parts(
+            parts, state,
+        )
+        .await
+        .map_err(FormError::Request)?;
+    value
+        .validate()
+        .map_err(|errors| FormError::Invalid(fields(&errors)))?;
+    Ok(value)
+}
+
+#[cfg(all(feature = "http", feature = "database-rules"))]
+async fn check_form_database<T: DatabaseValidate>(
+    value: &T,
+    parts: &RequestParts,
+    state: &Container,
+) -> Result<(), FormError> {
+    if value.database_rules().is_empty() {
+        return Ok(());
+    }
+    let params = parts
+        .extensions
+        .get::<nakara_http::RouteParams>()
+        .map(nakara_http::RouteParams::to_map)
+        .unwrap_or_default();
+    let service = state
+        .get::<ValidationDatabaseService>()
+        .ok_or_else(|| FormError::Request(HttpError::Internal("validation unavailable".into())))?;
+    value
+        .validate_database()
+        .route_params(params)
+        .check_with(&*service.0)
+        .await
+        .map_err(|error| match error {
+            DatabaseValidationError::Invalid { field, messages } => {
+                FormError::Invalid(json!({ field: messages }))
+            }
+            _ => FormError::Request(HttpError::Internal("validation unavailable".into())),
+        })
+}
+
+/// The response for a refused form or upload: a redirect back with flashed
+/// errors when the client is a browser page and that is possible, otherwise
+/// the plain error response.
+#[cfg(feature = "http")]
+fn reject_form(parts: &RequestParts, error: FormError) -> HttpResponse {
+    match error {
+        FormError::Request(error) => error.into_response(),
+        FormError::Invalid(fields) => match back(parts, &fields) {
+            Some(response) => response,
+            None => HttpError::Validation(fields).into_response(),
+        },
+    }
+}
+
+#[cfg(all(feature = "http", feature = "session"))]
+fn back(parts: &RequestParts, fields: &Value) -> Option<HttpResponse> {
+    if !wants_html(&parts.headers) {
+        return None;
+    }
+    let session = parts.extensions.get::<nakara_session::Session>()?;
+    let location = referer_path(&parts.headers)?;
+    session.flash("errors", fields).ok()?;
+    session.flash("error", summary(fields)).ok()?;
+    Some(nakara_http::redirect(&location))
+}
+
+#[cfg(all(feature = "http", not(feature = "session")))]
+fn back(_: &RequestParts, _: &Value) -> Option<HttpResponse> {
+    None
+}
+
+/// True when `Accept` asks for `text/html` and does not name JSON, as a
+/// browser does when it submits a form. `fetch` and `curl` send `*/*` or JSON,
+/// so they get the 422 JSON.
+#[cfg(all(feature = "http", feature = "session"))]
+fn wants_html(headers: &nakara_http::contract::HeaderMap) -> bool {
+    let accept = headers
+        .get(nakara_http::contract::header::ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    accept.contains("text/html") && !accept.contains("json")
+}
+
+/// The path and query of `Referer`, only when it names this host. A location
+/// that could leave the site (`//host`, `/\host`) is refused.
+#[cfg(all(feature = "http", feature = "session"))]
+fn referer_path(headers: &nakara_http::contract::HeaderMap) -> Option<String> {
+    use nakara_http::contract::{Uri, header};
+
+    let referer: Uri = headers.get(header::REFERER)?.to_str().ok()?.parse().ok()?;
+    if let Some(authority) = referer.authority() {
+        let host = headers.get(header::HOST)?.to_str().ok()?;
+        if !authority.as_str().eq_ignore_ascii_case(host) {
+            return None;
+        }
+    }
+    let path = referer.path_and_query()?.as_str();
+    (path.starts_with('/') && !path.starts_with("//") && !path.starts_with("/\\"))
+        .then(|| path.to_owned())
+}
+
+/// `field: message` lines of a 422 body, joined for a single alert.
+#[cfg(all(feature = "http", feature = "session"))]
+fn summary(fields: &Value) -> String {
+    let mut lines = Vec::new();
+    if let Value::Object(map) = fields {
+        for (field, value) in map {
+            if let Value::Array(items) = value {
+                lines.extend(
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(|message| format!("{field}: {message}")),
+                );
+            }
+        }
+    }
+    lines.sort();
+    lines.join("; ")
+}
+
+/// Parses the urlencoded body and validates it.
+#[cfg(all(feature = "http", not(feature = "database-rules")))]
+impl<T: DeserializeOwned + validator::Validate + Send + 'static> ContractFromRequestParts<Container>
+    for ValidForm<T>
+{
+    type Rejection = HttpResponse;
+
+    fn from_request_parts<'a>(
+        parts: &'a mut RequestParts,
+        state: &'a Container,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Self, Self::Rejection>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            let value = read_form::<T>(parts, state)
+                .await
+                .map_err(|error| reject_form(parts, error))?;
+            Ok(Self(value))
+        })
+    }
+}
+
+/// Like the plain impl, then runs the `unique` and `exists` rules.
+#[cfg(all(feature = "http", feature = "database-rules"))]
+impl<T: DeserializeOwned + validator::Validate + DatabaseValidate + Send + 'static>
+    ContractFromRequestParts<Container> for ValidForm<T>
+{
+    type Rejection = HttpResponse;
+
+    fn from_request_parts<'a>(
+        parts: &'a mut RequestParts,
+        state: &'a Container,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Self, Self::Rejection>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            let value = read_form::<T>(parts, state)
+                .await
+                .map_err(|error| reject_form(parts, error))?;
+            check_form_database(&value, parts, state)
+                .await
+                .map_err(|error| reject_form(parts, error))?;
             Ok(Self(value))
         })
     }
@@ -650,8 +861,6 @@ fn fields(errors: &ValidationErrors) -> Value {
 }
 
 pub mod prelude {
-    #[cfg(feature = "http")]
-    pub use crate::ValidJson;
     #[cfg(feature = "database-rules")]
     pub use crate::{
         DatabaseRule, DatabaseRuleKind, DatabaseValidate, ValidationDatabase,
@@ -659,6 +868,8 @@ pub mod prelude {
     };
     #[cfg(feature = "multipart")]
     pub use crate::{File, FileRules, MultipartForm, MultipartFormError, ValidMultipart};
+    #[cfg(feature = "http")]
+    pub use crate::{ValidForm, ValidJson};
     pub use crate::{Validate, ValidatorValidate, validator};
 }
 
