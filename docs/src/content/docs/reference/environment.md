@@ -120,8 +120,8 @@ Package `authentication` (`src/config/auth.rs`).
 | Variable | Type | Default | Purpose |
 | --- | --- | --- | --- |
 | `AUTH_GUARD` | guard name: `web`, `api`, `basic` | `web` if the `session` driver is chosen, else `api` if `token` is chosen, else `basic` | Default guard. A project created without `--driver authentication=...` gets `api`. |
-| `AUTH_TOKEN_PREFIX` | string | `nkt_` | Prefix of issued tokens. Changing it invalidates every existing token. |
-| `AUTH_TOKEN_EXPIRY` | seconds, or `never` | `2592000` (30 days) | Token lifetime. `never` keeps tokens until they are revoked. |
+| `AUTH_TOKEN_PREFIX` | string | none | Prefix of issued tokens, such as `nkt_`. Changing it invalidates every existing token. |
+| `AUTH_TOKEN_EXPIRY` | seconds, or `never` | `never` | Token lifetime. `never` keeps tokens until they are revoked. |
 
 ## Hashing
 

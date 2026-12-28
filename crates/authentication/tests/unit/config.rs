@@ -59,8 +59,8 @@ fn guard_names_fit_the_sixteen_character_guard_column() {
 #[test]
 fn unset_driver_settings_use_framework_defaults() {
     let token = TokenDriverConfig::new().resolve().unwrap();
-    assert_eq!(token.expiry, TokenExpiry::After(2592000));
-    assert_eq!(token.prefix, "nkt_");
+    assert_eq!(token.expiry, TokenExpiry::Never);
+    assert_eq!(token.prefix, "");
     assert_eq!(BasicDriverConfig::new().resolve().unwrap().realm, "app");
     assert_eq!(
         TokenDriverConfig::new()

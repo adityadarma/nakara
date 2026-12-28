@@ -328,10 +328,12 @@ impl FromStr for TokenExpiry {
     }
 }
 
-/// Settings of a `token` driver. Unset values use the `DEFAULT_*` constants.
+/// Settings of a `token` driver. Unset `prefix` and `expiry` mean no prefix
+/// and no expiry: a token is `<64 hex characters><8 hex checksum>` and lives
+/// until it is revoked. Set them to opt in.
 ///
-/// A token is `<prefix><64 hex characters><8 hex checksum>`. Changing the
-/// prefix makes every token issued before it invalid.
+/// With a prefix, a token is `<prefix><64 hex characters><8 hex checksum>`.
+/// Changing the prefix makes every token issued before it invalid.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TokenDriverConfig {
     pub prefix: Setting<String>,
@@ -347,10 +349,6 @@ pub(crate) struct Token {
 }
 
 impl TokenDriverConfig {
-    /// 30 days.
-    pub const DEFAULT_TTL_SECONDS: u64 = 30 * 24 * 3600;
-    /// Lets secret scanners recognise a leaked token.
-    pub const DEFAULT_PREFIX: &'static str = "nkt_";
     pub const DEFAULT_REALM: &'static str = "app";
 
     /// Every value at the framework default.
@@ -359,14 +357,15 @@ impl TokenDriverConfig {
     }
 
     /// Text in front of every token: at most 16 characters of a-z, 0-9, or
-    /// `_`. An empty prefix turns the prefix off. Defaults to `nkt_`.
+    /// `_`, such as `nkt_`, which lets secret scanners recognise a leaked
+    /// token. Defaults to none.
     pub fn prefix(mut self, prefix: impl Into<Setting<String>>) -> Self {
         self.prefix = prefix.into();
         self
     }
 
     /// How long tokens issued without an explicit expiry live. Defaults to
-    /// 30 days.
+    /// `TokenExpiry::Never`: until revoked.
     pub fn expiry(mut self, expiry: impl Into<Setting<TokenExpiry>>) -> Self {
         self.expiry = expiry.into();
         self
@@ -392,10 +391,7 @@ impl TokenDriverConfig {
     }
 
     pub(crate) fn resolve(&self) -> Result<Token, String> {
-        let prefix = self
-            .prefix
-            .resolve(Self::DEFAULT_PREFIX.into())
-            .map_err(env)?;
+        let prefix = self.prefix.resolve(String::new()).map_err(env)?;
         if prefix.len() > 16
             || !prefix
                 .bytes()
@@ -403,10 +399,7 @@ impl TokenDriverConfig {
         {
             return Err("prefix must be at most 16 characters of a-z, 0-9, or _".into());
         }
-        let expiry = self
-            .expiry
-            .resolve(TokenExpiry::After(Self::DEFAULT_TTL_SECONDS))
-            .map_err(env)?;
+        let expiry = self.expiry.resolve(TokenExpiry::Never).map_err(env)?;
         if expiry == TokenExpiry::After(0) {
             return Err("ttl_seconds must be greater than zero".into());
         }

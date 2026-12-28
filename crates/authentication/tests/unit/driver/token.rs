@@ -188,12 +188,27 @@ async fn issued_tokens_authenticate_with_their_abilities_and_are_listed_and_revo
     assert_eq!(guard.authenticate(&parts).await.unwrap(), None);
 }
 
+fn manager_expiring(store: Arc<dyn CredentialStore<i64>>, ttl: u64) -> AuthManager<TestUser> {
+    let config = AuthConfig::new("api")
+        .provider("users", ProviderConfig::custom())
+        .driver(
+            "token",
+            DriverConfig::Token(TokenDriverConfig::new().ttl_seconds(ttl)),
+        )
+        .guard("api", "token", "users");
+    AuthManager::builder(config)
+        .provider("users", users())
+        .credentials(store)
+        .build()
+        .unwrap()
+}
+
 #[tokio::test]
-async fn expiry_defaults_to_the_driver_ttl_and_can_be_set_per_token() {
+async fn tokens_never_expire_unless_the_driver_sets_a_ttl() {
     let store = Arc::new(Tokens::default());
     let manager = manager_with(store.clone());
     let tokens = manager.tokens("api").unwrap();
-    tokens
+    let issued = tokens
         .issue(1, "default", &["*"], Expires::Default)
         .await
         .unwrap();
@@ -201,11 +216,25 @@ async fn expiry_defaults_to_the_driver_ttl_and_can_be_set_per_token() {
         .issue(1, "short", &["*"], Expires::At(42))
         .await
         .unwrap();
+    assert!(!issued.token.starts_with("nkt_"));
+    assert_eq!(issued.expires_in(), None);
+    let rows = store.rows.lock().unwrap();
+    assert_eq!(rows[0].2.expires_at, None);
+    assert_eq!(rows[1].2.expires_at, Some(42));
+}
+
+#[tokio::test]
+async fn a_driver_ttl_applies_to_tokens_issued_without_an_expiry() {
+    let store = Arc::new(Tokens::default());
+    let manager = manager_expiring(store.clone(), 3600);
+    let tokens = manager.tokens("api").unwrap();
+    tokens
+        .issue(1, "default", &["*"], Expires::Default)
+        .await
+        .unwrap();
     let rows = store.rows.lock().unwrap();
     let default = rows[0].2.expires_at.unwrap();
-    let ttl = TokenDriverConfig::DEFAULT_TTL_SECONDS as i64;
-    assert!((default - now() - ttl).abs() <= 2);
-    assert_eq!(rows[1].2.expires_at, Some(42));
+    assert!((default - now() - 3600).abs() <= 2);
 }
 
 #[tokio::test]

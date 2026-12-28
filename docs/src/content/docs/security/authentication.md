@@ -121,8 +121,8 @@ providers: [(
 | Variable | Read by | Default |
 | --- | --- | --- |
 | `AUTH_GUARD` | `guard` | The guard chosen at install time |
-| `AUTH_TOKEN_PREFIX` | `TokenDriverConfig::prefix` | `nkt_`. An empty value turns the prefix off |
-| `AUTH_TOKEN_EXPIRY` | `TokenDriverConfig::expiry` | `2592000` (30 days). A number of seconds, or `never` |
+| `AUTH_TOKEN_PREFIX` | `TokenDriverConfig::prefix` | None. Set it, for example `nkt_`, to prefix every token |
+| `AUTH_TOKEN_EXPIRY` | `TokenDriverConfig::expiry` | `never`. Set a number of seconds to make new tokens expire |
 
 The CLI does not add these variables to `.env.example`. Add them yourself when you want to change the defaults.
 
@@ -297,7 +297,7 @@ The middleware can also join a group in `src/kernel.rs`, for example `.append_to
 
 ## Token guards
 
-A token has the form `<prefix><64 hex characters><8 hex CRC-32 checksum>`, for example `nkt_…`. A value with the wrong prefix, length, characters, or checksum is rejected without a store query. Only the SHA-256 hash is stored. Changing `AUTH_TOKEN_PREFIX` invalidates every token issued before.
+A token has the form `<prefix><64 hex characters><8 hex CRC-32 checksum>`. The prefix is empty unless you set `AUTH_TOKEN_PREFIX`, and a prefix such as `nkt_` lets secret scanners recognise a leaked token. Tokens live until they are revoked unless you set `AUTH_TOKEN_EXPIRY`. A value with the wrong prefix, length, characters, or checksum is rejected without a store query. Only the SHA-256 hash is stored. Changing `AUTH_TOKEN_PREFIX` invalidates every token issued before.
 
 ### Logging in
 
@@ -335,9 +335,9 @@ Returning an `AuthError` with `?` from a handler that returns `HttpResult<T>`, o
 curl -s -X POST http://127.0.0.1:3000/api/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"user@example.com","password":"password123"}'
-# {"access_token":"nkt_...","token_type":"Bearer","expires_in":2592000}
+# {"access_token":"...","token_type":"Bearer"}
 
-curl -s http://127.0.0.1:3000/api/orders -H 'Authorization: Bearer nkt_...'
+curl -s http://127.0.0.1:3000/api/orders -H 'Authorization: Bearer ...'
 ```
 
 ### Issuing and revoking tokens
