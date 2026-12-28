@@ -85,7 +85,7 @@ Without a registered `hash` config, the framework uses `HashConfig::new()`: the 
 
 ## Hashing and verifying
 
-`Hash` has three methods:
+`Hash` has `make`, `check`, and `needs_rehash`, plus `Hash::is_hashed`, which needs no instance:
 
 ```rust
 use nakara::hash::Hash;
@@ -96,7 +96,12 @@ assert!(hash.check("correct horse battery staple", &encoded).await);
 if hash.needs_rehash(&encoded) {
     // the hash uses another algorithm or older costs
 }
+
+assert!(Hash::is_hashed(&encoded));
+assert!(!Hash::is_hashed("correct horse battery staple"));
 ```
+
+`is_hashed` tells whether a value is already an encoded bcrypt, Argon2id, or scrypt hash, whatever the configured driver. It checks the shape only and does not verify anything. `#[column(hashed)]` uses it to skip a value that is already hashed.
 
 - `make` uses a random salt. Argon2id and scrypt return PHC strings (`$argon2id$...`, `$scrypt$...`); bcrypt returns `$2b$...`.
 - `check` returns `false` for a wrong password and for a hash it cannot read. It never returns an error.

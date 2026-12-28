@@ -229,6 +229,18 @@ With one user type, `DatabaseAuthProvider::<User>::new()` is enough.
 
 Each type gets its own `AuthManager`, so a controller asks for `Auth<User>` or `Auth<Admin>`, and `auth::<Admin>(["admin"])` guards the admin routes. A manager builds only the guards of its provider. Its default guard is `AuthConfig::guard` when that guard belongs to it. Otherwise it is the only guard of the provider. When the provider has several guards and none is the default, startup fails and asks for `.default_guard("admin")`.
 
+`for_provider` and `user_provider` limit the manager with `AuthManagerBuilder::only_provider(name)`. A manager you build yourself uses the same two calls:
+
+```rust
+let admins = AuthManager::<Admin>::builder(config)
+    .provider("admins", provider)
+    .only_provider("admins")
+    .default_guard("admin")
+    .build()?;
+```
+
+Without `only_provider`, a manager builds every guard of the config and needs every provider registered. `only_provider` fails when the name is not in `AuthConfig::providers` or no guard uses it.
+
 - **Provider names:** `for_provider("admins")` is named `auth:admins`, and `new()` is named `auth`. Two providers with the same name are refused at startup.
 - **Tokens:** every type shares the `auth_access_tokens` table by default, and a token is tied to its guard name. Keep the id types of the two models the same. `with_credentials` gives a type its own store.
 - **Pruning:** each provider registers its own command, `auth:prune-tokens:users` and `auth:prune-tokens:admins`. With the shared table either one removes the expired tokens of both types. `new()` keeps the name `auth:prune-tokens`.
