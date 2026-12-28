@@ -282,6 +282,22 @@ impl AccountController {
 
 `Auth<User>` starts on the default guard. `auth.use_guard("api")?` switches it. The user is looked up once per guard and request, then cached.
 
+### Redirecting a guest
+
+`CurrentUser` answers a guest with 401, which suits an API. A page should send the guest to the login form instead. `user!` returns the user, or returns early from the handler with a `303` redirect to the second argument:
+
+```rust
+use nakara::http::{HttpResult, Response};
+
+#[get("/profile")]
+async fn show(auth: Auth<User>, views: Views) -> HttpResult<Response> {
+    let me = nakara::authentication::user!(auth, "/login");
+    views.response("profile", nakara::core::json::json!({ "name": me.name }))
+}
+```
+
+The handler must return `HttpResult<Response>`, because the macro does `return Ok(response)`. When the check itself fails, for example the store is down, the macro returns the error response and not a redirect. Without the macro, call `auth.user_or_redirect("/login").await`, which gives `Result<User, Box<Response>>`.
+
 ## Middleware
 
 | Middleware | Name | Behavior |
