@@ -121,3 +121,20 @@ async fn pings_a_real_server() {
     let error = connections.ping("down").await.unwrap_err();
     assert!(error.starts_with("redis connection `down`"), "{error}");
 }
+
+#[test]
+fn without_a_loader_the_config_is_one_default_local_connection() {
+    let config = RedisConfig::fallback().unwrap();
+    config.validate().unwrap();
+    assert_eq!(config.default_name().unwrap(), "default");
+    let connections = open(&config).unwrap();
+    assert_eq!(connections.names().collect::<Vec<_>>(), ["default"]);
+    assert_eq!(
+        connections
+            .default_client()
+            .get_connection_info()
+            .addr
+            .to_string(),
+        "127.0.0.1:6379"
+    );
+}

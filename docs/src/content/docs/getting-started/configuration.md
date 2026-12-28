@@ -162,10 +162,10 @@ pub fn logging() -> Result<LoggingConfig, EnvError> {
 
 Defaults belong to the framework, not to your config files. A config file sets only what you want to control, and every unset field uses the framework default. For example, `ServerConfig` falls back to `127.0.0.1` and port `3000`, and `ApplicationConfig` falls back to the `UTC` timezone.
 
-A few configs have a complete fallback, used when the application registers no loader at all: `ApplicationConfig` (no key, `UTC`), `ServerConfig`, `DatabaseConfig`, `HashConfig`, `ScheduleConfig`, and `LoggingConfig`. A registered loader always replaces the fallback. Configs whose content is a list that only the application can know, such as `AuthConfig` or `RedisConfig`, have no fallback. Asking for one that is not registered fails with:
+A few configs have a complete fallback, used when the application registers no loader at all: `ApplicationConfig` (no key, `UTC`), `ServerConfig`, `DatabaseConfig`, `HashConfig`, `ScheduleConfig`, `LoggingConfig`, and `RedisConfig` (one connection, `default`, at `127.0.0.1:6379`, database 0). A registered loader always replaces the fallback. Configs whose content is a list that only the application can know, such as `AuthConfig`, have no fallback. Asking for one that is not registered fails with:
 
 ```text
-configuration error: config `nakara_redis::RedisConfig` is not registered; add `.config(..)` for it in the application
+configuration error: config `nakara_authentication::AuthConfig` is not registered; add `.config(..)` for it in the application
 ```
 
 ## Loading and validation

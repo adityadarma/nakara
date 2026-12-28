@@ -20,6 +20,8 @@ REDIS_PORT=6379
 
 ## The default connection
 
+Without `src/config/redis.rs`, `RedisProvider` uses one connection named `default` at `127.0.0.1:6379`, database 0. Add the file to read the host, password, or more connections from the environment.
+
 `src/config/redis.rs` returns a `RedisConfig` struct literal with one connection named `default`:
 
 ```rust

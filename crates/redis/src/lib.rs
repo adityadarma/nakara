@@ -35,8 +35,9 @@ pub use redis;
 ///
 /// Every connection is checked when the config is loaded; all values have
 /// defaults (`127.0.0.1:6379`, database 0), so a connection is always
-/// complete. Errors never contain secrets. No fallback: the application
-/// registers a loader when it uses Redis.
+/// complete. Errors never contain secrets. Without a registered loader, the
+/// config is one connection named `default` with those defaults. Register a
+/// loader to read host, password, or more connections from the environment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RedisConfig {
     pub default: Setting<String>,
@@ -72,6 +73,12 @@ impl RedisConfig {
 }
 
 impl nakara_core::Configuration for RedisConfig {
+    /// One connection, `default`, at `redis://127.0.0.1:6379/0`. It applies
+    /// when the application registers no loader.
+    fn fallback() -> Option<Self> {
+        Some(Self::new("default").connection("default", RedisConnectionConfig::new()))
+    }
+
     fn validate(&self) -> Result<(), String> {
         for (name, connection) in &self.connections {
             if !is_name(name) {
