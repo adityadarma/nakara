@@ -648,6 +648,8 @@ fn bridges_follow_the_features_they_connect() {
     assert!(offered.contains(&"view".to_owned()));
     for bridge in [
         "view-http",
+        "view-session",
+        "view-authentication",
         "validation-http",
         "validation-multipart",
         "validation-session",

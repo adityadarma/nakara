@@ -131,3 +131,97 @@ fn build_rejects_unknown_duplicate_and_unsatisfied_drivers() {
             .contains("default guard `web` is not defined")
     );
 }
+
+fn two_providers() -> AuthConfig {
+    AuthConfig::new("web")
+        .provider("users", ProviderConfig::custom())
+        .provider("admins", ProviderConfig::custom())
+        .driver("basic", BasicDriverConfig::new())
+        .guard("web", "basic", "users")
+        .guard("admin", "basic", "admins")
+}
+
+fn guard_names(manager: &AuthManager<TestUser>) -> Vec<&str> {
+    let mut names: Vec<_> = manager.guard_names().collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn only_provider_builds_the_guards_of_one_provider() {
+    let users_manager = AuthManager::<TestUser>::builder(two_providers())
+        .provider("users", users())
+        .only_provider("users")
+        .build()
+        .unwrap();
+    assert_eq!(guard_names(&users_manager), ["web"]);
+    assert_eq!(users_manager.default_guard(), "web");
+    assert!(users_manager.provider("admins").is_none());
+
+    let admins_manager = AuthManager::<TestUser>::builder(two_providers())
+        .provider("admins", users())
+        .only_provider("admins")
+        .build()
+        .unwrap();
+    assert_eq!(guard_names(&admins_manager), ["admin"]);
+    assert_eq!(
+        admins_manager.default_guard(),
+        "admin",
+        "the only guard is the default when the configured one belongs to another provider"
+    );
+}
+
+#[test]
+fn without_only_provider_every_provider_must_be_registered() {
+    let error = AuthManager::<TestUser>::builder(two_providers())
+        .provider("users", users())
+        .build()
+        .err()
+        .unwrap();
+    assert!(
+        error.contains("`admins` is declared but not registered"),
+        "{error}"
+    );
+}
+
+#[test]
+fn only_provider_rejects_an_unknown_provider_and_one_without_guards() {
+    let unknown = AuthManager::<TestUser>::builder(two_providers())
+        .provider("users", users())
+        .only_provider("ghosts")
+        .build()
+        .err()
+        .unwrap();
+    assert!(unknown.contains("`ghosts` is not declared"), "{unknown}");
+
+    let config = two_providers().provider("staff", ProviderConfig::custom());
+    let none = AuthManager::<TestUser>::builder(config)
+        .provider("staff", users())
+        .only_provider("staff")
+        .build()
+        .err()
+        .unwrap();
+    assert!(
+        none.contains("no guard uses the provider `staff`"),
+        "{none}"
+    );
+}
+
+#[test]
+fn several_guards_of_one_provider_need_a_default() {
+    let config = two_providers().guard("root", "basic", "admins");
+    let build = |default: Option<&str>| {
+        let mut builder = AuthManager::<TestUser>::builder(config.clone())
+            .provider("admins", users())
+            .only_provider("admins");
+        if let Some(default) = default {
+            builder = builder.default_guard(default);
+        }
+        builder.build()
+    };
+    let error = build(None).err().unwrap();
+    assert!(error.contains("choose one with `default_guard`"), "{error}");
+    assert_eq!(build(Some("root")).unwrap().default_guard(), "root");
+    let outside = build(Some("web")).err().unwrap();
+    assert!(outside.contains("not a guard of this manager"), "{outside}");
+}

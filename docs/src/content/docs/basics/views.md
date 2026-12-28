@@ -71,7 +71,7 @@ impl HomeController {
 
 ## Shared data
 
-Most pages need the same values: the current user, the CSRF token, flash messages. Add them once with `ViewProvider::share`, and every page rendered through the `Views` extractor receives them.
+Most pages need the same values: the current user, the CSRF token, flash messages. Add them once, and every page rendered through the `Views` extractor receives them.
 
 `Views` replaces `Inject<ViewManager>` in a handler. `views.response(name, data)` returns a `200` HTML response, and `data` is a JSON object or `()`:
 
@@ -88,22 +88,65 @@ async fn home(views: Views) -> HttpResult<Response> {
 
 For another status, wrap the response: `(StatusCode::UNPROCESSABLE_ENTITY, views.response("form", data)?)`. `views.html(name, data)` returns `Html` when you want the body type itself.
 
+### Built-in shared data
+
+Two bridges add the common values, so the app writes no composer for them:
+
+| Bridge | Every page gets |
+| --- | --- |
+| `view-session` | `csrf` (the CSRF token), `status` and `error` (flash messages), `errors` (field to messages, flashed by `ValidForm`) |
+| `view-authentication` | `auth.user`, the authenticated user of the default guard, or `null` for a guest |
+
+`view-session` needs nothing else. A request without a session gets none of these keys.
+
+`view-authentication` needs the user type and a projection, because a template must never see a password hash by accident. `share_user` takes a closure that builds the JSON object a page may read:
+
+```rust
+use nakara::core::json::json;
+
+Box::new(ViewProvider::new().share_user::<User, _>(|user| {
+    json!({
+        "id": user.id,
+        "name": user.name,
+        "is_admin": user.is_admin,
+    })
+})),
+```
+
+In a template:
+
+```html
+{% if auth.user %}{{ auth.user.name }}{% else %}<a href="/login">Log in</a>{% endif %}
+{% if errors and errors.email %}<div class="invalid-feedback">{{ errors.email|join(", ") }}</div>{% endif %}
+```
+
+The user lookup uses the default guard and runs once per request. The `AuthManager<U>` must be bound, and the session guard needs the session middleware.
+
+With two user types, use `share_user_for` for each. It names the guard and the key under `auth`, and the keys sit side by side:
+
+```rust
+Box::new(
+    ViewProvider::new()
+        .share_user_for::<User, _>("web", "user", |user| json!({ "name": user.name }))
+        .share_user_for::<Admin, _>("admin", "admin", |admin| json!({ "name": admin.name })),
+),
+```
+
+In a template: `{{ auth.user.name }}` and `{{ auth.admin.name }}`. The guard must belong to the user type of the call.
+
+### Your own composers
+
 A composer is a function from the request parts and the container to a JSON object. Register it on the provider:
 
 ```rust
 use nakara::core::Container;
 use nakara::core::json::json;
-use nakara::http::contract::{FromRequestParts, RequestParts};
-use nakara::session::Session;
+use nakara::http::contract::RequestParts;
 use nakara::view::ComposerFuture;
 
-pub fn shared<'a>(parts: &'a mut RequestParts, container: &'a Container) -> ComposerFuture<'a> {
+pub fn shared<'a>(_parts: &'a mut RequestParts, _container: &'a Container) -> ComposerFuture<'a> {
     Box::pin(async move {
-        let session = Session::from_request_parts(parts, container).await?;
-        Ok(json!({
-            "csrf": session.token(),
-            "status": session.get::<String>("status"),
-        }))
+        Ok(json!({ "app_name": "Nakara" }))
     })
 }
 ```
@@ -115,7 +158,7 @@ Box::new(ViewProvider::new().share(shared)),
 Rules:
 
 - A composer runs once per request, before the handler, and only for handlers that take `Views`. A composer that fails returns its error as the response.
-- Composers run in the order of `share` calls. A later key replaces an earlier one, and the data a handler passes replaces a shared key of the same name.
+- The built-in data comes first. Composers run in the order of `share`, `share_user` and `share_user_for` calls. A later key replaces an earlier one, except that two objects under the same key are merged, which is how `auth.user` and `auth.admin` coexist. The data a handler passes replaces a shared key of the same name.
 - The shared value and the handler data must be JSON objects. Anything else becomes a generic 500.
 - `View::render`, `View::html`, and `ViewManager::render` have no request, so they do not receive shared data. Use them for jobs, commands, and mail, and pass every value yourself.
 

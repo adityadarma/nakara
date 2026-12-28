@@ -45,6 +45,8 @@ impl<U: Authenticatable> AuthManager<U> {
             drivers: HashMap::new(),
             listeners: Vec::new(),
             errors: Vec::new(),
+            only_provider: None,
+            default_guard: None,
         }
         .extend("token", |ctx| match ctx.config() {
             DriverConfig::Token(config) => {
@@ -129,6 +131,8 @@ pub struct AuthManagerBuilder<U: Authenticatable> {
     drivers: HashMap<String, GuardFactory<U>>,
     listeners: Vec<Listener<U>>,
     errors: Vec<String>,
+    only_provider: Option<String>,
+    default_guard: Option<String>,
 }
 
 impl<U: Authenticatable> AuthManagerBuilder<U> {
@@ -208,28 +212,93 @@ impl<U: Authenticatable> AuthManagerBuilder<U> {
         self
     }
 
-    /// Validates the config and builds every guard in `AuthConfig::guards`.
+    /// Limits this manager to the user provider `name` and the guards that
+    /// use it. Needed when one application keeps two user types, such as
+    /// `User` and `Admin`: each type has its own `AuthManager`, and the other
+    /// provider's guards and implementation do not belong to it. Without
+    /// this call a manager builds every guard of the config and needs every
+    /// provider registered.
+    pub fn only_provider(mut self, name: impl Into<String>) -> Self {
+        self.only_provider = Some(name.into());
+        self
+    }
+
+    /// The default guard of this manager, instead of `AuthConfig::guard`.
+    /// A manager limited with `only_provider` falls back to its only guard
+    /// when the configured default belongs to another provider; with several
+    /// guards it needs this call.
+    pub fn default_guard(mut self, name: impl Into<String>) -> Self {
+        self.default_guard = Some(name.into());
+        self
+    }
+
+    /// Validates the config and builds every guard in `AuthConfig::guards`,
+    /// or only those of `only_provider`.
     pub fn build(self) -> Result<AuthManager<U>, String> {
         if let Some(error) = self.errors.into_iter().next() {
             return Err(error);
         }
         self.config.validate()?;
-        for name in self.config.providers.keys() {
+        let only = self.only_provider.as_deref();
+        if let Some(name) = only
+            && !self.config.providers.contains_key(name)
+        {
+            return Err(format!(
+                "only_provider: `{name}` is not declared in AuthConfig::providers"
+            ));
+        }
+        let wanted = |provider: &str| only.is_none_or(|name| name == provider);
+        for name in self.config.providers.keys().filter(|name| wanted(name)) {
             if !self.providers.contains_key(name) {
                 return Err(format!(
                     "authentication provider `{name}` is declared but not registered"
                 ));
             }
         }
+        let scoped: Vec<(&String, &crate::GuardConfig)> = self
+            .config
+            .guards
+            .iter()
+            .filter(|(_, guard)| wanted(&guard.provider))
+            .collect();
+        if let Some(name) = only
+            && scoped.is_empty()
+        {
+            return Err(format!("no guard uses the provider `{name}`"));
+        }
+        let default = match (&self.default_guard, only) {
+            (Some(name), _) => name.clone(),
+            (None, None) => self.config.default_guard()?.to_owned(),
+            (None, Some(name)) => {
+                let configured = self.config.default_guard()?;
+                match scoped.as_slice() {
+                    _ if scoped.iter().any(|(guard, _)| guard.as_str() == configured) => {
+                        configured.to_owned()
+                    }
+                    [(only_guard, _)] => (*only_guard).clone(),
+                    _ => {
+                        return Err(format!(
+                            "the provider `{name}` has several guards and none is the default \
+                             guard `{configured}`; choose one with `default_guard`"
+                        ));
+                    }
+                }
+            }
+        };
+        if !scoped.iter().any(|(guard, _)| **guard == default) {
+            return Err(format!(
+                "default guard `{default}` is not a guard of this manager"
+            ));
+        }
         let mut guards = HashMap::new();
         let mut guard_providers = HashMap::new();
         let mut tokens = HashMap::new();
         if let Some(store) = &self.credentials {
-            for (name, guard) in &self.config.guards {
+            for (name, guard) in &scoped {
                 if let DriverConfig::Token(config) = &self.config.drivers[&guard.driver] {
-                    let access = AccessTokens::new(name.clone(), store.clone(), config)
+                    let access = AccessTokens::new((*name).clone(), store.clone(), config)
                         .map_err(|error| format!("guard `{name}`: {error}"))?;
-                    tokens.insert(name.clone(), access);
+                    tokens.insert((*name).clone(), access);
                 }
             }
         }
@@ -240,7 +309,7 @@ impl<U: Authenticatable> AuthManagerBuilder<U> {
                 .unwrap_or_else(|| Arc::new(MemoryThrottleStore::new()));
             Arc::new(Throttler::new(limits, store))
         });
-        for (name, guard) in &self.config.guards {
+        for (name, guard) in &scoped {
             // `validate` guarantees the driver exists.
             let config = &self.config.drivers[&guard.driver];
             let kind = config.kind();
@@ -262,11 +331,11 @@ impl<U: Authenticatable> AuthManagerBuilder<U> {
                     .expect("validated provider registration"),
             };
             let guard = factory(&ctx).map_err(|error| format!("guard `{name}`: {error}"))?;
-            guards.insert(name.clone(), guard);
-            guard_providers.insert(name.clone(), self.config.guards[name].provider.clone());
+            guards.insert((*name).clone(), guard);
+            guard_providers.insert((*name).clone(), self.config.guards[*name].provider.clone());
         }
         Ok(AuthManager {
-            default: self.config.default_guard()?.to_owned(),
+            default,
             guards,
             providers: self.providers,
             guard_providers,

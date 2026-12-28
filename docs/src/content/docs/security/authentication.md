@@ -199,6 +199,41 @@ cargo run -- migrate
 
 When the config declares more than one database provider, choose one with `.user_provider("users")`. To use another table or your own store, use `DatabaseAuthProvider::<User>::with_credentials(store)`.
 
+### Two user types
+
+An application can keep users in two tables, for example `users` and `admins`, each with its own model. Declare one database provider per table, and guards on each:
+
+```rust
+// inside AuthConfig { .. }
+providers: [
+    ("users".into(), ProviderConfig::Database(DatabaseProviderConfig::new().table("users"))),
+    ("admins".into(), ProviderConfig::Database(DatabaseProviderConfig::new().table("admins"))),
+]
+.into(),
+guards: [
+    ("web".into(), GuardConfig { driver: "session".into(), provider: "users".into() }),
+    ("api".into(), GuardConfig { driver: "token".into(), provider: "users".into() }),
+    ("admin".into(), GuardConfig { driver: "session".into(), provider: "admins".into() }),
+]
+.into(),
+```
+
+Register one `DatabaseAuthProvider` per type, each with `for_provider` and the name of its provider in `AuthConfig`:
+
+```rust
+Box::new(DatabaseAuthProvider::<User>::for_provider("users")),
+Box::new(DatabaseAuthProvider::<Admin>::for_provider("admins")),
+```
+
+With one user type, `DatabaseAuthProvider::<User>::new()` is enough.
+
+Each type gets its own `AuthManager`, so a controller asks for `Auth<User>` or `Auth<Admin>`, and `auth::<Admin>(["admin"])` guards the admin routes. A manager builds only the guards of its provider. Its default guard is `AuthConfig::guard` when that guard belongs to it. Otherwise it is the only guard of the provider. When the provider has several guards and none is the default, startup fails and asks for `.default_guard("admin")`.
+
+- **Provider names:** `for_provider("admins")` is named `auth:admins`, and `new()` is named `auth`. Two providers with the same name are refused at startup.
+- **Tokens:** every type shares the `auth_access_tokens` table by default, and a token is tied to its guard name. Keep the id types of the two models the same. `with_credentials` gives a type its own store.
+- **Pruning:** each provider registers its own command, `auth:prune-tokens:users` and `auth:prune-tokens:admins`. With the shared table either one removes the expired tokens of both types. `new()` keeps the name `auth:prune-tokens`.
+- **Session:** each guard keeps its own login (`login_web`, `login_admin`), so one browser can be signed in as a user and as an admin.
+
 When the user does not exist, `DatabaseUserProvider` still checks the password against a dummy hash. Both outcomes take about the same time, so response time does not reveal which emails are registered.
 
 ## The current user in a controller

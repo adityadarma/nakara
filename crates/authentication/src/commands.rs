@@ -15,19 +15,38 @@ use crate::CredentialStore;
 /// Provided by the module that owns the `CredentialStore`. `providers` names the
 /// providers the store needs at run time, for example `&["database"]`.
 pub struct PruneTokens<I: Clone + Send + Sync + 'static> {
+    name: &'static str,
     store: Arc<dyn CredentialStore<I>>,
     providers: &'static [&'static str],
 }
 
 impl<I: Clone + Send + Sync + 'static> PruneTokens<I> {
+    pub const NAME: &'static str = "auth:prune-tokens";
+
+    /// The command `auth:prune-tokens`.
     pub fn new(store: Arc<dyn CredentialStore<I>>, providers: &'static [&'static str]) -> Self {
-        Self { store, providers }
+        Self::named(Self::NAME, store, providers)
+    }
+
+    /// The same command under another name, for an application that keeps
+    /// the tokens of each user type in its own store, such as
+    /// `auth:prune-tokens:admins`. A command name is registered once.
+    pub fn named(
+        name: &'static str,
+        store: Arc<dyn CredentialStore<I>>,
+        providers: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            store,
+            providers,
+        }
     }
 }
 
 impl<I: Clone + Send + Sync + 'static> Command for PruneTokens<I> {
     fn name(&self) -> &'static str {
-        "auth:prune-tokens"
+        self.name
     }
 
     fn description(&self) -> &'static str {
@@ -45,7 +64,7 @@ impl<I: Clone + Send + Sync + 'static> Command for PruneTokens<I> {
     fn run<'a>(&'a self, ctx: CommandContext<'a>) -> CommandFuture<'a> {
         Box::pin(async move {
             if !ctx.args().is_empty() {
-                return Err("usage: auth:prune-tokens".into());
+                return Err(format!("usage: {}", self.name).into());
             }
             let before = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -55,7 +74,7 @@ impl<I: Clone + Send + Sync + 'static> Command for PruneTokens<I> {
                 .store
                 .prune(before)
                 .await
-                .map_err(|error| -> BoxError { format!("auth:prune-tokens: {error}").into() })?;
+                .map_err(|error| -> BoxError { format!("{}: {error}", self.name).into() })?;
             println!("pruned {removed} expired access tokens");
             Ok(())
         })

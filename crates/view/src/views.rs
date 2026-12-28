@@ -20,7 +20,9 @@ pub type ViewComposer =
 pub(crate) struct ViewComposers(pub(crate) Vec<ViewComposer>);
 
 /// The view renderer for a handler. It holds the data that the composers of
-/// `ViewProvider::share` computed for this request.
+/// `ViewProvider::share` computed for this request. With the `session`
+/// feature it also holds `csrf`, `status`, `error` and `errors`, and
+/// `ViewProvider::share_user` adds `auth.user`.
 ///
 /// ```ignore
 /// #[get("/")]
@@ -54,6 +56,22 @@ impl Views {
     }
 }
 
+/// What the session adds to every page: the CSRF token and the flash values
+/// `status`, `error` and `errors`. Nothing is added for a request without a
+/// session.
+#[cfg(feature = "session")]
+fn session_data(parts: &RequestParts) -> Value {
+    let Some(session) = parts.extensions.get::<nakara_session::Session>() else {
+        return Value::Null;
+    };
+    serde_json::json!({
+        "csrf": session.token(),
+        "status": session.get::<String>("status"),
+        "error": session.get::<String>("error"),
+        "errors": session.get::<Value>("errors"),
+    })
+}
+
 fn merge(context: &mut Map<String, Value>, value: Value) -> HttpResult<()> {
     match value {
         Value::Object(values) => context.extend(values),
@@ -61,6 +79,29 @@ fn merge(context: &mut Map<String, Value>, value: Value) -> HttpResult<()> {
         _ => return Err(HttpError::internal("view data must be a JSON object")),
     }
     Ok(())
+}
+
+/// Like `merge`, for the data of composers: when a key holds an object on
+/// both sides, the two objects are merged, so two composers can each add a key
+/// to `auth`. Any other value replaces the earlier one.
+fn merge_shared(context: &mut Map<String, Value>, value: Value) -> HttpResult<()> {
+    match value {
+        Value::Object(values) => {
+            for (key, value) in values {
+                match (context.get_mut(&key), value) {
+                    (Some(Value::Object(current)), Value::Object(added)) => {
+                        merge_shared(current, Value::Object(added))?;
+                    }
+                    (_, value) => {
+                        context.insert(key, value);
+                    }
+                }
+            }
+            Ok(())
+        }
+        Value::Null => Ok(()),
+        _ => Err(HttpError::internal("view data must be a JSON object")),
+    }
 }
 
 impl FromRequestParts<Container> for Views {
@@ -75,9 +116,11 @@ impl FromRequestParts<Container> for Views {
                 .get::<ViewManager>()
                 .ok_or_else(|| HttpError::internal("ViewManager is not bound; add ViewProvider"))?;
             let mut shared = Map::new();
+            #[cfg(feature = "session")]
+            merge_shared(&mut shared, session_data(parts))?;
             if let Some(composers) = container.get::<ViewComposers>() {
                 for composer in &composers.0 {
-                    merge(&mut shared, composer(parts, container).await?)?;
+                    merge_shared(&mut shared, composer(parts, container).await?)?;
                 }
             }
             Ok(Self { manager, shared })

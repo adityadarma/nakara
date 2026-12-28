@@ -10,6 +10,8 @@ use crate::{ComposerFuture, ViewComposer};
 use crate::{ViewConfig, ViewConfigurator, ViewManager, ViewScope};
 #[cfg(feature = "http")]
 use nakara_core::Container;
+#[cfg(feature = "authentication")]
+use nakara_http::contract::FromRequestParts;
 #[cfg(feature = "http")]
 use nakara_http::contract::RequestParts;
 
@@ -70,6 +72,76 @@ impl ViewProvider {
     {
         self.composers.push(Arc::new(composer));
         self
+    }
+}
+
+#[cfg(feature = "authentication")]
+impl ViewProvider {
+    /// Adds `auth.user` to every page: the authenticated user of the default
+    /// guard as the object `project` builds, or `null` for a guest.
+    /// `project` picks the fields a template may see, so a password hash or a
+    /// secret never reaches a page by accident.
+    ///
+    /// ```ignore
+    /// ViewProvider::new().share_user::<User, _>(|user| {
+    ///     json!({ "id": user.id, "name": user.name, "is_admin": user.is_admin })
+    /// })
+    /// ```
+    ///
+    /// In a template: `{% if auth.user %}{{ auth.user.name }}{% endif %}`.
+    /// The request needs the `AuthManager<U>` binding and, for the session
+    /// guard, the session middleware.
+    pub fn share_user<U, F>(self, project: F) -> Self
+    where
+        U: nakara_authentication::Authenticatable,
+        F: Fn(&U) -> serde_json::Value + Send + Sync + 'static,
+    {
+        self.share_auth::<U, F>(None, "user".to_owned(), project)
+    }
+
+    /// Like `share_user`, for the user of another guard, under `auth.<key>`.
+    /// An application with two user types calls it once per type, and the
+    /// keys sit side by side in `auth`:
+    ///
+    /// ```ignore
+    /// ViewProvider::new()
+    ///     .share_user::<User, _>(|user| json!({ "name": user.name }))
+    ///     .share_user_for::<Admin, _>("admin", "admin", |admin| json!({ "name": admin.name }))
+    /// ```
+    ///
+    /// In a template: `{{ auth.user.name }}` and `{{ auth.admin.name }}`.
+    /// `guard` is a key of `AuthConfig::guards` that belongs to the user type
+    /// `U`. A guard that is not one of `U`'s fails the request.
+    pub fn share_user_for<U, F>(self, guard: &str, key: &str, project: F) -> Self
+    where
+        U: nakara_authentication::Authenticatable,
+        F: Fn(&U) -> serde_json::Value + Send + Sync + 'static,
+    {
+        self.share_auth::<U, F>(Some(guard.to_owned()), key.to_owned(), project)
+    }
+
+    fn share_auth<U, F>(self, guard: Option<String>, key: String, project: F) -> Self
+    where
+        U: nakara_authentication::Authenticatable,
+        F: Fn(&U) -> serde_json::Value + Send + Sync + 'static,
+    {
+        let project = Arc::new(project);
+        self.share(move |parts, container| {
+            let project = project.clone();
+            let guard = guard.clone();
+            let key = key.clone();
+            Box::pin(async move {
+                let mut auth =
+                    nakara_authentication::Auth::<U>::from_request_parts(parts, container).await?;
+                if let Some(guard) = &guard {
+                    auth = auth.use_guard(guard)?;
+                }
+                let user = auth.user().await?;
+                Ok(serde_json::json!({
+                    "auth": { key: user.as_ref().map(|user| project(user)) },
+                }))
+            })
+        })
     }
 }
 

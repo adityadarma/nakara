@@ -174,8 +174,17 @@ where
 /// The user source is the database provider declared in `AuthConfig`, and
 /// tokens go to `SqlCredentialStore` (table `auth_access_tokens`). Both can be
 /// chosen: `user_provider` and `with_credentials`.
+///
+/// One application can keep several user types, such as `User` and `Admin`
+/// in two tables. Declare one `ProviderConfig::Database` per table in
+/// `AuthConfig`, guards on each, and register one provider per type with
+/// `for_provider(name)`. Each builds its own `AuthManager<U>` with only the
+/// guards of that provider.
 pub struct DatabaseAuthProvider<U: Authenticatable> {
+    name: &'static str,
+    prune_command: &'static str,
     user_provider: Option<String>,
+    default_guard: Option<String>,
     credentials: Arc<dyn CredentialStore<U::Id>>,
 }
 
@@ -208,16 +217,60 @@ where
     /// (`SqlCredentialStore::with_table`) or a store of your own.
     pub fn with_credentials(credentials: impl CredentialStore<U::Id> + 'static) -> Self {
         Self {
+            name: "auth",
+            prune_command: PruneTokens::<U::Id>::NAME,
             user_provider: None,
+            default_guard: None,
             credentials: Arc::new(credentials),
         }
     }
 
     /// The `AuthConfig::provider` name that finds users. Needed only when
     /// the config declares more than one database provider.
+    ///
+    /// Naming the provider also limits `AuthManager<U>` to the guards that
+    /// use it, so the guards and providers of another user type are left to
+    /// that type's own `DatabaseAuthProvider`.
     pub fn user_provider(mut self, name: impl Into<String>) -> Self {
         self.user_provider = Some(name.into());
         self
+    }
+
+    /// The default guard of `AuthManager<U>`, when the guards of this user
+    /// provider are several and `AuthConfig::guard` is not one of them. With
+    /// one guard it is not needed.
+    pub fn default_guard(mut self, name: impl Into<String>) -> Self {
+        self.default_guard = Some(name.into());
+        self
+    }
+}
+
+impl<U> DatabaseAuthProvider<U>
+where
+    U: Authenticatable + Model + Clone + Send + Sync + 'static,
+    U::Id: SqlAuthId,
+{
+    /// One user type of an application that keeps several, whose users the
+    /// `AuthConfig::provider` named `provider` finds:
+    /// `DatabaseAuthProvider::<User>::for_provider("users")` and
+    /// `DatabaseAuthProvider::<Admin>::for_provider("admins")`.
+    ///
+    /// The framework provider is named `auth:<provider>` and its command
+    /// `auth:prune-tokens:<provider>`, so two types do not clash. Tokens go
+    /// to the `auth_access_tokens` table, told apart by guard name, so both
+    /// commands remove the expired tokens of the whole table. For one user
+    /// type, `new()` keeps the names `auth` and `auth:prune-tokens`.
+    pub fn for_provider(provider: &str) -> Self {
+        // Names must be `'static`. This runs once per provider while the
+        // application is built, so the leak is a few bytes.
+        let name: &'static str = Box::leak(format!("auth:{provider}").into_boxed_str());
+        let prune_command: &'static str =
+            Box::leak(format!("{}:{provider}", PruneTokens::<U::Id>::NAME).into_boxed_str());
+        let mut this = Self::new();
+        this.name = name;
+        this.prune_command = prune_command;
+        this.user_provider = Some(provider.to_owned());
+        this
     }
 }
 
@@ -251,7 +304,7 @@ where
     U::Id: Into<QueryValue>,
 {
     fn name(&self) -> &'static str {
-        "auth"
+        self.name
     }
 
     fn dependencies(&self) -> &'static [&'static str] {
@@ -276,10 +329,16 @@ where
         let hasher = Hash::from_config(&*ctx.config::<HashConfig>()?)
             .map_err(|error| FrameworkError::Configuration(error.to_string()))?;
         ctx.bind(hasher.clone());
-        let builder = AuthManager::<U>::builder(config)
+        let mut builder = AuthManager::<U>::builder(config)
             .database_provider(&user_provider, hasher)
             .map_err(FrameworkError::Configuration)?
             .credentials(self.credentials.clone());
+        if self.user_provider.is_some() {
+            builder = builder.only_provider(&user_provider);
+        }
+        if let Some(guard) = &self.default_guard {
+            builder = builder.default_guard(guard);
+        }
         #[cfg(feature = "session")]
         let builder = builder.sessions(ctx.resolve::<SessionManager>()?);
         let manager = builder.build().map_err(FrameworkError::Configuration)?;
@@ -288,7 +347,8 @@ where
     }
 
     fn commands(&self) -> Vec<Box<dyn nakara_core::Command>> {
-        vec![Box::new(PruneTokens::new(
+        vec![Box::new(PruneTokens::named(
+            self.prune_command,
             self.credentials.clone(),
             &["database"],
         ))]

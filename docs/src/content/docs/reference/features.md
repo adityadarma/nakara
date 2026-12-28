@@ -90,6 +90,8 @@ A bridge connects two features that work alone. It is listed in `[package.metada
 | --- | --- | --- |
 | `database-http` | `nakara::database::observe_queries_http`, middleware that warns about repeated queries | `database`, `http` |
 | `view-http` | The `Html` response type and `ViewManager::html` | `view`, `http` |
+| `view-session` | `csrf`, `status`, `error` and `errors` on every page | `view-http`, `session` |
+| `view-authentication` | `ViewProvider::share_user`, which puts `auth.user` on every page | `view-http`, `authentication` |
 | `validation-http` | `ValidJson<T>` | `validation`, `http` |
 | `validation-multipart` | `ValidMultipart<T>` and file rules | `validation-http` |
 | `validation-session` | `ValidForm<T>` flashes errors and redirects back | `validation-http`, `session` |

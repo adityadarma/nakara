@@ -3251,8 +3251,10 @@ name = "nakara-view"
 version = "0.1.0"
 dependencies = [
  "minijinja",
+ "nakara-authentication",
  "nakara-core",
  "nakara-http",
+ "nakara-session",
  "nakara-view",
  "serde",
  "serde_json",

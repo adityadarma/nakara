@@ -42,7 +42,7 @@ In a release build, run the binary directly: `./target/release/blog queue:work`.
 | Schedule | `schedule:work`, `schedule:run`, `schedule:list` |
 | Cache | `cache:clear`, `cache:prune` |
 | Session | `session:prune` |
-| Authentication | `auth:prune-tokens` |
+| Authentication | `auth:prune-tokens` (`auth:prune-tokens:<provider>` for each user type of `for_provider`) |
 
 The pages for each feature describe their commands: [Migrations and Seeders](/database/migrations/), [Queues](/digging-deeper/queues/), [Task Scheduling](/digging-deeper/scheduling/), [Cache](/digging-deeper/cache/), [Sessions and CSRF](/security/sessions/), and [Authentication](/security/authentication/).
 
