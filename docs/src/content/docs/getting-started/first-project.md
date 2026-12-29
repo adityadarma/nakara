@@ -17,7 +17,7 @@ The arguments:
 - `--profile http` makes `serve` the default command. It is also the default when you leave the flag out. The other profiles are `worker`, `scheduler`, and `console`. See [Profiles](/getting-started/introduction/#profiles).
 - `--with database` enables the `database` feature. Separate several features with commas (`--with database,session`) or repeat the flag.
 - `--driver database=sqlite` picks the SQLite driver. The form is `<package>=<driver>`, and you can repeat it or separate entries with commas.
-- The framework comes from crates.io, at the version this CLI was built for. Add `--nakara-path /path/to/nakara` to use a local checkout.
+- The framework comes from crates.io, at the version this CLI was built for.
 
 The first run downloads the framework, so it takes a while. When it finishes, the CLI prints the next steps:
 

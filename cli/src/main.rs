@@ -45,7 +45,8 @@ enum Commands {
         #[arg(long = "driver", value_delimiter = ',')]
         drivers: Vec<String>,
         /// Use a local checkout of the `nakara` repository root instead of crates.io.
-        #[arg(long)]
+        /// For developing the framework itself, so it is hidden from `--help`.
+        #[arg(long, hide = true)]
         nakara_path: Option<PathBuf>,
     },
     /// Enable Nakara features and wire their config, provider, source

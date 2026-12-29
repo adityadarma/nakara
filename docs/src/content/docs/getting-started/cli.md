@@ -26,7 +26,6 @@ Everything else, such as `serve`, `migrate`, `queue:work`, and the `make:*` gene
 
 ```text
 nakara new <name> [--profile <profile>] [--with <features>] [--driver <package=driver>]
-                  [--nakara-path <dir>]
 ```
 
 | Flag | Meaning |
@@ -35,9 +34,6 @@ nakara new <name> [--profile <profile>] [--with <features>] [--driver <package=d
 | `--profile` | `http` (default), `worker`, `scheduler`, or `console`. See [Profiles](/getting-started/introduction/#profiles). |
 | `--with` | Features to enable, comma-separated or repeated: `--with database,session` |
 | `--driver` | Driver choices as `<package>=<driver>`, comma-separated or repeated: `--driver session=redis` |
-| `--nakara-path` | Take the framework from a local checkout of the repository root |
-
-See [Installation](/getting-started/installation/#choose-the-framework-source) for the framework source.
 
 ```bash
 nakara new shop --profile http --with database,session,cache \
@@ -210,6 +206,6 @@ The CLI and the framework are versioned and released separately:
 
 - The CLI has its own version, which comes from the git tag. Pushing `cli-v<major>.<minor>.<patch>`, or running the release workflow by hand and typing the version, makes the CLI release workflow write that version into `cli/Cargo.toml`, build the binary for every platform, and publish a GitHub release. `nakara --version` prints it. The `version` in the repository is only a placeholder. `install.sh` installs the latest CLI release, or a specific one with `NAKARA_VERSION`.
 - The framework version comes from the git tag. Pushing `v<major>.<minor>.<patch>` (a pre-release suffix such as `v1.0.0-rc.1` also works) makes the release workflow write that version into every framework crate and into `FRAMEWORK_VERSION`, then publish the crates to crates.io. The `version` in the repository's `Cargo.toml` is only a placeholder. Its GitHub release is never marked latest, so `install.sh` keeps installing the CLI.
-- New projects depend on the framework version the CLI was built for (`FRAMEWORK_VERSION` in `cli/src/main.rs`), not on the CLI version. A test keeps that constant equal to the workspace version in the repository. Use `--nakara-path` for a local checkout. To use another version, edit the `nakara` dependency in the new project.
+- New projects depend on the framework version the CLI was built for (`FRAMEWORK_VERSION` in `cli/src/main.rs`), not on the CLI version. A test keeps that constant equal to the workspace version in the repository. To use another version, edit the `nakara` dependency in the new project.
 
 A newer CLI can therefore create projects for the same framework version, and updating the CLI does not change existing projects. To update the framework in a project, edit the `nakara` dependency in its `Cargo.toml`.
