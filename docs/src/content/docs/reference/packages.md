@@ -60,7 +60,7 @@ Every field is optional. Unknown fields are rejected, so a typo fails instead of
 | `default_driver` | string | Driver used when none is chosen |
 | `default_order` | `["driver"]` | Order in which `{default}` is picked from the chosen drivers |
 | `exclusive` | bool | Only one driver may be chosen, such as an HTTP server |
-| `profile` | `{ name, kernel, modules? }` | A kernel for `nakara new --profile <name>` |
+| `profile` | `{ name, kernel, modules? }` | A kernel that `nakara new` writes when its features select this profile |
 
 Stub paths are relative to the package's `stubs/` directory.
 

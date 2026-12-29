@@ -25,10 +25,10 @@ Without a `--driver`, the CLI installs the `array` store. The CLI writes:
 A project that only runs scheduled tasks can leave HTTP out:
 
 ```bash
-nakara new cron --profile scheduler
+nakara new cron --with schedule
 ```
 
-The `scheduler` profile enables the `schedule` feature and writes a console kernel whose default command is `schedule:work`. Running the binary with no arguments starts the scheduler, and the project contains no HTTP crates.
+The `scheduler` profile is chosen when `schedule` is on and neither `http` nor `queue` is. It writes a console kernel whose default command is `schedule:work`. Running the binary with no arguments starts the scheduler, and the project contains no HTTP crates.
 
 ## Defining tasks
 

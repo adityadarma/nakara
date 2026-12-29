@@ -18,7 +18,6 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use clap::ValueEnum;
 use toml_edit::{Array, DocumentMut, Item, Value};
 
 use changes::{Changes, Order, remove_lines};
@@ -38,7 +37,10 @@ const GITIGNORE: &str = "/target\n.env\n*.db\n*.db-shm\n*.db-wal\n*.db.migrate.l
 /// Profile used when the package providing the current one is removed.
 const FALLBACK_PROFILE: &str = "console";
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
+/// What the application binary does without a command, and the shape of
+/// `src/kernel.rs`. `nakara new` does not ask for it: `Profile::infer` reads it
+/// from the features.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Profile {
     Http,
     Worker,
@@ -56,13 +58,20 @@ impl Profile {
         }
     }
 
-    /// The facade feature whose package provides this profile.
-    pub fn feature(self) -> Option<&'static str> {
-        match self {
-            Self::Http => Some("http"),
-            Self::Worker => Some("queue"),
-            Self::Scheduler => Some("schedule"),
-            Self::Console => None,
+    /// The profile of a project with `features`: `http` when HTTP is on,
+    /// else `worker` for `queue`, else `scheduler` for `schedule`, else
+    /// `console`. Call it after implied features and bridges are added, so
+    /// `http-axum` alone counts as `http`.
+    pub fn infer(features: &BTreeSet<String>) -> Self {
+        let has = |feature: &str| features.contains(feature);
+        if has("http") {
+            Self::Http
+        } else if has("queue") {
+            Self::Worker
+        } else if has("schedule") {
+            Self::Scheduler
+        } else {
+            Self::Console
         }
     }
 }
@@ -103,7 +112,6 @@ impl NakaraSource {
 
 pub struct NewProject {
     pub name: String,
-    pub profile: Profile,
     pub features: Vec<String>,
     pub drivers: Vec<String>,
     pub source: NakaraSource,
@@ -268,31 +276,32 @@ pub fn driver_features(root: &Path, selections: &[String]) -> Result<Vec<String>
     driver_features_from_catalog(&drivers, selections)
 }
 
-/// Creates the project `options.name` inside `parent`.
-pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
+/// Creates the project `options.name` inside `parent`. Returns its root and
+/// the profile inferred from the features.
+pub fn create(parent: &Path, options: NewProject) -> Result<(PathBuf, Profile)> {
     validate_project_name(&options.name)?;
     let root = parent.join(&options.name);
     if root.exists() {
         bail!("project already exists: {}", root.display());
     }
-    let mut features = BTreeSet::new();
-    features.extend(options.profile.feature().map(str::to_owned));
-    features.extend(options.features);
+    let mut features: BTreeSet<String> = options.features.into_iter().collect();
     let source = options.source.absolute(parent)?;
-    let manifest = |features: &BTreeSet<String>| {
-        project_manifest(&options.name, options.profile.name(), &source, features)
+    let manifest = |profile: Profile, features: &BTreeSet<String>| {
+        project_manifest(&options.name, profile.name(), &source, features)
     };
-    let graph = resolve(&manifest(&features), parent)?;
+    // The probe only reads dependencies, so the profile written here is not used.
+    let graph = resolve(&manifest(Profile::Console, &features), parent)?;
     for feature in &features {
         graph.validate_feature(feature)?;
     }
     graph.add_implied(&mut features);
     graph.add_bridges(&mut features, &BTreeSet::new());
     graph.add_default_drivers(&mut features);
+    let profile_kind = Profile::infer(&features);
 
     let mut changes = Changes::new(&root);
     changes.write(".gitignore", GITIGNORE.into());
-    changes.write("Cargo.toml", manifest(&features));
+    changes.write("Cargo.toml", manifest(profile_kind, &features));
     changes.write(
         "src/main.rs",
         "#[tokio::main]\nasync fn main() -> anyhow::Result<()> {\n    app::run().await\n}\n".into(),
@@ -306,7 +315,7 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
         "src/providers/mod.rs",
         include_str!("../../stubs/providers/mod.rs").into(),
     );
-    let (package, profile) = graph.profile(options.profile.name())?;
+    let (package, profile) = graph.profile(profile_kind.name())?;
     changes.write("src/kernel.rs", package.stub(&profile.kernel).into());
     write_modules(&mut changes, package, profile)?;
     for package in &graph.packages {
@@ -314,7 +323,7 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     }
     changes.commit()?;
     install_driver_dependencies(&root, &options.drivers)?;
-    Ok(root)
+    Ok((root, profile_kind))
 }
 
 /// Writes `src/modules/mod.rs` of `profile` and declares it in `src/lib.rs`.
@@ -387,8 +396,8 @@ pub fn add_features(
             && profile.as_deref() != Some(provided.name.as_str())
         {
             changes.notes.push(format!(
-                    "{} provides the `{}` profile; src/kernel.rs was not changed (see `nakara new --profile {}`)",
-                    package.name, provided.name, provided.name
+                    "{} provides the `{}` profile; src/kernel.rs was not changed, so the project keeps its kernel",
+                    package.name, provided.name
                 ));
         }
     }

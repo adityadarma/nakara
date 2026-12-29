@@ -16,18 +16,31 @@ fn scratch(tag: &str) -> PathBuf {
     root
 }
 
+/// Creates a project whose profile is the one inferred from `features`;
+/// `profile` only adds the feature that selects it.
 fn new_project(root: &Path, name: &str, profile: Profile, features: &[&str]) -> PathBuf {
-    create(
+    let mut features = strings(features);
+    features.extend(
+        match profile {
+            Profile::Http => Some("http"),
+            Profile::Worker => Some("queue"),
+            Profile::Scheduler => Some("schedule"),
+            Profile::Console => None,
+        }
+        .map(str::to_owned),
+    );
+    let (project, inferred) = create(
         root,
         NewProject {
             name: name.into(),
-            profile,
-            features: strings(features),
+            features,
             drivers: Vec::new(),
             source: NakaraSource::Path(framework()),
         },
     )
-    .unwrap()
+    .unwrap();
+    assert_eq!(inferred, profile);
+    project
 }
 
 #[test]
@@ -91,13 +104,13 @@ fn selected_driver_adds_its_application_dependency() {
         &root,
         NewProject {
             name: "demo".into(),
-            profile: Profile::Http,
             features: driver_features_from_catalog(&catalog, &selections).unwrap(),
             drivers: selections,
             source: NakaraSource::Path(framework()),
         },
     )
-    .unwrap();
+    .unwrap()
+    .0;
     let manifest = read(project.join("Cargo.toml"));
     assert!(manifest.contains("\"hash-argon2id\""), "{manifest}");
     assert!(!manifest.contains("argon2 ="), "{manifest}");
@@ -740,19 +753,19 @@ fn auth_config_follows_the_chosen_drivers() {
     let (_, declared) = new_catalog(&root, &NakaraSource::Path(framework())).unwrap();
     let create_with = |name: &str, drivers: &[&str]| {
         let drivers = strings(drivers);
-        let mut features = strings(&["authentication"]);
+        let mut features = strings(&["http", "authentication"]);
         features.extend(driver_features_from_catalog(&declared, &drivers).unwrap());
         create(
             &root,
             NewProject {
                 name: name.into(),
-                profile: Profile::Http,
                 features,
                 drivers,
                 source: NakaraSource::Path(framework()),
             },
         )
         .unwrap()
+        .0
     };
 
     let token = create_with("token-app", &[]);
@@ -1001,5 +1014,88 @@ fn logging_is_an_optional_package_with_its_own_config_and_env() {
     assert!(!plain.join("src/config/logging.rs").exists());
     assert!(!read(plain.join("src/config/mod.rs")).contains("logging::logging"));
     assert!(!read(plain.join(".env.example")).contains("LOG_"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn set(features: &[&str]) -> BTreeSet<String> {
+    features.iter().map(|feature| feature.to_string()).collect()
+}
+
+#[test]
+fn the_profile_follows_http_then_queue_then_schedule() {
+    assert_eq!(
+        Profile::infer(&set(&["http", "queue", "schedule"])),
+        Profile::Http
+    );
+    assert_eq!(Profile::infer(&set(&["http", "database"])), Profile::Http);
+    assert_eq!(
+        Profile::infer(&set(&["queue", "schedule"])),
+        Profile::Worker
+    );
+    assert_eq!(
+        Profile::infer(&set(&["queue", "database"])),
+        Profile::Worker
+    );
+    assert_eq!(
+        Profile::infer(&set(&["schedule", "cache"])),
+        Profile::Scheduler
+    );
+    assert_eq!(
+        Profile::infer(&set(&["database", "cache"])),
+        Profile::Console
+    );
+    assert_eq!(Profile::infer(&set(&[])), Profile::Console);
+}
+
+#[test]
+fn features_alone_pick_the_profile_of_a_new_project() {
+    let root = scratch("infer");
+    let make = |name: &str, features: &[&str]| {
+        let (project, profile) = create(
+            &root,
+            NewProject {
+                name: name.into(),
+                features: strings(features),
+                drivers: Vec::new(),
+                source: NakaraSource::Path(framework()),
+            },
+        )
+        .unwrap();
+        (project, profile)
+    };
+
+    let (web, profile) = make("web", &["http", "database"]);
+    assert_eq!(profile, Profile::Http);
+    assert!(read(web.join("src/kernel.rs")).contains("HttpKernel"));
+    assert!(read(web.join("Cargo.toml")).contains("profile = \"http\""));
+
+    // No `http`, so a feature that is not HTTP never gives a server.
+    let (tool, profile) = make("tool", &["database"]);
+    assert_eq!(profile, Profile::Console);
+    assert!(!read(tool.join("src/kernel.rs")).contains("HttpKernel"));
+    assert!(read(tool.join("src/modules/mod.rs")).contains("pub fn all()"));
+
+    let (jobs, profile) = make("jobs", &["queue", "schedule"]);
+    assert_eq!(profile, Profile::Worker);
+    assert!(read(jobs.join("Cargo.toml")).contains("profile = \"worker\""));
+
+    let (clock, profile) = make("clock", &["schedule"]);
+    assert_eq!(profile, Profile::Scheduler);
+    assert!(read(clock.join("Cargo.toml")).contains("profile = \"scheduler\""));
+
+    // A server driver alone enables `http` through its features.
+    let (_, drivers) = new_catalog(&root, &NakaraSource::Path(framework())).unwrap();
+    let selections = vec!["http=axum".to_string()];
+    let (_, profile) = create(
+        &root,
+        NewProject {
+            name: "driver-only".into(),
+            features: driver_features_from_catalog(&drivers, &selections).unwrap(),
+            drivers: selections,
+            source: NakaraSource::Path(framework()),
+        },
+    )
+    .unwrap();
+    assert_eq!(profile, Profile::Http);
     fs::remove_dir_all(root).unwrap();
 }

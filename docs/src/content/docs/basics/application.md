@@ -31,7 +31,7 @@ pub async fn run() -> anyhow::Result<()> {
 
 ## Kernels
 
-`src/kernel.rs` wires providers and controllers to a kernel. Its content depends on the profile chosen with `nakara new`.
+`src/kernel.rs` wires providers and controllers to a kernel. Its content depends on the profile, which `nakara new` infers from the features.
 
 ### HTTP profile
 

@@ -47,7 +47,7 @@ tracing-subscriber = { workspace = true }
 # Stub paths are relative to `stubs/`; see https://adityadarma.github.io/nakara/reference/packages/.
 [package.metadata.nakara.install]
 # The server is a choice: `http` alone has no adapter. `axum` is only the
-# fallback when no driver is picked (for example `--profile http` alone).
+# fallback when no driver is picked (for example `--with http` alone).
 default_driver = "axum"
 exclusive = true
 drivers = { axum = { features = ["http", "http-axum"] }, actix = { features = ["http", "http-actix"] } }

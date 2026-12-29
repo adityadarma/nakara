@@ -70,7 +70,7 @@ pub struct Install {
     /// `KEY=value` lines for `.env.example`.
     #[serde(default)]
     pub env: Vec<String>,
-    /// `src/kernel.rs` and `src/modules/mod.rs` for `nakara new --profile`.
+    /// `src/kernel.rs` and `src/modules/mod.rs` for `nakara new`, which picks the profile from the features.
     pub profile: Option<ProfileStub>,
 }
 

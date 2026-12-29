@@ -36,8 +36,6 @@ enum Commands {
     /// Create a new Nakara project with selected framework features.
     New {
         name: String,
-        #[arg(long, value_enum, default_value_t = Profile::Http)]
-        profile: Profile,
         #[arg(long = "with", value_delimiter = ',')]
         features: Vec<String>,
         /// Enable backend features for declared drivers, for example
@@ -93,7 +91,6 @@ fn main() -> Result<()> {
         }
         Commands::New {
             name,
-            profile,
             mut features,
             mut drivers,
             nakara_path,
@@ -114,7 +111,7 @@ fn main() -> Result<()> {
                     "Features to include",
                     &available,
                     &declared_drivers,
-                    &profile.feature().into_iter().collect::<Vec<_>>(),
+                    &["http"],
                 )?;
             }
             features.extend(project::driver_features_from_catalog(
@@ -122,12 +119,11 @@ fn main() -> Result<()> {
                 &drivers,
             )?);
             let has_database = features.iter().any(|feature| feature == "database");
-            let root = with_progress("Creating project", || {
+            let (root, profile) = with_progress("Creating project", || {
                 project::create(
                     &parent,
                     NewProject {
                         name,
-                        profile,
                         features,
                         drivers,
                         source,
@@ -177,7 +173,7 @@ fn main() -> Result<()> {
             if features.is_empty() {
                 let (available, _) =
                     with_progress("Resolving Nakara packages", || project::catalog(&root))?;
-                features = choose("Features to remove", &available)?;
+                features = choose("Features to remove", &available, &[])?;
             }
             if features.is_empty() {
                 bail!("no features selected");
@@ -244,9 +240,10 @@ fn print_report(report: &project::Report, dry_run: bool) {
 }
 
 /// Pick zero or more options. A terminal gets a checkbox list (space toggles,
-/// enter confirms); piped input falls back to numbered lines so scripts keep
+/// enter confirms) with the `preselected` options ticked; piped input falls
+/// back to numbered lines, where empty input picks nothing, so scripts keep
 /// working.
-fn choose(title: &str, options: &[String]) -> Result<Vec<String>> {
+fn choose(title: &str, options: &[String], preselected: &[&str]) -> Result<Vec<String>> {
     if options.is_empty() {
         return Ok(Vec::new());
     }
@@ -256,6 +253,12 @@ fn choose(title: &str, options: &[String]) -> Result<Vec<String>> {
     let picked = dialoguer::MultiSelect::new()
         .with_prompt(format!("{title} (space to select, enter to confirm)"))
         .items(options)
+        .defaults(
+            &options
+                .iter()
+                .map(|option| preselected.contains(&option.as_str()))
+                .collect::<Vec<_>>(),
+        )
         .max_length(14)
         .interact_opt()?
         .ok_or_else(|| anyhow::anyhow!("selection cancelled"))?;
@@ -392,16 +395,11 @@ fn choose_features_and_drivers(
     title: &str,
     available: &[String],
     drivers: &[project::DriverChoice],
-    implied: &[&str],
+    preselected: &[&str],
 ) -> Result<(Vec<String>, Vec<String>)> {
-    let features = choose(title, &pickable_features(available, drivers))?;
+    let features = choose(title, &pickable_features(available, drivers), preselected)?;
     let mut selections = Vec::new();
-    let asked = implied
-        .iter()
-        .map(|feature| feature.to_string())
-        .filter(|feature| !features.contains(feature));
-    for feature in features.iter().cloned().chain(asked) {
-        let feature = &feature;
+    for feature in &features {
         let own: Vec<&project::DriverChoice> = drivers
             .iter()
             .filter(|driver| driver.package == *feature)

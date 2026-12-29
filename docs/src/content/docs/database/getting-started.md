@@ -25,7 +25,7 @@ A few choices follow from this:
 Pick a driver when you create the project, or add the package later:
 
 ```bash
-nakara new blog --profile http --with database --driver database=postgres
+nakara new blog --with http,database --driver database=postgres
 # or, in an existing project
 nakara add database --driver database=sqlite
 ```

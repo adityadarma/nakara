@@ -6,7 +6,7 @@ description: The files nakara new generates, what each one does, and how the reg
 A Nakara application is an ordinary Cargo package. The generated files are plain Rust that you own and edit. This page describes the layout of an HTTP project created with:
 
 ```bash
-nakara new demo --profile http --with database --driver database=sqlite
+nakara new demo --with http,database --driver database=sqlite
 ```
 
 ## Overview

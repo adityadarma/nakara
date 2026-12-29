@@ -14,7 +14,7 @@ Install the CLI, then create a project:
 curl -fsSL https://adityadarma.github.io/nakara/install.sh | bash
 # or: cargo install nakara-cli
 
-nakara new blog --profile http --with database --driver database=sqlite
+nakara new blog --with http,database --driver database=sqlite
 cd blog
 cp .env.example .env
 cargo run -- migrate

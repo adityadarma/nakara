@@ -10,7 +10,7 @@ Nakara logs through [`tracing`](https://docs.rs/tracing). The `nakara-logging` p
 Choose logging when you create the project, or add it later:
 
 ```bash
-nakara new blog --profile http --with logging
+nakara new blog --with http,logging
 # or, in an existing project
 nakara add logging
 ```

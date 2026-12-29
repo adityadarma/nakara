@@ -53,7 +53,7 @@ These rules keep each crate optional:
 4. **Coupling between crates is optional.** When one crate offers a part built on another, that part sits behind a feature, and the facade enables it only when both features are on. For example, the session `database` driver calls a `SessionDatabase` trait, and `nakara-database` implements it only when `session` and `database` are both enabled. These connections are the [bridge features](/reference/features/#bridge-features).
 5. **Connections are shared by name, not by crate.** `nakara-database` and `nakara-redis` bind their connections in the container: the default one without a name and every connection under its name. A cache, session, or queue store asks the container for the library type by name, so it does not depend on `nakara-redis` or `nakara-database`.
 
-A worker built with `features = ["logging", "database-sqlite", "queue", "cache", "hash-argon2id"]` contains neither `nakara-http` nor Axum. Projects created with `nakara new --profile worker` or `--profile scheduler` are built this way.
+A worker built with `features = ["logging", "database-sqlite", "queue", "cache", "hash-argon2id"]` contains neither `nakara-http` nor Axum. Projects created with `nakara new --with queue` or `--with schedule` (and no `http`) are built this way.
 
 ## Process kinds
 

@@ -8,14 +8,13 @@ This walkthrough creates an HTTP application with a SQLite database, starts the 
 ## Create the project
 
 ```bash
-nakara new blog --profile http --with database --driver database=sqlite
+nakara new blog --with http,database --driver database=sqlite
 ```
 
 The arguments:
 
 - `blog` is the project name and the directory the CLI creates. The directory must not exist yet.
-- `--profile http` makes `serve` the default command. It is also the default when you leave the flag out. The other profiles are `worker`, `scheduler`, and `console`. See [Profiles](/getting-started/introduction/#profiles).
-- `--with database` enables the `database` feature. Separate several features with commas (`--with database,session`) or repeat the flag.
+- `--with http,database` enables the `http` and `database` features. `http` makes the project an HTTP application, and `serve` its default command. Separate several features with commas (`--with http,database,session`) or repeat the flag. Without `http`, the project has no server. See [Profiles](/getting-started/introduction/#profiles).
 - `--driver database=sqlite` picks the SQLite driver. The form is `<package>=<driver>`, and you can repeat it or separate entries with commas.
 - The framework comes from crates.io, at the version this CLI was built for.
 

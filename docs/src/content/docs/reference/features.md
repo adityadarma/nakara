@@ -5,7 +5,7 @@ description: Every Cargo feature of the nakara facade crate, what it enables, an
 
 Applications depend on one crate, `nakara`, with `default-features = false` and a list of features. Each feature pulls in one framework crate or one driver, so a build contains only what the application uses. A worker built without `http` has no HTTP code in it.
 
-`nakara new`, `nakara add`, and `nakara remove` edit this list for you. A project created with `--profile http --with database --driver database=sqlite` gets:
+`nakara new`, `nakara add`, and `nakara remove` edit this list for you. A project created with `--with http,database --driver database=sqlite` gets:
 
 ```toml
 [dependencies]

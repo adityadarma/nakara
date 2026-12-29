@@ -31,10 +31,10 @@ Without a `--driver`, the CLI installs the `sync` driver. The CLI writes:
 A project that only processes jobs can skip HTTP entirely:
 
 ```bash
-nakara new reports --profile worker --driver queue=redis
+nakara new reports --with queue --driver queue=redis
 ```
 
-The `worker` profile enables the `queue` feature and writes a console kernel whose default command is `queue:work`. Running the binary with no arguments starts the worker. The project contains no HTTP crates.
+The `worker` profile is chosen when `queue` is on and `http` is not. It writes a console kernel whose default command is `queue:work`. Running the binary with no arguments starts the worker. The project contains no HTTP crates.
 
 ## Configuration
 

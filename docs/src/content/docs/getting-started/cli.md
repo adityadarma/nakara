@@ -25,18 +25,17 @@ Everything else, such as `serve`, `migrate`, `queue:work`, and the `make:*` gene
 ## nakara new
 
 ```text
-nakara new <name> [--profile <profile>] [--with <features>] [--driver <package=driver>]
+nakara new <name> [--with <features>] [--driver <package=driver>]
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `<name>` | Project name and the directory to create. It must start with a lowercase letter and contain only lowercase letters, digits, `-`, or `_`. The directory must not exist. |
-| `--profile` | `http` (default), `worker`, `scheduler`, or `console`. See [Profiles](/getting-started/introduction/#profiles). |
-| `--with` | Features to enable, comma-separated or repeated: `--with database,session` |
+| `--with` | Features to enable, comma-separated or repeated: `--with http,database,session`. The features also pick the profile: `http` gives an HTTP application, otherwise `queue` gives a worker, otherwise `schedule` a scheduler, otherwise a console application. See [Profiles](/getting-started/introduction/#profiles). |
 | `--driver` | Driver choices as `<package>=<driver>`, comma-separated or repeated: `--driver session=redis` |
 
 ```bash
-nakara new shop --profile http --with database,session,cache \
+nakara new shop --with http,database,session,cache \
   --driver database=postgres --driver session=redis --driver cache=redis
 ```
 
@@ -131,7 +130,7 @@ Other effects:
 2. For each chosen feature that has drivers, a list of its drivers with the default ticked. You must keep at least one ticked.
 3. For a package that takes exactly one driver, such as the HTTP server, a single-choice list.
 
-`nakara new` also asks for the drivers of the feature the profile implies, such as the HTTP server for `--profile http`. `nakara remove` shows only the feature list. Escape cancels the command.
+`http` starts ticked in `nakara new`, so a plain Enter creates an HTTP application and asks for its server driver. Untick it for a project without a server. `nakara remove` shows only the feature list. Escape cancels the command.
 
 When standard input or standard error is not a terminal, for example in a script or CI, each list is printed with numbers:
 

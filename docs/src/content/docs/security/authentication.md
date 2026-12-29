@@ -16,7 +16,7 @@ The framework ships three drivers:
 ## Installing
 
 ```bash
-nakara new blog --profile http --with database --driver authentication=session --driver authentication=token
+nakara new blog --with http,database --driver authentication=session --driver authentication=token
 # or, in an existing project
 nakara add --driver authentication=token
 ```

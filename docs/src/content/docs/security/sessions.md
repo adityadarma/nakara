@@ -12,7 +12,7 @@ Sessions only run in HTTP processes. Workers, schedulers, and console commands n
 Choose one or more drivers when you create the project, or add them later:
 
 ```bash
-nakara new blog --profile http --with session --driver session=database
+nakara new blog --with http,session --driver session=database
 # or, in an existing project
 nakara add session --driver session=redis
 ```

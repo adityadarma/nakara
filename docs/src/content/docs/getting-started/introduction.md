@@ -33,14 +33,14 @@ You rarely edit the feature list by hand. The `nakara` CLI adds and removes feat
 
 ## Profiles
 
-A profile decides what the application binary does when it runs without a command. You choose it with `nakara new --profile`:
+A profile decides what the application binary does when it runs without a command. `nakara new` infers it from the features you choose:
 
-| Profile | Feature it implies | `cargo run` with no command |
+| Profile | Chosen when | `cargo run` with no command |
 | --- | --- | --- |
-| `http` (default) | `http` | `serve`, the HTTP server |
-| `worker` | `queue` | `queue:work`, the queue worker |
-| `scheduler` | `schedule` | `schedule:work`, the scheduler |
-| `console` | none | lists the available commands |
+| `http` | `http` is on | `serve`, the HTTP server |
+| `worker` | `queue` is on, `http` is not | `queue:work`, the queue worker |
+| `scheduler` | `schedule` is on, `http` and `queue` are not | `schedule:work`, the scheduler |
+| `console` | none of them is on | lists the available commands |
 
 The profile only decides the default command and the shape of `src/kernel.rs`. Every profile can still run every command its features provide, for example `cargo run -- migrate` in an HTTP application or `cargo run -- queue:work` in an application that has both `http` and `queue`.
 
