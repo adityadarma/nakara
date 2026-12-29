@@ -11,6 +11,13 @@ use nakara_session::SessionManager;
 
 use crate::{Conditions, Db, Model, QueryChain, QueryValue, SqlAuthId, SqlCredentialStore};
 
+/// Adds drivers or settings to the `AuthManagerBuilder` of a `DatabaseAuthProvider`.
+type Configure<U> = Box<
+    dyn Fn(AuthManagerBuilder<U>, &RegisterContext<'_>) -> Result<AuthManagerBuilder<U>, String>
+        + Send
+        + Sync,
+>;
+
 /// A convention-based user provider backed by a Nakara ORM model.
 pub struct DatabaseUserProvider<U> {
     config: DatabaseProviderConfig,
@@ -186,6 +193,7 @@ pub struct DatabaseAuthProvider<U: Authenticatable> {
     user_provider: Option<String>,
     default_guard: Option<String>,
     credentials: Arc<dyn CredentialStore<U::Id>>,
+    configurators: Vec<Configure<U>>,
 }
 
 impl<U> DatabaseAuthProvider<U>
@@ -222,7 +230,34 @@ where
             user_provider: None,
             default_guard: None,
             credentials: Arc::new(credentials),
+            configurators: Vec::new(),
         }
+    }
+
+    /// Adds to the `AuthManagerBuilder` before it is built, mostly to register
+    /// a driver of your own with `AuthManagerBuilder::extend`. `ctx` gives the
+    /// application configs, so the driver can read its own settings:
+    ///
+    /// ```ignore
+    /// DatabaseAuthProvider::<User>::for_provider("users").configure(|builder, ctx| {
+    ///     let jwt = ctx.config::<JwtConfig>().map_err(|e| e.to_string())?;
+    ///     Ok(builder.extend("jwt", move |guard| {
+    ///         Ok(JwtGuard::new(guard.name(), guard.provider(), jwt.clone()))
+    ///     }))
+    /// })
+    /// ```
+    ///
+    /// Declare the guard as `DriverConfig::Custom("jwt".into())` in `AuthConfig`.
+    /// Calls run in the order they were added. An `Err` stops startup.
+    pub fn configure<F>(mut self, configure: F) -> Self
+    where
+        F: Fn(AuthManagerBuilder<U>, &RegisterContext<'_>) -> Result<AuthManagerBuilder<U>, String>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.configurators.push(Box::new(configure));
+        self
     }
 
     /// The `AuthConfig::provider` name that finds users. Needed only when
@@ -338,6 +373,9 @@ where
         }
         if let Some(guard) = &self.default_guard {
             builder = builder.default_guard(guard);
+        }
+        for configure in &self.configurators {
+            builder = configure(builder, ctx).map_err(FrameworkError::Configuration)?;
         }
         #[cfg(feature = "session")]
         let builder = builder.sessions(ctx.resolve::<SessionManager>()?);
