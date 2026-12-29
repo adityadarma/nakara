@@ -45,10 +45,8 @@ enum Commands {
         #[arg(long = "driver", value_delimiter = ',')]
         drivers: Vec<String>,
         /// Use a local checkout of the `nakara` repository root instead of crates.io.
-        #[arg(long, conflicts_with = "nakara_version")]
+        #[arg(long)]
         nakara_path: Option<PathBuf>,
-        #[arg(long, default_value = FRAMEWORK_VERSION)]
-        nakara_version: String,
     },
     /// Enable Nakara features and wire their config, provider, source
     /// registry, and .env.example keys.
@@ -98,12 +96,11 @@ fn main() -> Result<()> {
             mut features,
             mut drivers,
             nakara_path,
-            nakara_version,
         } => {
             let source = match nakara_path {
                 Some(path) => NakaraSource::Path(path),
                 None => NakaraSource::Registry {
-                    version: nakara_version,
+                    version: FRAMEWORK_VERSION.to_owned(),
                 },
             };
             let parent = std::env::current_dir()?;

@@ -66,12 +66,11 @@ cargo install --path cli
 
 ## Choose the framework source
 
-`nakara new` writes the `nakara` dependency into the new project's `Cargo.toml`. Flags choose where it comes from:
+`nakara new` writes the `nakara` dependency into the new project's `Cargo.toml`. The `--nakara-path` flag chooses where it comes from:
 
 | Flag | Written to `Cargo.toml` |
 | --- | --- |
 | none | `version = "0.1.0"`, the version this CLI was built for |
-| `--nakara-version <version>` | `version = "<version>"` |
 | `--nakara-path <dir>` | `path = "<absolute dir>"` |
 
 To work against a checkout of the framework, point at the repository root, the directory that holds the facade `Cargo.toml`:
@@ -81,11 +80,11 @@ nakara new blog --profile http --with database --driver database=sqlite \
   --nakara-path /path/to/nakara
 ```
 
-The CLI resolves `--nakara-path` to an absolute path and fails if the directory does not exist. `--nakara-path` cannot be combined with `--nakara-version`.
+The CLI resolves `--nakara-path` to an absolute path and fails if the directory does not exist. For another crates.io version, edit the `nakara` dependency in the new project.
 
 ## CLI and framework versions
 
-The CLI and the framework have separate version numbers. `nakara --version` prints the CLI name and version, for example `nakara 0.1.6`. New projects depend on the framework version that the CLI was built for, `0.1.0` at the moment, unless you pass a source flag. See [The nakara CLI](/getting-started/cli/#cli-and-framework-versions) for how the two are released.
+The CLI and the framework have separate version numbers. `nakara --version` prints the CLI name and version, for example `nakara 0.1.6`. New projects depend on the framework version that the CLI was built for, `0.1.0` at the moment, unless you pass `--nakara-path`. See [The nakara CLI](/getting-started/cli/#cli-and-framework-versions) for how the two are released.
 
 ## Next steps
 
