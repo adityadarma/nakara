@@ -151,7 +151,10 @@ pub struct FileStub {
 pub struct ProfileStub {
     pub name: String,
     pub kernel: String,
-    pub modules: String,
+    /// `src/modules/mod.rs` of the profile. Left out when the profile
+    /// creates its registries on demand, as `http` does.
+    #[serde(default)]
+    pub modules: Option<String>,
 }
 
 /// A resolved package with an install declaration and its stub contents.
@@ -1010,7 +1013,7 @@ fn load(name: &str, install: &Install, directory: &Path) -> Result<BTreeMap<Stri
             bail!("profile name must contain lowercase letters, digits, or -");
         }
         stubs.push(&profile.kernel);
-        stubs.push(&profile.modules);
+        stubs.extend(profile.modules.as_ref());
     }
     for after in &install.after {
         if after.is_empty() || after == name {

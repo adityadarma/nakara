@@ -77,8 +77,8 @@ Global middleware runs first. Then the controller's middleware runs, then the ro
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
         .providers(providers::all())
-        .routes(controllers::routes())
-        .routes(modules::routes())
+        .routes(crate::controllers::routes())
+        .routes(crate::modules::routes())
         .middleware(crate::middleware::security_headers::middleware())
 }
 ```
@@ -94,8 +94,8 @@ use nakara::http::Throttle;
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
         .providers(providers::all())
-        .routes(controllers::routes())
-        .routes(modules::routes())
+        .routes(crate::controllers::routes())
+        .routes(crate::modules::routes())
         .middleware_group("web", [
             HttpMiddleware::container(nakara::session::start_http),
             HttpMiddleware::new(nakara::session::verify_csrf_http),

@@ -11,7 +11,7 @@ A module is the folder of one feature, such as `blog` or `billing`. It lives in 
 cargo run -- make:module blog
 ```
 
-This writes `src/modules/blog/mod.rs` and adds `pub mod blog;` to `src/modules/mod.rs`. Add `--dry-run` to see what would change without writing anything.
+This writes `src/modules/blog/mod.rs` and adds `pub mod blog;` to `src/modules/mod.rs`. The first module also creates `src/modules/mod.rs`, declares it in `src/lib.rs`, and adds `.routes(crate::modules::routes())` to `src/kernel.rs`. Add `--dry-run` to see what would change without writing anything.
 
 `make:module` comes with the HTTP generators, so it is available in applications that call `.serve(..)` in `src/kernel.rs`.
 
@@ -80,7 +80,7 @@ pub fn routes() -> Vec<Box<dyn Routes>> {
 }
 ```
 
-`src/kernel.rs` passes this list to `HttpKernel::routes(modules::routes())`, next to `controllers::routes()`. Routes are built after every provider has booted. See [Routing](/basics/routing/).
+`src/kernel.rs` passes this list to `HttpKernel::routes(crate::modules::routes())`. Routes are built after every provider has booted. See [Routing](/basics/routing/).
 
 ## Modules in console, worker, and scheduler processes
 

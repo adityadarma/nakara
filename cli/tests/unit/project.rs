@@ -526,7 +526,8 @@ fn guards_dependents_profiles_and_unknown_features() {
     // An unchanged HTTP kernel moves to the console profile.
     remove_features(&http, &strings(&["session", "http"]), false).unwrap();
     assert!(!read(http.join("src/kernel.rs")).contains("HttpKernel"));
-    assert!(!read(http.join("src/modules/mod.rs")).contains("dyn Routes"));
+    assert!(read(http.join("src/modules/mod.rs")).contains("pub fn all()"));
+    assert!(read(http.join("src/lib.rs")).contains("pub mod modules;"));
     assert!(doctor(&http).unwrap().contains("status: ok"));
 
     // An edited one is left to the developer.
@@ -553,17 +554,13 @@ fn guards_dependents_profiles_and_unknown_features() {
 fn remove_reports_application_code_that_still_uses_the_feature() {
     let root = scratch("usage");
     let project = new_project(&root, "usage", Profile::Http, &["cache"]);
-    fs::write(
-        project.join("src/modules/stats.rs"),
-        "use nakara::cache::Cache;\n",
-    )
-    .unwrap();
+    fs::write(project.join("src/stats.rs"), "use nakara::cache::Cache;\n").unwrap();
     let report = remove_features(&project, &strings(&["cache"]), true).unwrap();
     assert!(
         report
             .notes
             .iter()
-            .any(|note| note.contains("src/modules/stats.rs still uses nakara::cache"))
+            .any(|note| note.contains("src/stats.rs still uses nakara::cache"))
     );
     fs::remove_dir_all(root).unwrap();
 }

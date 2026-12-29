@@ -60,7 +60,7 @@ Every field is optional. Unknown fields are rejected, so a typo fails instead of
 | `default_driver` | string | Driver used when none is chosen |
 | `default_order` | `["driver"]` | Order in which `{default}` is picked from the chosen drivers |
 | `exclusive` | bool | Only one driver may be chosen, such as an HTTP server |
-| `profile` | `{ name, kernel, modules }` | A kernel for `nakara new --profile <name>` |
+| `profile` | `{ name, kernel, modules? }` | A kernel for `nakara new --profile <name>` |
 
 Stub paths are relative to the package's `stubs/` directory.
 
@@ -83,7 +83,7 @@ kernel = "kernel.rs"
 modules = "modules.rs"
 ```
 
-`kernel` becomes `src/kernel.rs` and `modules` becomes `src/modules/mod.rs`. The chosen profile is stored in `[package.metadata.nakara] profile` of the application's `Cargo.toml`.
+`kernel` becomes `src/kernel.rs`. `modules`, when given, becomes `src/modules/mod.rs` and is declared in `src/lib.rs`. The `http` profile leaves it out, because `make:module` creates `src/modules/` on first use. The chosen profile is stored in `[package.metadata.nakara] profile` of the application's `Cargo.toml`.
 
 ## Drivers
 

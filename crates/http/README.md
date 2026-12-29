@@ -25,7 +25,7 @@ nakara = { version = "0.1", default-features = false, features = ["http", "http-
 - Routes declared with the `#[controller]` attribute (`#[get]`, `#[post]`, `#[put]`, `#[patch]`, `#[delete]`, `#[head]`).
 - Extractors (`Json`, `Form`, `Path`, `RouteParams`, `Extension`, `State`, `Inject`) and `HttpError`, which renders as JSON.
 - The `throttle` rate limiter, request IDs in the `x-request-id` header, and one completion event per request.
-- The `serve` command and the `make:module`, `make:controller`, and `make:middleware` generators. `make:controller` registers in `src/controllers/mod.rs`, or in `src/modules/mod.rs` with `--module`.
+- The `serve` command and the `make:module`, `make:controller`, and `make:middleware` generators. `make:controller` registers in `src/controllers/mod.rs`, or in `src/modules/mod.rs` with `--module`. Each registry and its line in `src/kernel.rs` are created on first use.
 - `http-axum` or `http-actix` selects the server; the kernel has none of its own.
 
 ## Documentation

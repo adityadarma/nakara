@@ -27,17 +27,13 @@ demo/
       server.rs         ServerConfig: HTTP_HOST, HTTP_PORT
     providers/
       mod.rs            framework and application providers, in order
-    controllers/
-      mod.rs            controller registry: routes()
-    modules/
-      mod.rs            registry of controllers inside modules: routes()
     database/
       mod.rs            ApplicationDatabase: migrations and seeders
       migrations/mod.rs migrations![...] registry
       seeders/mod.rs    database_seeders![...] registry
 ```
 
-Other features add their own files when you enable them. `queue` adds `src/jobs/mod.rs`, `schedule` adds `src/schedules/mod.rs`, and each package with a config adds `src/config/<name>.rs`. Generators add folders such as `src/controllers/`, `src/middleware/`, `src/services/`, and `src/modules/<name>/` the first time you use them.
+Other features add their own files when you enable them. `make:controller` adds `src/controllers/` and `make:module` adds `src/modules/` the first time you use them. `queue` adds `src/jobs/mod.rs`, `schedule` adds `src/schedules/mod.rs`, and each package with a config adds `src/config/<name>.rs`. Generators add folders such as `src/middleware/` and `src/services/` the first time you use them.
 
 ## Cargo.toml
 
@@ -126,7 +122,7 @@ The kernel decides which providers and modules a process starts. Its shape depen
 ```rust
 use nakara::prelude::*;
 
-use crate::{controllers, modules, providers};
+use crate::providers;
 
 pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
     ConsoleKernel::new(app)
@@ -137,12 +133,11 @@ pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
         .providers(providers::all())
-        .routes(controllers::routes())
-        .routes(modules::routes())
+        // nakara:routes:end
 }
 ```
 
-`serve(http)` registers the `serve` command and makes it the default. The `worker` and `scheduler` profiles use `.modules(modules::all())` with `.default_command("queue:work")` or `.default_command("schedule:work")`. The `console` profile has no default command, so running the binary without arguments lists the commands. See [Application](/basics/application/) and [Console](/basics/console/).
+`make:controller` and `make:module` add `.routes(crate::controllers::routes())` and `.routes(crate::modules::routes())` above the marker the first time you use each. `serve(http)` registers the `serve` command and makes it the default. The `worker` and `scheduler` profiles use `.modules(modules::all())` with `.default_command("queue:work")` or `.default_command("schedule:work")`. The `console` profile has no default command, so running the binary without arguments lists the commands. See [Application](/basics/application/) and [Console](/basics/console/).
 
 ## src/config/
 
@@ -181,7 +176,7 @@ pub fn all() -> Vec<Box<dyn Provider>> {
 
 ## src/controllers/
 
-In an HTTP project, `src/controllers/mod.rs` is the registry of the controllers that do not belong to a module:
+A new HTTP project has neither `src/controllers/` nor `src/modules/`. The first `make:controller posts` creates `src/controllers/mod.rs`, declares it in `src/lib.rs`, and adds `.routes(crate::controllers::routes())` to `src/kernel.rs`. It is the registry of the controllers that do not belong to a module:
 
 ```rust
 use nakara::prelude::*;
@@ -193,13 +188,13 @@ pub fn routes() -> Vec<Box<dyn Routes>> {
 }
 ```
 
-`cargo run -- make:controller posts` writes `src/controllers/posts.rs`, adds `pub mod posts;` here, and adds `Box::new(posts::PostsController),` above the marker. `src/kernel.rs` passes the list to `HttpKernel::routes`. An application that does not use modules never opens `src/modules/`.
+`make:controller posts` writes `src/controllers/posts.rs`, adds `pub mod posts;` here, and adds `Box::new(posts::PostsController),` above the marker. An application that does not use modules never gets `src/modules/`.
 
 A project made before this registry existed has no marker in `src/controllers/mod.rs`. `make:controller` then keeps registering in `src/modules/mod.rs`, so nothing breaks.
 
 ## src/modules/
 
-Application code can also be grouped by feature. In an HTTP project, `mod.rs` is the registry of the controllers inside modules:
+Application code can also be grouped by feature. The first `make:module blog` creates `src/modules/mod.rs`, declares it in `src/lib.rs`, and adds `.routes(crate::modules::routes())` to `src/kernel.rs`. In an HTTP project, `mod.rs` is the registry of the controllers inside modules:
 
 ```rust
 use nakara::prelude::*;

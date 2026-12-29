@@ -38,7 +38,7 @@ pub async fn run() -> anyhow::Result<()> {
 ```rust
 use nakara::prelude::*;
 
-use crate::{controllers, modules, providers};
+use crate::providers;
 
 pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
     ConsoleKernel::new(app)
@@ -49,10 +49,11 @@ pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
         .providers(providers::all())
-        .routes(controllers::routes())
-        .routes(modules::routes())
+        // nakara:routes:end
 }
 ```
+
+`make:controller` and `make:module` add `.routes(crate::controllers::routes())` and `.routes(crate::modules::routes())` above the marker the first time you use each, so a project has only the registries it uses.
 
 `ConsoleServe::serve` registers the `serve` command, makes it the default command, and adds the `make:module`, `make:controller`, and `make:middleware` generators. `serve` calls `http(app)` to build the HTTP kernel.
 

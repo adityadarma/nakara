@@ -27,6 +27,135 @@ fn application(tag: &str) -> PathBuf {
     root
 }
 
+const KERNEL: &str = "pub fn http(app: Application) -> HttpKernel {\n    HttpKernel::new(app)\n        .providers(providers::all())\n        // nakara:routes:end\n}\n";
+
+/// A fresh HTTP project: no `controllers/`, no `modules/`, a kernel with the
+/// marker, and a library root.
+fn fresh(tag: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("nakara-http-{tag}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("kernel.rs"), KERNEL).unwrap();
+    fs::write(
+        root.join("lib.rs"),
+        "pub mod kernel;\n// nakara:modules:end\n",
+    )
+    .unwrap();
+    root
+}
+
+#[test]
+fn the_first_controller_creates_controllers_and_routes_the_kernel() {
+    let src = fresh("first-controller");
+    make_controller(&src, &args(&["posts"])).unwrap();
+    let registry = fs::read_to_string(src.join("controllers/mod.rs")).unwrap();
+    assert!(registry.contains("pub mod posts;"), "{registry}");
+    assert!(
+        registry.contains("Box::new(posts::PostsController),"),
+        "{registry}"
+    );
+    let kernel = fs::read_to_string(src.join("kernel.rs")).unwrap();
+    assert!(
+        kernel.contains(".routes(crate::controllers::routes())\n        // nakara:routes:end"),
+        "{kernel}"
+    );
+    assert!(!kernel.contains("modules"), "{kernel}");
+    assert!(!src.join("modules").exists());
+    assert!(
+        fs::read_to_string(src.join("lib.rs"))
+            .unwrap()
+            .contains("pub mod controllers;")
+    );
+
+    // The second one adds its entry and leaves the kernel alone.
+    make_controller(&src, &args(&["users"])).unwrap();
+    let after = fs::read_to_string(src.join("kernel.rs")).unwrap();
+    assert_eq!(after, kernel);
+    assert_eq!(after.matches(".routes(").count(), 1);
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn the_first_module_creates_modules_and_routes_the_kernel() {
+    let src = fresh("first-module");
+    make_module(&src, &args(&["blog"])).unwrap();
+    let registry = fs::read_to_string(src.join("modules/mod.rs")).unwrap();
+    assert!(registry.contains("pub mod blog;"), "{registry}");
+    assert!(registry.contains("pub fn routes()"), "{registry}");
+    assert!(src.join("modules/blog/mod.rs").is_file());
+    let kernel = fs::read_to_string(src.join("kernel.rs")).unwrap();
+    assert!(
+        kernel.contains(".routes(crate::modules::routes())"),
+        "{kernel}"
+    );
+    assert!(!kernel.contains("controllers"), "{kernel}");
+    assert!(!src.join("controllers").exists());
+    assert!(
+        fs::read_to_string(src.join("lib.rs"))
+            .unwrap()
+            .contains("pub mod modules;")
+    );
+
+    make_controller(&src, &args(&["--module", "blog", "--single"])).unwrap();
+    assert!(
+        fs::read_to_string(src.join("modules/mod.rs"))
+            .unwrap()
+            .contains("Box::new(blog::controller::BlogController),")
+    );
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn a_project_can_use_both_registries_and_the_kernel_lists_each_once() {
+    let src = fresh("both");
+    make_controller(&src, &args(&["health"])).unwrap();
+    make_module(&src, &args(&["blog"])).unwrap();
+    make_controller(&src, &args(&["--module", "blog", "--single"])).unwrap();
+    make_controller(&src, &args(&["ping"])).unwrap();
+    let kernel = fs::read_to_string(src.join("kernel.rs")).unwrap();
+    assert_eq!(
+        kernel.matches("controllers::routes()").count(),
+        1,
+        "{kernel}"
+    );
+    assert_eq!(kernel.matches("modules::routes()").count(), 1, "{kernel}");
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn a_kernel_without_the_marker_is_left_alone_and_the_line_is_reported() {
+    let src = fresh("no-marker");
+    let kernel = "pub fn http(app: Application) -> HttpKernel {\n    HttpKernel::new(app)\n}\n";
+    fs::write(src.join("kernel.rs"), kernel).unwrap();
+    make_controller(&src, &args(&["posts"])).unwrap();
+    assert_eq!(fs::read_to_string(src.join("kernel.rs")).unwrap(), kernel);
+    assert!(src.join("controllers/posts.rs").is_file());
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn a_controller_in_a_module_needs_the_module_registry() {
+    let src = fresh("no-module");
+    let message = make_controller(&src, &args(&["post", "--module", "blog", "--folder"]))
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("make:module blog"), "{message}");
+    assert!(!src.join("controllers").exists());
+    assert!(!src.join("modules").exists());
+    fs::remove_dir_all(src).unwrap();
+}
+
+#[test]
+fn dry_run_creates_no_registry_and_leaves_the_kernel() {
+    let src = fresh("dry");
+    make_controller(&src, &args(&["posts", "--dry-run"])).unwrap();
+    make_module(&src, &args(&["blog", "--dry-run"])).unwrap();
+    assert!(!src.join("controllers").exists());
+    assert!(!src.join("modules").exists());
+    assert_eq!(fs::read_to_string(src.join("kernel.rs")).unwrap(), KERNEL);
+    fs::remove_dir_all(src).unwrap();
+}
+
 #[test]
 fn module_is_a_folder_declared_in_the_registry() {
     let src = application("module");
@@ -60,9 +189,15 @@ fn module_rejects_bad_names_duplicates_and_a_missing_registry() {
     assert!(message(&["a", "b"]).contains("usage"));
     assert!(message(&["--force", "x"]).contains("unknown option"));
 
+    // A missing registry is not an error: the first module creates it.
     fs::remove_file(src.join("modules/mod.rs")).unwrap();
-    assert!(message(&["other"]).contains("not found"));
-    assert!(!src.join("modules/other").exists());
+    make_module(&src, &args(&["other"])).unwrap();
+    assert!(src.join("modules/other/mod.rs").is_file());
+    assert!(
+        fs::read_to_string(src.join("modules/mod.rs"))
+            .unwrap()
+            .contains("pub mod other;")
+    );
     fs::remove_dir_all(src).unwrap();
 }
 
@@ -206,9 +341,14 @@ fn controller_without_a_module_goes_to_src_controllers() {
     make_controller(&src, &args(&["health"])).unwrap();
     assert!(src.join("controllers/health.rs").is_file());
     assert!(
-        fs::read_to_string(src.join("modules/mod.rs"))
+        fs::read_to_string(src.join("controllers/mod.rs"))
             .unwrap()
-            .contains("Box::new(crate::controllers::health::HealthController),")
+            .contains("Box::new(health::HealthController),")
+    );
+    assert_eq!(
+        fs::read_to_string(src.join("modules/mod.rs")).unwrap(),
+        REGISTRY,
+        "the module registry is untouched"
     );
     fs::remove_dir_all(src).unwrap();
 }

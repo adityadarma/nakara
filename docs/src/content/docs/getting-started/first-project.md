@@ -126,13 +126,14 @@ Stop the server, then generate a controller from the application root:
 cargo run -- make:controller posts
 ```
 
-Without `--module`, the controller goes into `src/controllers/`:
+Without `--module`, the controller goes into `src/controllers/`. The first controller also creates that registry and routes it in `src/kernel.rs`:
 
 ```text
 Added `pub mod posts;` to /home/you/blog/src/controllers/mod.rs.
 Added `pub mod controllers;` to /home/you/blog/src/lib.rs.
 Created /home/you/blog/src/controllers/posts.rs.
 Registered PostsController in /home/you/blog/src/controllers/mod.rs.
+Added `.routes(crate::controllers::routes())` to /home/you/blog/src/kernel.rs.
 ```
 
 The generated file declares its routes with `#[controller]`:
@@ -206,7 +207,7 @@ curl http://127.0.0.1:3000/posts/latest
 
 ## Group code into a module
 
-Larger features live in a module folder under `src/modules/`. Create the module first, then add parts to it:
+Larger features live in a module folder under `src/modules/`. Create the module first, then add parts to it. The first module creates `src/modules/` and routes it in `src/kernel.rs`:
 
 ```bash
 cargo run -- make:module blog

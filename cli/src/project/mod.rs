@@ -308,13 +308,32 @@ pub fn create(parent: &Path, options: NewProject) -> Result<PathBuf> {
     );
     let (package, profile) = graph.profile(options.profile.name())?;
     changes.write("src/kernel.rs", package.stub(&profile.kernel).into());
-    changes.write("src/modules/mod.rs", package.stub(&profile.modules).into());
+    write_modules(&mut changes, package, profile)?;
     for package in &graph.packages {
         connect(&mut changes, &graph, &[&graph], package, &options.drivers)?;
     }
     changes.commit()?;
     install_driver_dependencies(&root, &options.drivers)?;
     Ok(root)
+}
+
+/// Writes `src/modules/mod.rs` of `profile` and declares it in `src/lib.rs`.
+/// A profile without one (`http`) leaves both to `make:module`.
+fn write_modules(
+    changes: &mut Changes,
+    package: &Package,
+    profile: &packages::ProfileStub,
+) -> Result<()> {
+    let Some(stub) = &profile.modules else {
+        return Ok(());
+    };
+    changes.write("src/modules/mod.rs", package.stub(stub).into());
+    changes.insert(
+        "src/lib.rs",
+        LIBRARY_MODULES,
+        "pub mod modules;",
+        Order::Sorted,
+    )
 }
 
 pub fn add_features(
@@ -430,10 +449,10 @@ pub fn remove_features(root: &Path, removals: &[String], dry_run: bool) -> Resul
             if profile.name != current {
                 continue;
             }
+            let modules = changes.read("src/modules/mod.rs")?;
             let unchanged = changes.read("src/kernel.rs")?.as_deref()
                 == Some(package.stub(&profile.kernel))
-                && changes.read("src/modules/mod.rs")?.as_deref()
-                    == Some(package.stub(&profile.modules));
+                && modules.as_deref() == profile.modules.as_ref().map(|stub| package.stub(stub));
             if !unchanged {
                 bail!(
                     "this project uses the `{current}` profile from {} and src/kernel.rs or src/modules/mod.rs was edited; move them to another profile by hand, set package.metadata.nakara.profile, then rerun",
@@ -442,7 +461,7 @@ pub fn remove_features(root: &Path, removals: &[String], dry_run: bool) -> Resul
             }
             let (fallback, stub) = after.profile(FALLBACK_PROFILE)?;
             changes.write("src/kernel.rs", fallback.stub(&stub.kernel).into());
-            changes.write("src/modules/mod.rs", fallback.stub(&stub.modules).into());
+            write_modules(&mut changes, fallback, stub)?;
             manifest = write_profile(&manifest, FALLBACK_PROFILE)?;
             changes.notes.push(format!(
                 "switched src/kernel.rs and src/modules/mod.rs to the `{FALLBACK_PROFILE}` profile"

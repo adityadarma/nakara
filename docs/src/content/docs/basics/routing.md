@@ -52,7 +52,7 @@ pub fn routes() -> Vec<Box<dyn Routes>> {
 }
 ```
 
-`src/kernel.rs` passes both lists to `HttpKernel::routes(..)`. You can also add one controller with `HttpKernel::route(TodosController)`.
+The first `make:controller` adds `.routes(crate::controllers::routes())` to `src/kernel.rs`, and the first `make:module` adds `.routes(crate::modules::routes())`. A project that uses only one of them has only that line. You can also add one controller with `HttpKernel::route(TodosController)`.
 
 ## Generating a controller
 
@@ -62,7 +62,7 @@ cargo run -- make:controller --module blog --single          # src/modules/blog/
 cargo run -- make:controller comments --module blog --folder # src/modules/blog/controllers/comments.rs
 ```
 
-The generator writes a `<Name>Controller` struct and registers it above `// nakara:routes:end`. It fails if the marker is missing. The generated file looks like this:
+The generator writes a `<Name>Controller` struct and registers it above `// nakara:routes:end`. It creates the registry the first time. A controller with `--module` needs the module first, so run `make:module` before it. If the marker is missing, it fails. The generated file looks like this:
 
 ```rust
 use nakara::prelude::*;
