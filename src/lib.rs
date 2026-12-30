@@ -18,6 +18,9 @@ pub use nakara_core as core;
 pub use nakara_crypt as crypt;
 #[cfg(feature = "database")]
 pub use nakara_database as database;
+/// `AppError`, the error of a service. Needs `http`.
+#[cfg(feature = "http")]
+pub mod error;
 #[cfg(feature = "events")]
 pub use nakara_events as events;
 #[cfg(feature = "hash")]

@@ -72,6 +72,40 @@ pub fn http(app: Application) -> HttpKernel {
 
 The function runs for every error JSON, including a 404 for a missing route, a 413 from the adapter and a 500 from a panic. It does not run for the HTML page.
 
+## Errors of a service
+
+A service holds the business rules and should not name a status or build a response. `nakara::error::AppError` (feature `http`) is the error type for it. A service returns `Result<T, AppError>`, and `?` in a controller turns it into an `HttpError`, so the framework answers it as in the table above.
+
+| Variant | Status | Message |
+| --- | --- | --- |
+| `AppError::not_found(msg)` | 404 | Sent to the client |
+| `AppError::forbidden(msg)` | 403 | Sent to the client |
+| `AppError::conflict(msg)` | 409 | Sent to the client |
+| `AppError::internal(err)` | 500 | Logged with credentials redacted, never sent |
+| `AppError::Database(error)` | 404 for a missing record, 409 for a unique or foreign-key violation, else 500 | Fixed text, never the table or query. Needs `database-http` |
+| `AppError::Auth(error)` | 401, 403 or 429, by the kind of failure | Needs `authentication` |
+
+`?` converts a `DatabaseError` or an `AuthError` into `AppError` by itself. `AppError::not_found_or(error, msg)` is for a lookup: a missing record becomes a 404 with `msg`, and any other database failure stays a `Database` error, so a broken connection is not reported as a 404.
+
+```rust
+use nakara::error::AppError;
+
+pub async fn open(me: &User, id: i64) -> Result<Outlet, AppError> {
+    let outlet = Outlet::find_in(me.tenant_id, id)
+        .await
+        .map_err(|error| AppError::not_found_or(error, "outlet not found"))?;
+    if !me.may_see_outlet(outlet.id) {
+        return Err(AppError::forbidden("this outlet is not yours"));
+    }
+    Ok(outlet)
+}
+
+// In a controller, `?` turns the `AppError` into an `HttpError`.
+let outlet = open(&me, id).await?;
+```
+
+`AppError` is `#[non_exhaustive]`, so a `match` outside the framework needs a `_` arm. A page can catch `AppError::Conflict` to flash the message and redirect, and return any other error to the framework.
+
 ## What stays untouched
 
 - A response that a handler builds itself, with its own status and body, is never changed.
