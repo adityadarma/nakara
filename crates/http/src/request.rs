@@ -45,6 +45,11 @@ pub(crate) async fn handle(
 
     let method = request.parts.method.clone();
     let uri = request.parts.uri.clone();
+    let accept = request
+        .parts
+        .headers
+        .get(crate::contract::header::ACCEPT)
+        .cloned();
     // The span carries only the ID, so events inside the request (database
     // errors, internal errors) show which request they belong to. It is
     // skipped when no subscriber wants even `error` events.
@@ -65,7 +70,14 @@ pub(crate) async fn handle(
                 };
                 events.emit_with(|| HttpEvent::Started(info()));
                 let started = Instant::now();
-                let mut response = container.scoped(endpoint(request, container.clone())).await;
+                let response = container.scoped(endpoint(request, container.clone())).await;
+                let mut response = crate::error_page::finish(
+                    response,
+                    &container,
+                    accept.as_ref(),
+                    &method,
+                    uri.path(),
+                );
                 response.parts.headers.insert(
                     REQUEST_ID_HEADER,
                     HeaderValue::from_str(id.as_str())

@@ -132,13 +132,9 @@ impl IntoResponse for HttpError {
                 serde_json::json!({"error":{"message":message}}),
             ),
             HttpError::Validation(errors) => {
-                return response(
+                return crate::error_page::json_error(
                     StatusCode::UNPROCESSABLE_ENTITY,
-                    serde_json::to_vec(
-                        &serde_json::json!({"message":"validation failed","errors":errors}),
-                    )
-                    .unwrap(),
-                    Some("application/json"),
+                    serde_json::json!({"message":"validation failed","errors":errors}),
                 );
             }
             HttpError::WithHeaders { error, headers } => {
@@ -159,11 +155,7 @@ impl IntoResponse for HttpError {
                 )
             }
         };
-        response(
-            status,
-            serde_json::to_vec(&body).expect("JSON value serializes"),
-            Some("application/json"),
-        )
+        crate::error_page::json_error(status, body)
     }
 }
 

@@ -95,6 +95,10 @@ async fn rejects_bodies_over_the_limit() {
     )
     .await;
     assert_eq!(response.status(), 413);
+    assert_eq!(
+        response.headers().get("content-type").unwrap(),
+        "application/json"
+    );
     application.shutdown();
 }
 

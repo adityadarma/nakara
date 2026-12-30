@@ -55,15 +55,28 @@ impl HttpServerAdapter for ActixAdapter {
 }
 
 async fn handle(service: HttpService, request: HttpRequest, payload: web::Payload) -> HttpResponse {
-    let body = match payload.to_bytes_limited(DEFAULT_BODY_LIMIT).await {
-        Ok(Ok(bytes)) => bytes,
-        Ok(Err(_)) => return text(413, "request body could not be read"),
-        Err(_) => return text(413, "request body too large"),
-    };
-    let Some(request) = into_contract(&request, body) else {
+    let Some(mut contract_request) = into_contract(&request, bytes::Bytes::new()) else {
         return text(400, "invalid request");
     };
-    from_contract(service.call(request).await)
+    let reject = |status: contract::StatusCode, message: &str| {
+        from_contract(service.reject(&contract_request.parts, status, message))
+    };
+    match payload.to_bytes_limited(DEFAULT_BODY_LIMIT).await {
+        Ok(Ok(bytes)) => contract_request.body = bytes,
+        Ok(Err(_)) => {
+            return reject(
+                contract::StatusCode::PAYLOAD_TOO_LARGE,
+                "request body could not be read",
+            );
+        }
+        Err(_) => {
+            return reject(
+                contract::StatusCode::PAYLOAD_TOO_LARGE,
+                "request body too large",
+            );
+        }
+    }
+    from_contract(service.call(contract_request).await)
 }
 
 fn text(status: u16, message: &'static str) -> HttpResponse {

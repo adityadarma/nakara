@@ -171,7 +171,24 @@ impl Provider for ViewProvider {
             .with(ViewScope::new(manager.clone()));
         crate::facade::set_default(manager.clone());
         #[cfg(feature = "http")]
-        context.bind(ViewComposers(self.composers.clone()));
+        {
+            context.bind(ViewComposers(self.composers.clone()));
+            // `views/errors/<status>.html` replaces the built-in error page
+            // of that status. The page gets `status` and `message`.
+            let pages = manager.clone();
+            context.bind(nakara_http::ErrorTemplates::new(move |status, message| {
+                let name = format!("errors.{}", status.as_u16());
+                if !pages.exists(&name) {
+                    return None;
+                }
+                pages
+                    .render(
+                        &name,
+                        serde_json::json!({ "status": status.as_u16(), "message": message }),
+                    )
+                    .ok()
+            }));
+        }
         context.bind_arc(manager).bind(scopes);
         Ok(())
     }

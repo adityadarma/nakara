@@ -68,6 +68,26 @@ impl HttpService {
         &self.events
     }
 
+    /// The response for a request that an adapter refuses before the
+    /// pipeline runs, such as a body over the limit. It is the same error
+    /// as any other: raw JSON, or the page for a browser, and the
+    /// application's `error_json` hook applies.
+    pub fn reject(
+        &self,
+        request: &crate::contract::RequestParts,
+        status: crate::contract::StatusCode,
+        message: &str,
+    ) -> HttpResponse {
+        let body = serde_json::json!({ "error": { "message": message } });
+        crate::error_page::finish(
+            crate::error_page::json_error(status, body),
+            &self.container,
+            request.headers.get(crate::contract::header::ACCEPT),
+            &request.method,
+            request.uri.path(),
+        )
+    }
+
     /// Handles one buffered request. Adapters must enforce
     /// [`DEFAULT_BODY_LIMIT`](crate::contract::DEFAULT_BODY_LIMIT) while
     /// buffering the native body.

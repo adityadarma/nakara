@@ -4,7 +4,7 @@ use axum::{
     Router,
     body::{Body, HttpBody},
     extract::ConnectInfo,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use http_body_util::BodyExt;
 
@@ -41,26 +41,32 @@ impl AxumAdapter {
                         Ok(value) => {
                             let bytes = value.to_bytes();
                             if bytes.len() > DEFAULT_BODY_LIMIT {
-                                return (
+                                return into_axum(service.reject(
+                                    &parts,
                                     ::http::StatusCode::PAYLOAD_TOO_LARGE,
                                     "request body too large",
-                                )
-                                    .into_response();
+                                ));
                             }
                             bytes
                         }
                         Err(_) => {
-                            return (::http::StatusCode::BAD_REQUEST, "invalid request body")
-                                .into_response();
+                            return into_axum(service.reject(
+                                &parts,
+                                ::http::StatusCode::BAD_REQUEST,
+                                "invalid request body",
+                            ));
                         }
                     }
                 };
-                let response = service.call(contract::Request::new(parts, body)).await;
-                let (parts, body) = response.into_parts();
-                Response::from_parts(parts, Body::from(body))
+                into_axum(service.call(contract::Request::new(parts, body)).await)
             }
         })
     }
+}
+
+fn into_axum(response: contract::HttpResponse) -> Response {
+    let (parts, body) = response.into_parts();
+    Response::from_parts(parts, Body::from(body))
 }
 
 impl HttpServerAdapter for AxumAdapter {

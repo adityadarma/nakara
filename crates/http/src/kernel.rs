@@ -190,6 +190,30 @@ impl HttpKernel {
         self
     }
 
+    /// Changes the JSON body of every error the framework answers, in one
+    /// place. The framework builds the raw body (`{"error":{"message":..}}`,
+    /// or `{"message":..,"errors":{..}}` for a 422 validation failure) and
+    /// `format` returns the body to send. The status stays. A browser that
+    /// asks for `text/html` gets an error page and does not call `format`.
+    ///
+    /// ```ignore
+    /// HttpKernel::new(app).error_json(|error| {
+    ///     serde_json::json!({
+    ///         "success": false,
+    ///         "code": error.status.as_u16(),
+    ///         "message": error.body.pointer("/error/message"),
+    ///     })
+    /// })
+    /// ```
+    pub fn error_json<F>(mut self, format: F) -> Self
+    where
+        F: Fn(&crate::ErrorInfo) -> serde_json::Value + Send + Sync + 'static,
+    {
+        self.container
+            .bind(crate::error_page::ErrorFormatter(Arc::new(format)));
+        self
+    }
+
     /// Bind global values (such as config) to the container before modules register.
     pub fn bind<T: Send + Sync + 'static>(mut self, value: T) -> Self {
         self.container.bind(value);

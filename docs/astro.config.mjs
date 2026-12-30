@@ -55,6 +55,7 @@ export default defineConfig({
             { label: 'Routing and Controllers', slug: 'basics/routing' },
             { label: 'Middleware', slug: 'basics/middleware' },
             { label: 'Requests and Responses', slug: 'basics/requests-responses' },
+            { label: 'Error Responses', slug: 'basics/errors' },
             { label: 'Validation', slug: 'basics/validation' },
             { label: 'Views', slug: 'basics/views' },
             { label: 'Logging', slug: 'basics/logging' },

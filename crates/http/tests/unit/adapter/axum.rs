@@ -64,5 +64,14 @@ async fn rejects_bodies_over_the_limit() {
         .await
         .unwrap();
     assert_eq!(response.status(), ::http::StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(response.headers()["content-type"], "application/json");
+    let body = http_body_util::BodyExt::collect(response.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({"error":{"message":"request body too large"}})
+    );
     application.shutdown();
 }

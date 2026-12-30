@@ -8,6 +8,7 @@ extern crate self as nakara_http;
 pub mod contract;
 mod dispatch;
 mod error;
+mod error_page;
 
 mod adapter;
 mod command;
@@ -39,6 +40,7 @@ pub use dispatch::{
     is_form_content_type, require_json_content_type,
 };
 pub use error::{HttpError, HttpResult};
+pub use error_page::{ErrorInfo, ErrorTemplates};
 pub use event::{HttpEvent, RequestInfo};
 pub use inject::Inject;
 pub use json_response::JsonResponse;
