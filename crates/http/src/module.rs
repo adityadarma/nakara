@@ -3,7 +3,15 @@ use crate::{
     dispatch::{BoxFuture, Dispatch, Endpoint, IntoResponse, RouteParams},
 };
 use nakara_core::Container;
-use std::{collections::HashMap, future::Future, sync::Arc};
+use std::{
+    any::Any,
+    collections::HashMap,
+    future::Future,
+    panic::{AssertUnwindSafe, catch_unwind},
+    pin::Pin,
+    sync::Arc,
+    task::{Context, Poll},
+};
 
 #[derive(Clone)]
 pub struct Next {
@@ -340,20 +348,65 @@ impl AppRouter {
         })
     }
 }
+/// Polls `F` and turns a panic into `Err(message)`, so the request still gets
+/// an answer and the worker keeps serving. `F` is `Unpin` (a boxed future), so
+/// polling it again after a panic is not possible: the result is `Ready`.
+struct CatchPanic<F>(F);
+
+impl<F: Future + Unpin> Future for CatchPanic<F> {
+    type Output = Result<F::Output, String>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        match catch_unwind(AssertUnwindSafe(|| Pin::new(&mut self.0).poll(cx))) {
+            Ok(Poll::Ready(output)) => Poll::Ready(Ok(output)),
+            Ok(Poll::Pending) => Poll::Pending,
+            Err(payload) => Poll::Ready(Err(panic_message(payload.as_ref()))),
+        }
+    }
+}
+
+fn panic_message(payload: &(dyn Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|message| (*message).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic without a message".to_owned())
+}
+
+/// Makes `endpoint` answer a panic with the 500 of `HttpError::Internal`. The
+/// panic message is logged (redacted) and never sent to the client.
+fn catch_panics(endpoint: Endpoint) -> Endpoint {
+    Arc::new(move |request, state| {
+        let future = endpoint(request, state);
+        Box::pin(async move {
+            match CatchPanic(future).await {
+                Ok(response) => response,
+                Err(message) => {
+                    crate::HttpError::internal(format!("panic: {message}")).into_response()
+                }
+            }
+        })
+    })
+}
+
 pub(crate) fn handler(
     routes: CompiledRoutes,
     container: Container,
     middleware: Vec<HttpMiddleware>,
 ) -> Endpoint {
-    let mut endpoint: Endpoint = Arc::new(move |request, _| {
+    // Innermost: a panic in a handler or in route middleware becomes a 500
+    // that the global middleware still sees, so an application can shape every
+    // error response in one place.
+    let mut endpoint: Endpoint = catch_panics(Arc::new(move |request, _| {
         let routes = routes.clone();
         let container = container.clone();
         Box::pin(async move { dispatch(&routes, request, container).await })
-    });
+    }));
     for item in middleware {
         endpoint = item.apply(endpoint)
     }
-    endpoint
+    // Outermost: a panic in global middleware itself.
+    catch_panics(endpoint)
 }
 pub(crate) async fn dispatch(
     routes: &CompiledRoutes,

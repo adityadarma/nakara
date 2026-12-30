@@ -384,3 +384,74 @@ async fn throttle_is_named_and_can_be_skipped() {
     );
     assert_eq!(statuses(free), [StatusCode::OK; 3]);
 }
+
+struct Panicky;
+
+#[controller("/panic")]
+impl Panicky {
+    #[get("/now")]
+    async fn now() -> &'static str {
+        panic!("secret detail: db password is hunter2");
+    }
+
+    #[get("/later")]
+    async fn later() -> &'static str {
+        tokio::task::yield_now().await;
+        panic!("secret detail: after an await");
+    }
+
+    #[get("/ok")]
+    async fn ok() -> &'static str {
+        "fine"
+    }
+}
+
+async fn serve_with_global(module: impl Routes) -> crate::HttpApplication {
+    let app = Application::builder().build().await.unwrap();
+    HttpKernel::new(app)
+        .route(module)
+        .middleware(HttpMiddleware::new(outer))
+        .into_application()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_panicking_handler_answers_500_and_the_server_keeps_serving() {
+    let application = serve_with_global(Panicky).await;
+    for path in ["/panic/now", "/panic/later"] {
+        let response = application.handle(request(Method::GET, path)).await;
+        assert_eq!(
+            response.parts.status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{path}"
+        );
+        let body = String::from_utf8_lossy(&response.body).to_string();
+        assert!(body.contains("internal server error"), "{body}");
+        assert!(
+            !body.contains("hunter2") && !body.contains("secret"),
+            "{body}"
+        );
+        // The global middleware ran outside the panic and still saw the 500.
+        assert_eq!(layers(&response), ["outer"], "{path}");
+    }
+    let response = application.handle(request(Method::GET, "/panic/ok")).await;
+    assert_eq!(&response.body[..], b"fine");
+}
+
+#[tokio::test]
+async fn a_panic_in_global_middleware_is_a_500_too() {
+    async fn broken(_request: HttpRequest, _next: Next) -> HttpResponse {
+        panic!("secret detail: in middleware");
+    }
+    let app = Application::builder().build().await.unwrap();
+    let application = HttpKernel::new(app)
+        .route(Root)
+        .middleware(HttpMiddleware::new(broken))
+        .into_application()
+        .await
+        .unwrap();
+    let response = application.handle(request(Method::GET, "/ping")).await;
+    assert_eq!(response.parts.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!String::from_utf8_lossy(&response.body).contains("secret"));
+}

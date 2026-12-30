@@ -294,6 +294,14 @@ async fn show(Path(id): Path<i64>) -> HttpResult<Json<Todo>> {
 
 A `FrameworkError` converts into `HttpError::Internal` with `?`. Messages of the other variants are sent to the client as written, so never put secrets or internal details in them.
 
+### Panics
+
+A handler or middleware that panics does not drop the connection. The framework catches the panic and answers `HttpError::Internal`: a 500 with `{"error":{"message":"internal server error"}}`. The panic message is redacted and logged at `error`, and the client never sees it. The server keeps serving other requests.
+
+The catch sits around the routes, inside the global middleware of `HttpKernel::middleware`. A middleware that rewrites error responses therefore sees a panic as an ordinary 500. A panic in a global middleware is caught by an outer layer, and global middleware does not see that response.
+
+A panic that aborts (`panic = "abort"` in the release profile) cannot be caught, and the process ends. Use the default `unwind`.
+
 ## Request ID header
 
 Every response carries an `x-request-id` header. When the request sent a valid `x-request-id` (1 to 128 ASCII letters, digits, `.`, `_`, or `-`), that value is reused; otherwise a UUID v4 is created. The constant is `nakara::http::REQUEST_ID_HEADER`. See [Logging](/basics/logging/).
