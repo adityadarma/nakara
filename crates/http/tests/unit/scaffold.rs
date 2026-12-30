@@ -27,7 +27,7 @@ fn application(tag: &str) -> PathBuf {
     root
 }
 
-const KERNEL: &str = "pub fn http(app: Application) -> HttpKernel {\n    HttpKernel::new(app)\n        .providers(providers::all())\n        // nakara:routes:end\n}\n";
+const KERNEL: &str = "pub fn http(app: Application) -> HttpKernel {\n    HttpKernel::new(app)\n        // nakara:routes:end\n        .providers(providers::all())\n}\n";
 
 /// A fresh HTTP project: no `controllers/`, no `modules/`, a kernel with the
 /// marker, and a library root.
@@ -56,7 +56,7 @@ fn the_first_controller_creates_controllers_and_routes_the_kernel() {
     );
     let kernel = fs::read_to_string(src.join("kernel.rs")).unwrap();
     assert!(
-        kernel.contains(".routes(crate::controllers::routes())\n        // nakara:routes:end"),
+        kernel.contains(".routes(crate::controllers::routes())\n        // nakara:routes:end\n        .providers(providers::all())"),
         "{kernel}"
     );
     assert!(!kernel.contains("modules"), "{kernel}");

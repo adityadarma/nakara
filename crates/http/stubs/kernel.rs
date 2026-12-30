@@ -13,9 +13,10 @@ pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
 
 /// HTTP kernel for `serve`: providers bind services, controllers map URLs.
 /// `make:controller` and `make:module` add the `.routes(..)` line above the
-/// marker the first time you use them.
+/// marker the first time you use them. The marker sits inside the chain, where
+/// `rustfmt` leaves it alone.
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
-        .providers(providers::all())
         // nakara:routes:end
+        .providers(providers::all())
 }

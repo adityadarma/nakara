@@ -48,8 +48,8 @@ pub fn console(app: Application) -> ConsoleKernel<dyn Provider> {
 
 pub fn http(app: Application) -> HttpKernel {
     HttpKernel::new(app)
-        .providers(providers::all())
         // nakara:routes:end
+        .providers(providers::all())
 }
 ```
 
