@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use nakara_http::HttpError;
 use nakara_http::contract::{FromRequestParts as ContractFromRequestParts, RequestParts};
+use nakara_http::{HttpError, HttpResult, Response, redirect};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -145,6 +145,30 @@ impl Session {
             state.payload.flash_new.push(key);
         }
         Ok(())
+    }
+
+    /// Flashes `value` under `key` and answers a `303 See Other` to `to`, the
+    /// answer to a form post.
+    pub fn flash_redirect(
+        &self,
+        to: &str,
+        key: impl Into<String>,
+        value: impl Serialize,
+    ) -> HttpResult<Response> {
+        self.flash(key, value)?;
+        Ok(redirect(to))
+    }
+
+    /// Flashes `message` as `status`, the key that `nakara-view` shows as the
+    /// success message, and redirects to `to`.
+    pub fn redirect_with_status(&self, to: &str, message: &str) -> HttpResult<Response> {
+        self.flash_redirect(to, "status", message)
+    }
+
+    /// Flashes `message` as `error`, the key that `nakara-view` shows as the
+    /// error message, and redirects to `to`.
+    pub fn redirect_with_error(&self, to: &str, message: &str) -> HttpResult<Response> {
+        self.flash_redirect(to, "error", message)
     }
 
     /// Keeps the values flashed by the previous request for one more request.

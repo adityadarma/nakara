@@ -32,6 +32,29 @@ mod scaffold;
 
 pub use module::ValidationProvider;
 
+/// Reads an empty or blank string as `None`, for a form field that may be
+/// left empty. A browser sends every field of a form, so an empty box arrives
+/// as `""`. Other values are trimmed.
+///
+/// ```ignore
+/// #[derive(Deserialize, Validate)]
+/// struct Update {
+///     #[serde(default, deserialize_with = "blank_is_none")]
+///     password: Option<String>,
+/// }
+/// ```
+#[cfg(feature = "http")]
+pub fn blank_is_none<'de, D>(deserializer: D) -> std::result::Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize;
+
+    Ok(Option::<String>::deserialize(deserializer)?
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty()))
+}
+
 /// One `field: message` line per failed rule of a `validator` check, sorted.
 /// A rule without a custom message falls back to its code.
 pub fn messages(errors: &validator::ValidationErrors) -> Vec<String> {

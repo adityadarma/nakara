@@ -14,6 +14,24 @@ fn fresh() -> Session {
 }
 
 #[test]
+fn a_flash_redirect_flashes_and_answers_303() {
+    use nakara_http::StatusCode;
+
+    let session = fresh();
+    let response = session.redirect_with_status("/items", "Saved").unwrap();
+    assert_eq!(response.parts.status, StatusCode::SEE_OTHER);
+    assert_eq!(response.parts.headers["location"], "/items");
+    assert_eq!(session.get::<String>("status").as_deref(), Some("Saved"));
+
+    let response = session.redirect_with_error("/items/new", "Taken").unwrap();
+    assert_eq!(response.parts.headers["location"], "/items/new");
+    assert_eq!(session.get::<String>("error").as_deref(), Some("Taken"));
+
+    session.flash_redirect("/x", "notice", 7).unwrap();
+    assert_eq!(session.get::<i64>("notice"), Some(7));
+}
+
+#[test]
 fn stores_typed_values_and_marks_changes() {
     let session = fresh();
     assert!(!session.state().dirty);

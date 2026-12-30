@@ -238,11 +238,11 @@ Return `HttpError` from a handler, usually through `HttpResult<T>` and `?`. Ever
 
 | Variant | Status |
 | --- | --- |
-| `HttpError::BadRequest(msg)` | 400 |
-| `HttpError::Unauthorized(msg)` | 401 |
-| `HttpError::Forbidden(msg)` | 403 |
+| `HttpError::BadRequest(msg)` or `HttpError::bad_request(msg)` | 400 |
+| `HttpError::Unauthorized(msg)` or `HttpError::unauthorized(msg)` | 401 |
+| `HttpError::Forbidden(msg)` or `HttpError::forbidden(msg)` | 403 |
 | `HttpError::NotFound(msg)` or `HttpError::not_found(msg)` | 404 |
-| `HttpError::Conflict(msg)` | 409 |
+| `HttpError::Conflict(msg)` or `HttpError::conflict(msg)` | 409 |
 | `HttpError::UnsupportedMediaType(msg)` | 415 |
 | `HttpError::Validation(errors)` | 422 |
 | `HttpError::TooManyRequests(msg)` | 429 |

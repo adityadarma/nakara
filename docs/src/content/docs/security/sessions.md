@@ -255,6 +255,9 @@ impl CartController {
 | `forget(key)` | Remove a key and return its JSON value |
 | `pull::<T>(key)` | Remove a key and return it as `T` |
 | `flash(key, value)` | Store a value for this request and the next one only |
+| `flash_redirect(to, key, value)` | `flash`, then a `303 See Other` to `to`. For the answer to a form post |
+| `redirect_with_status(to, message)` | Flash `message` as `status` (the success alert of `nakara-view`), then redirect |
+| `redirect_with_error(to, message)` | Flash `message` as `error` (the error alert of `nakara-view`), then redirect |
 | `reflash()` | Keep the previous request's flashed values one more request |
 | `clear()` | Remove every value, including the CSRF token. Keeps the id |
 | `regenerate()` | Move the values to a new id and destroy the old one |

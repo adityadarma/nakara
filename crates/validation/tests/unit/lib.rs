@@ -5,6 +5,26 @@ use serde::Deserialize;
 #[cfg(feature = "database-rules")]
 use std::sync::{Arc, Mutex};
 
+#[derive(Deserialize)]
+struct Optional {
+    #[serde(default, deserialize_with = "blank_is_none")]
+    note: Option<String>,
+}
+
+#[test]
+fn blank_is_none_reads_a_blank_field_as_missing() {
+    for (body, expected) in [
+        (serde_json::json!({ "note": "" }), None),
+        (serde_json::json!({ "note": "  " }), None),
+        (serde_json::json!({ "note": null }), None),
+        (serde_json::json!({}), None),
+        (serde_json::json!({ "note": " hello " }), Some("hello")),
+    ] {
+        let parsed: Optional = serde_json::from_value(body.clone()).unwrap();
+        assert_eq!(parsed.note.as_deref(), expected, "{body}");
+    }
+}
+
 #[derive(Deserialize, Validate)]
 struct Input {
     #[validate(length(min = 2, message = "name must contain at least two characters"))]

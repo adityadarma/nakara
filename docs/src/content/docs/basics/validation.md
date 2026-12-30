@@ -115,6 +115,19 @@ Only the path and query of `Referer` are used, so a form cannot redirect off the
 
 `ValidForm<T>` also runs `unique` and `exists` rules when `validation-database` is on.
 
+A browser sends every field of a form, so an empty box arrives as `""`. For a field that may stay empty, such as a password that is only changed when typed, read it with `blank_is_none`. A blank or empty value becomes `None`, and any other value is trimmed:
+
+```rust
+use nakara::validation::blank_is_none;
+
+#[derive(Deserialize, Validate)]
+struct Update {
+    #[serde(default, deserialize_with = "blank_is_none")]
+    #[validate(length(min = 8))]
+    password: Option<String>,
+}
+```
+
 Validation runs before the handler body, so a handler that must check permission first (for example `authorize_for`) should keep `Form<T>` and call `validate()` itself.
 
 ## Error response

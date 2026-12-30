@@ -84,6 +84,21 @@ fn headers_are_added_to_the_error_response() {
 }
 
 #[test]
+fn constructors_build_the_variant_of_their_status() {
+    for (error, status) in [
+        (HttpError::bad_request("x"), StatusCode::BAD_REQUEST),
+        (HttpError::unauthorized("x"), StatusCode::UNAUTHORIZED),
+        (HttpError::forbidden("x"), StatusCode::FORBIDDEN),
+        (HttpError::not_found("x"), StatusCode::NOT_FOUND),
+        (HttpError::conflict("x"), StatusCode::CONFLICT),
+    ] {
+        let response = error.into_response();
+        assert_eq!(response.parts.status, status);
+        assert_eq!(&response.body[..], br#"{"error":{"message":"x"}}"#);
+    }
+}
+
+#[test]
 fn empty_headers_leave_the_error_unwrapped() {
     use crate::contract::HeaderMap;
 

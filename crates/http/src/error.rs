@@ -36,6 +36,26 @@ impl HttpError {
         Self::NotFound(message.into())
     }
 
+    /// Creates a 400 response with an application-defined public message.
+    pub fn bad_request(message: impl Into<String>) -> Self {
+        Self::BadRequest(message.into())
+    }
+
+    /// Creates a 401 response with an application-defined public message.
+    pub fn unauthorized(message: impl Into<String>) -> Self {
+        Self::Unauthorized(message.into())
+    }
+
+    /// Creates a 403 response with an application-defined public message.
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::Forbidden(message.into())
+    }
+
+    /// Creates a 409 response with an application-defined public message.
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::Conflict(message.into())
+    }
+
     /// Adds `headers` to the response of this error. An empty map changes
     /// nothing.
     pub fn with_headers(self, headers: HeaderMap) -> Self {
